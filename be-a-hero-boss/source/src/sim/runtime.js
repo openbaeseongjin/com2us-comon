@@ -1,0 +1,208 @@
+// 전투의 유일한 실행부입니다. Worker(기본)와 인라인 폴백이 같은 이 파일을 실행합니다.
+// 렌더·DOM·소리는 여기서 부르지 않고, 표본(io.publish)과 이벤트(io.emit)만 내보냅니다.
+import { createDeadlineScheduler } from '../../vendor/gamekit/simloop.js';
+import { createBattle, stepBattle } from './core.js';
+import { STEP_MS, STEP_SECONDS, TRAIL_TICKS, fillTrail, pushTrail, writeFrame } from './frame.js';
+
+/** 타격 순간 전투를 멈추는 시간. 원본 Unity 판과 같은 값입니다. */
+const HIT_STOP_MS = { light: 32, heavy: 65, parry: 100 };
+/** 결과 화면이 나오기 전에는 확인 입력을 받지 않습니다. */
+export const RESULT_DELAY_MS = { dead: 1100, won: 2200 };
+/** 밀린 시간을 한 번에 따라잡는 한도(50ms). 그보다 길게 멈추면 버립니다. */
+const MAX_CATCH_UP_TICKS = 6;
+const PRESSES = ['attackPressed', 'heavyPressed', 'parryPressed', 'dodge'];
+
+const epochNow = () => performance.timeOrigin + performance.now();
+
+export function createSimulationRuntime(io, { manual = false } = {}) {
+    let battle = createBattle();
+    let state = 'title';
+    let stateTimeMs = 0;
+    let hitStopMs = 0;
+    let sequence = 0;
+    let clockMs = epochNow();
+    let input = {};
+    const TRAIL = new Float64Array(TRAIL_TICKS * 5);
+
+    function setState(next) {
+        state = next;
+        stateTimeMs = 0;
+    }
+
+    function publish() {
+        io.publish((bytes) =>
+            writeFrame(bytes, { sequence, timeMs: clockMs, state, stateTimeMs, hitStopMs, battle, trail: TRAIL }),
+        );
+    }
+
+    function clearPresses() {
+        for (const NAME of PRESSES) {
+            input[NAME] = false;
+        }
+    }
+
+    function start() {
+        battle = createBattle();
+        input = {};
+        hitStopMs = 0;
+        fillTrail(TRAIL, clockMs, battle);
+        setState('playing');
+        io.emitFrameBoundary({ type: 'reset' });
+        publish();
+    }
+
+    function report(events, extra) {
+        const { hero: HERO, boss: BOSS } = battle;
+        io.emit({
+            type: 'battle',
+            events,
+            hero: { x: HERO.x, y: HERO.y },
+            boss: { x: BOSS.x, y: BOSS.y, targetX: BOSS.targetX, targetY: BOSS.targetY },
+            ...extra,
+        });
+    }
+
+    function result(extra) {
+        return {
+            timeMs: Math.round(battle.time * 1000),
+            hitsTaken: battle.hitsTaken,
+            parries: battle.parries,
+            ...extra,
+        };
+    }
+
+    function step() {
+        const AIM = input.aimBoss ? { aimX: battle.boss.x, aimY: battle.boss.y } : null;
+        stepBattle(battle, AIM ? { ...input, ...AIM } : input, STEP_SECONDS);
+        clearPresses();
+        if (!battle.events.length) {
+            return;
+        }
+        let ended = null;
+        for (const EVENT of battle.events) {
+            if (EVENT.type === 'hit') {
+                hitStopMs = Math.max(hitStopMs, EVENT.heavy ? HIT_STOP_MS.heavy : HIT_STOP_MS.light);
+            } else if (EVENT.type === 'parrySuccess') {
+                hitStopMs = HIT_STOP_MS.parry;
+            } else if (EVENT.type === 'death') {
+                setState('dead');
+                ended = result({ won: false });
+            } else if (EVENT.type === 'victory') {
+                setState('won');
+                ended = result({ won: true });
+            }
+        }
+        report(battle.events, ended ? { result: ended } : null);
+    }
+
+    function tick() {
+        sequence++;
+        clockMs += STEP_MS;
+        stateTimeMs += STEP_MS;
+        if (state === 'playing') {
+            if (hitStopMs > 0) {
+                hitStopMs = Math.max(0, hitStopMs - STEP_MS);
+            } else {
+                step();
+            }
+        } else {
+            hitStopMs = Math.max(0, hitStopMs - STEP_MS);
+        }
+        pushTrail(TRAIL, clockMs, battle);
+    }
+
+    const SCHEDULER = createDeadlineScheduler({
+        getIntervalMs: () => STEP_MS,
+        maxBacklogTicks: MAX_CATCH_UP_TICKS,
+        pulse(_timestampMs, { due }) {
+            for (let i = 0; i < due; i++) {
+                tick();
+            }
+            // 타이머가 늦게 와도 표본 시각이 실제 시각에서 벗어나지 않게 맞춥니다.
+            const DRIFT = epochNow() - clockMs;
+            if (Math.abs(DRIFT) > STEP_MS * 2) {
+                clockMs += DRIFT;
+                fillTrail(TRAIL, clockMs, battle);
+            }
+            publish();
+        },
+    });
+
+    /** 시험용 키(K): 보스를 바로 쓰러뜨립니다. 기록에는 instant로 표시합니다. */
+    function instantClear() {
+        if (state !== 'playing' || battle.status !== 'fighting') {
+            return;
+        }
+        battle.boss.hp = 0;
+        battle.status = 'won';
+        setState('won');
+        report([{ type: 'victory', x: battle.boss.x, y: battle.boss.y }], {
+            result: result({ won: true, instant: true }),
+        });
+    }
+
+    function pause() {
+        if (state === 'playing') {
+            setState('paused');
+        }
+    }
+
+    function confirm() {
+        if (state === 'title') {
+            start();
+        } else if (state === 'paused') {
+            // 멈추기 전에 예약된 공격·회피·패링이 다시 시작하자마자 나가지 않게 지웁니다.
+            battle.hero.attackBuffer = null;
+            battle.hero.dodgeBuffer = 0;
+            battle.hero.parryBuffer = 0;
+            input = {};
+            setState('playing');
+        } else if (stateTimeMs > (RESULT_DELAY_MS[state] ?? Infinity)) {
+            start();
+        }
+    }
+
+    const COMMANDS = {
+        input({ value }) {
+            // 눌림은 다음 틱이 쓸 때까지 남겨 짧은 입력도 놓치지 않습니다.
+            const KEPT = Object.fromEntries(PRESSES.map((name) => [name, Boolean(input[name] || value[name])]));
+            input = { ...value, ...KEPT };
+        },
+        confirm,
+        pause,
+        clear: instantClear,
+        // 아래 둘은 고정 장면 확인(manual)에서만 씁니다.
+        arrange({ hero, boss, playing }) {
+            Object.assign(battle.hero, hero);
+            Object.assign(battle.boss, boss);
+            setState(playing ? 'playing' : state);
+            fillTrail(TRAIL, clockMs, battle);
+            publish();
+        },
+        advance({ ticks }) {
+            for (let i = 0; i < ticks; i++) {
+                tick();
+            }
+            publish();
+        },
+    };
+    const MANUAL_ONLY = new Set(['arrange', 'advance']);
+
+    fillTrail(TRAIL, clockMs, battle);
+    publish();
+    if (!manual) {
+        SCHEDULER.start();
+    }
+
+    return {
+        command(value) {
+            if (!Object.hasOwn(COMMANDS, value.type) || (MANUAL_ONLY.has(value.type) && !manual)) {
+                throw new Error(`알 수 없는 명령: ${value.type}`);
+            }
+            COMMANDS[value.type](value);
+        },
+        close() {
+            SCHEDULER.stop();
+        },
+    };
+}

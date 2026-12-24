@@ -1,0 +1,26 @@
+{
+    "name": "bearo-html",
+    "version": "0.1.0",
+    "private": true,
+    "type": "module",
+    "description": "BE A HERO boss fight in the browser",
+    "scripts": {
+        "start": "node tools/serve.mjs",
+        "export": "node tools/export-unity.mjs",
+        "vendor": "node tools/vendor.mjs",
+        "check": "node tools/check-battle.mjs",
+        "build": "node tools/build.mjs",
+        "build:single": "node tools/build-single.mjs",
+        "lint": "eslint . && prettier --check ."
+    },
+    "dependencies": {
+        "three": "0.186.1"
+    },
+    "devDependencies": {
+        "@eslint/js": "10.0.1",
+        "esbuild": "0.28.2",
+        "eslint": "10.17.0",
+        "globals": "17.15.1",
+        "prettier": "3.10.3"
+    }
+}

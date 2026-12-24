@@ -1,0 +1,438 @@
+:root {
+    --u: 1px;
+    --ink: rgb(235 230 214);
+    --muted: rgb(163 171 156);
+    --gold: rgb(214 184 115);
+    --yellow: rgb(255 214 77);
+    --red: rgb(255 97 82);
+    --panel: rgb(4 6 5 / 0.6);
+    color-scheme: dark;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+[hidden] {
+    display: none !important;
+}
+
+html,
+body {
+    height: 100%;
+    margin: 0;
+    overflow: hidden;
+    overscroll-behavior: none;
+    background: rgb(19 25 24);
+    color: var(--ink);
+    font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;
+    font-size: calc(20 * var(--u));
+    line-height: 1.35;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+}
+
+#stage {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+}
+
+body.playing:not(.touch) #stage {
+    cursor: none;
+}
+
+#hud {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    text-shadow: 0 calc(2 * var(--u)) 0 rgb(0 0 0 / 0.7);
+}
+
+#hud p,
+#hud h1 {
+    margin: 0;
+}
+
+.row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 1em;
+}
+
+.small {
+    color: var(--muted);
+}
+
+.bar {
+    --value: 1;
+    --color: rgb(184 61 43);
+    position: relative;
+    height: calc(14 * var(--u));
+    background: rgb(0 0 0 / 0.62);
+}
+
+.bar::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: var(--color);
+    transform: scaleX(var(--value));
+    transform-origin: left;
+}
+
+.boss {
+    position: absolute;
+    top: calc(26 * var(--u) + env(safe-area-inset-top));
+    left: 50%;
+    width: min(calc(920 * var(--u)), 92vw);
+    transform: translateX(-50%);
+}
+
+.boss strong {
+    font-size: calc(32 * var(--u));
+}
+
+.boss-bar {
+    height: calc(20 * var(--u));
+    margin: calc(6 * var(--u)) 0;
+}
+
+/* 두 번째·세 번째 국면이 시작되는 체력 */
+.boss-bar::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background:
+        linear-gradient(rgb(0 0 0 / 0.7) 0 0) 30% 0 / 2px 100% no-repeat,
+        linear-gradient(rgb(0 0 0 / 0.7) 0 0) 70% 0 / 2px 100% no-repeat;
+}
+
+.cue {
+    position: absolute;
+    top: calc(146 * var(--u) + env(safe-area-inset-top));
+    width: 100%;
+    color: var(--cue);
+    font-size: calc(28 * var(--u));
+    font-weight: 700;
+    text-align: center;
+}
+
+.cue .bar {
+    --color: var(--cue);
+    width: calc(300 * var(--u));
+    height: calc(6 * var(--u));
+    margin: calc(8 * var(--u)) auto 0;
+}
+
+.hero {
+    position: absolute;
+    left: calc(46 * var(--u));
+    bottom: calc(42 * var(--u));
+    width: calc(440 * var(--u));
+}
+
+.hero strong {
+    font-size: calc(24 * var(--u));
+}
+
+.box {
+    margin-top: calc(6 * var(--u));
+    padding: calc(12 * var(--u)) calc(20 * var(--u));
+    background: var(--panel);
+}
+
+.gauge {
+    display: grid;
+    grid-template-columns: calc(64 * var(--u)) 1fr;
+    align-items: center;
+    height: calc(32 * var(--u));
+    color: var(--muted);
+}
+
+.hero-hp {
+    --color: rgb(191 77 61);
+}
+
+.test {
+    position: absolute;
+    right: calc(46 * var(--u));
+    bottom: calc(46 * var(--u));
+    color: var(--muted);
+}
+
+.flash {
+    position: absolute;
+    inset: 0;
+    background: rgb(178 13 8);
+    opacity: 0;
+}
+
+.texts span {
+    position: absolute;
+    top: 0;
+    left: 0;
+    font-weight: 700;
+    white-space: nowrap;
+    will-change: transform;
+}
+
+.shade {
+    --accent: var(--gold);
+    position: absolute;
+    inset: 0;
+    display: grid;
+    align-items: center;
+    background: rgb(3 5 4 / 0.42);
+}
+
+.panel {
+    position: relative;
+    display: grid;
+    gap: calc(18 * var(--u));
+    padding: calc(32 * var(--u)) 5vw calc(36 * var(--u));
+    background: rgb(4 6 5 / 0.74);
+    text-align: center;
+    text-wrap: balance;
+}
+
+.panel::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 50%;
+    width: calc(120 * var(--u));
+    height: 3px;
+    background: var(--accent);
+    transform: translateX(-50%);
+}
+
+.eyebrow {
+    color: var(--accent);
+    font-size: calc(22 * var(--u));
+}
+
+.panel h1 {
+    font-size: calc(62 * var(--u));
+    line-height: 1.2;
+    word-break: keep-all;
+}
+
+.panel .body {
+    color: var(--muted);
+    font-size: calc(26 * var(--u));
+    word-break: keep-all;
+}
+
+.panel .action {
+    color: var(--accent);
+    font-size: calc(26 * var(--u));
+    font-weight: 700;
+}
+
+.help {
+    position: absolute;
+    bottom: calc(44 * var(--u) + env(safe-area-inset-bottom));
+    width: 100%;
+    padding: 0 4vw;
+    color: var(--muted);
+    font-size: calc(22 * var(--u));
+    text-align: center;
+    word-break: keep-all;
+}
+
+.tools {
+    position: absolute;
+    top: calc(26 * var(--u) + env(safe-area-inset-top));
+    right: calc(30 * var(--u) + env(safe-area-inset-right));
+    display: flex;
+    flex-direction: column;
+    gap: calc(8 * var(--u));
+}
+
+.tools button {
+    padding: calc(8 * var(--u)) calc(16 * var(--u));
+    border: 1px solid rgb(255 255 255 / 0.18);
+    border-radius: calc(4 * var(--u));
+    background: var(--panel);
+    color: var(--muted);
+    font: inherit;
+    cursor: pointer;
+    pointer-events: auto;
+}
+
+.tools button:hover,
+.tools button:focus-visible {
+    color: var(--ink);
+}
+
+#touch {
+    position: fixed;
+    inset: 0;
+    display: none;
+    pointer-events: none;
+}
+
+body.touch.playing #touch {
+    display: block;
+}
+
+#touch > * {
+    pointer-events: auto;
+    touch-action: none;
+}
+
+.stick-zone {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    width: 45%;
+    height: 62%;
+}
+
+.stick {
+    position: absolute;
+    left: calc(92px + env(safe-area-inset-left));
+    top: calc(100% - 92px - env(safe-area-inset-bottom));
+    width: 120px;
+    height: 120px;
+    margin: -60px 0 0 -60px;
+    border: 2px solid rgb(255 255 255 / 0.28);
+    border-radius: 50%;
+    background: rgb(0 0 0 / 0.22);
+}
+
+.stick.active {
+    border-color: rgb(255 255 255 / 0.55);
+}
+
+.knob {
+    width: 52px;
+    height: 52px;
+    margin: 32px;
+    border-radius: 50%;
+    background: rgb(235 230 214 / 0.55);
+}
+
+.pad {
+    --size: 68px;
+    position: absolute;
+    display: grid;
+    place-items: center;
+    width: var(--size);
+    height: var(--size);
+    border: 2px solid rgb(235 230 214 / 0.4);
+    border-radius: 50%;
+    background: rgb(4 6 5 / 0.5);
+    font-size: 15px;
+    font-weight: 700;
+}
+
+.pad.down {
+    background: rgb(235 230 214 / 0.4);
+}
+
+.pad.attack {
+    --size: 88px;
+    right: calc(24px + env(safe-area-inset-right));
+    bottom: calc(22px + env(safe-area-inset-bottom));
+}
+
+.pad.dodge {
+    right: calc(124px + env(safe-area-inset-right));
+    bottom: calc(18px + env(safe-area-inset-bottom));
+}
+
+.pad.parry {
+    right: calc(104px + env(safe-area-inset-right));
+    bottom: calc(96px + env(safe-area-inset-bottom));
+    border-color: var(--yellow);
+}
+
+.pad.heavy {
+    right: calc(22px + env(safe-area-inset-right));
+    bottom: calc(122px + env(safe-area-inset-bottom));
+}
+
+/* 터치에서는 두 손과 용사가 있는 아래쪽을 비우고 상태 표시를 왼쪽 위로 옮깁니다. */
+body.touch .hero {
+    left: calc(10px + env(safe-area-inset-left));
+    top: calc(12px + env(safe-area-inset-top));
+    bottom: auto;
+    width: 136px;
+}
+
+body.touch .hero strong,
+body.touch .hero [data-hud='parries'] {
+    display: none;
+}
+
+body.touch .box {
+    margin-top: 0;
+    padding: 6px 10px;
+}
+
+body.touch .gauge {
+    grid-template-columns: 34px 1fr;
+    height: 18px;
+}
+
+body.touch .gauge .bar {
+    height: 8px;
+}
+
+body.touch .boss {
+    width: min(calc(920 * var(--u)), 54vw);
+}
+
+body.touch .test {
+    display: none;
+}
+
+.tools button {
+    min-height: 32px;
+}
+
+@media (orientation: portrait) {
+    .boss {
+        top: calc(74px + env(safe-area-inset-top));
+    }
+
+    .tools {
+        top: calc(12px + env(safe-area-inset-top));
+        flex-direction: row;
+    }
+
+    .cue {
+        top: calc(84px + 124 * var(--u) + env(safe-area-inset-top));
+    }
+
+    body.touch .hero {
+        width: 150px;
+    }
+
+    body.touch .boss {
+        top: calc(84px + env(safe-area-inset-top));
+        width: 92vw;
+    }
+
+    .panel h1 {
+        font-size: calc(48 * var(--u));
+    }
+}
+
+#loading {
+    position: fixed;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    padding: 5vw;
+    background: rgb(12 16 15);
+    color: var(--muted);
+    font-size: 18px;
+    text-align: center;
+}

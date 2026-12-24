@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="ko">
+    <head>
+        <meta charset="utf-8" />
+        <title>BE A HERO · 잿빛 파수꾼</title>
+        <meta
+            name="claude:search"
+            content="3D 보스전 액션 게임입니다. 달빛이 비치는 묘지의 돌 원형 경기장에서 망토 두른 용사로 거대한 기사 '잿빛 파수꾼'과 싸웁니다. 노란 공격은 패링하고 붉은 공격은 굴러 피합니다. 소울라이크 보스 러시와 비슷하며 키보드·마우스와 터치로 조작합니다."
+        />
+        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+        <link rel="icon" href="data:," />
+        <link rel="stylesheet" href="./style.css" />
+        <script type="importmap">
+            { "imports": { "three": "./vendor/three/three.js" } }
+        </script>
+    </head>
+    <body>
+        <canvas id="stage"></canvas>
+        <div id="hud">
+            <div data-hud="flash" class="flash"></div>
+            <div data-hud="texts" class="texts"></div>
+            <div data-hud="fight" hidden>
+                <section class="boss">
+                    <div class="row"><strong>잿빛 파수꾼</strong><span data-hud="phase"></span></div>
+                    <div class="bar boss-bar" data-hud="bossHp"></div>
+                    <div class="row small"><span data-hud="time"></span><span data-hud="bossPercent"></span></div>
+                </section>
+                <div class="cue" data-hud="cueArea">
+                    <div data-hud="cue"></div>
+                    <div class="bar" data-hud="timing" hidden></div>
+                </div>
+                <section class="hero">
+                    <strong data-hud="heroName"></strong>
+                    <div class="box">
+                        <div class="gauge">
+                            <span>체력</span>
+                            <div class="bar hero-hp" data-hud="heroHp"></div>
+                        </div>
+                        <div class="gauge">
+                            <span>기력</span>
+                            <div class="bar" data-hud="stamina"></div>
+                        </div>
+                        <div class="row small"><span data-hud="parry"></span><span data-hud="parries"></span></div>
+                    </div>
+                </section>
+                <div class="test" data-hud="test">테스트 · K 즉시 클리어</div>
+            </div>
+            <div class="shade" data-hud="panel" hidden>
+                <div class="panel">
+                    <p class="eyebrow" data-hud="eyebrow"></p>
+                    <h1 data-hud="title"></h1>
+                    <p class="body" data-hud="body"></p>
+                    <p class="action" data-hud="action"></p>
+                </div>
+            </div>
+            <p class="help" data-hud="help" hidden></p>
+            <div class="tools">
+                <button type="button" data-hud="pause" hidden>일시정지</button>
+                <button type="button" data-hud="mute">소리 끄기</button>
+            </div>
+        </div>
+        <div id="touch" data-gamekit-ui>
+            <div class="stick-zone">
+                <div class="stick"><div class="knob"></div></div>
+            </div>
+            <div class="pad attack" data-action="attack">베기</div>
+            <div class="pad heavy" data-action="heavy">강공격</div>
+            <div class="pad parry" data-action="parry">패링</div>
+            <div class="pad dodge" data-action="dodge">회피</div>
+        </div>
+        <div id="loading">잊힌 자의 정원을 여는 중…</div>
+        <script type="module" src="./src/main.js"></script>
+    </body>
+</html>

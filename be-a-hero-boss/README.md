@@ -21,6 +21,10 @@
 
 노란 공격은 패링할 수 있고, 붉은 공격은 피해야 합니다. 한 번 맞으면 죽습니다.
 
+## 소스
+
+[source](source/) 폴더에 있습니다. Node.js 22 이상을 설치하고 `실행.cmd`를 두 번 누르면 필요한 파일을 받은 뒤 열립니다. 구조와 명령은 [source/README.md](source/README.md)에 있습니다.
+
 ## 사용한 것
 
 - [three.js](https://github.com/mrdoob/three.js) 0.186.1 (MIT)

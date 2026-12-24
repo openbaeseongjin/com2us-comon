@@ -1,0 +1,29 @@
+{
+    "repository": "byh-playground/bloom-gamekit",
+    "version": "0.73.0",
+    "tag": "0.73.0",
+    "modules": {
+        "three-kit": "https://cdn.jsdelivr.net/gh/byh-playground/bloom-gamekit@0.73.0/three-kit.js",
+        "simulation-host": "https://cdn.jsdelivr.net/gh/byh-playground/bloom-gamekit@0.73.0/simulation-host.js",
+        "simulation-host-worker": "https://cdn.jsdelivr.net/gh/byh-playground/bloom-gamekit@0.73.0/simulation-host-worker.js",
+        "simloop": "https://cdn.jsdelivr.net/gh/byh-playground/bloom-gamekit@0.73.0/simloop.js",
+        "input": "https://cdn.jsdelivr.net/gh/byh-playground/bloom-gamekit@0.73.0/input.js",
+        "audio": "https://cdn.jsdelivr.net/gh/byh-playground/bloom-gamekit@0.73.0/audio.js",
+        "save": "https://cdn.jsdelivr.net/gh/byh-playground/bloom-gamekit@0.73.0/save.js",
+        "debug-tools": "https://cdn.jsdelivr.net/gh/byh-playground/bloom-gamekit@0.73.0/debug-tools.js",
+        "browser-loader": "https://cdn.jsdelivr.net/gh/byh-playground/bloom-gamekit@0.73.0/browser-loader.js",
+        "browser-build": "https://cdn.jsdelivr.net/gh/byh-playground/bloom-gamekit@0.73.0/browser-build.mjs"
+    },
+    "sha256": {
+        "three-kit.js": "d60d90ebe38b0b30b9509ba8d3cfe22edbca3148f9484872924fb0c940841499",
+        "simulation-host.js": "3612e936976a9e49d3efefca4659e1fb22c4c558e23b6ccc4004c59f67b23f1b",
+        "simulation-host-worker.js": "3c02962c933f83d21c74cb93a35757b6e3c1b9f2da65604569458e2ce60668d3",
+        "simloop.js": "23cfcb095301015c6237a753bedebb24fbba159dcda258b11ec3f0b88258e285",
+        "input.js": "53bbd42847f98041c2a1ca5ca07f943a46b7a08d854df4c87eef6875d24f3eaa",
+        "audio.js": "26fc20f2e7536efadb11f43fb03edd68d638781668576eab28da84403f2b12e6",
+        "save.js": "540b2af25e91bd6b5683c3ae8f80484a951baea9dc90452233dd72c26a4696ed",
+        "debug-tools.js": "96b9093223d84938633ff70fdec2234c443b0dc6462b4f06341986cb42b4dad5",
+        "browser-loader.js": "2a9ad0639e3a0eb1a13d9a46f31467281bbb33ffb3be025151279f36852045ed",
+        "browser-build.mjs": "f9956035f57acd96e9df4af19487e93d3189faa1906289bc43be1d0f3f92b9b3"
+    }
+}
