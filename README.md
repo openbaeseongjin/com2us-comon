@@ -8,4 +8,4 @@
 
 - [PRD](docs/prd/platform.md)에서 팀이 HTML을 선택한 이유를 확인하세요. 앞으로 합의한 요구사항은 [주제별 PRD](docs/prd/)에 추가합니다.
 - [작업 큐](TODO.md)에서 함께 할 일을 확인하고, 논의가 필요하면 [제안 목록](docs/proposals/README.md)에 안건을 올려 주세요.
-- [협업 방식](docs/workflow.md) · [에이전트 안내](AGENTS.md) · [BLOOM 개선 후보](docs/bloom-feedback.md)
+- [협업 방식](.agents/skills/project-workflow/SKILL.md) · [에이전트 안내](AGENTS.md) · [BLOOM 개선 후보](docs/bloom-feedback.md)
