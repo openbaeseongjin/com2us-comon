@@ -1,6 +1,5 @@
-// tools/sync-core.mjs가 만든 파일입니다. 전투 규칙은 원본 프로젝트의 core.js에서만 고칩니다.
+// 보스전의 공격, 패링, 회피와 피해 판정을 계산합니다.
 const module = undefined;
-// --- 원본 core.js 시작 ---
 (function (root, factory) {
   const api = factory();
   if (typeof module === 'object' && module.exports) module.exports = api;
@@ -455,5 +454,4 @@ const module = undefined;
 
   return { ARENA, PATTERNS, ATTACKS, PARRY, BOSS_ATTACKS, BOSS_HEALTH, CHALLENGE_REVISION, TAU, createBattle, stepBattle, hurtHero, sectorHits, clampToArena, snapshot, fromSnapshot, angleDelta, createProfile, prepareProfile, archiveChampion };
 });
-// --- 원본 core.js 끝 ---
 export const { ARENA, PATTERNS, ATTACKS, PARRY, BOSS_ATTACKS, BOSS_HEALTH, createBattle, stepBattle } = globalThis.Bearo;
