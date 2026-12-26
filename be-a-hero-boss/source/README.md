@@ -41,6 +41,8 @@ npm start
 
 ## 빌드와 자산 갱신
 
+[GitHub Actions](../../.github/workflows/pages.yml)는 PR에서 린트와 전투 코드 구문을 검사합니다. `main`에 병합하면 검사 후 의존성을 준비하고 게임을 빌드해 `dist/`만 [GitHub Pages](https://openbaeseongjin.github.io/com2us-comon/)에 게시합니다. 첫 화면은 `dist/index.html`입니다.
+
 - `npm run build`는 웹 서버에 올릴 파일을 `dist/`에 만듭니다.
 - `npm run build:single`은 코드와 모델을 `release/BE-A-HERO-보스전.html` 한 파일에 담습니다. 이 파일만 옮겨도 더블클릭으로 실행할 수 있습니다.
 - `npm run export -- <Unity의 Assets/Bearo 폴더>`는 해당 폴더에서 모델을 다시 가져올 때 사용합니다.

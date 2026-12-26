@@ -2,7 +2,9 @@
 
 제3회 컴투스 컴:온(Com:ON) 게임 공모전 팀 저장소입니다. **BE A HERO**의 첫 보스전에서 출발해 HTML 게임을 함께 만들어 갑니다.
 
-[현재 보스전 플레이 방법](be-a-hero-boss/README.md) · [개발 서버 실행과 빌드](be-a-hero-boss/source/README.md)
+**[게임 바로 실행](https://openbaeseongjin.github.io/com2us-comon/)** · [조작법](be-a-hero-boss/README.md) · [개발 서버 실행과 빌드](be-a-hero-boss/source/README.md)
+
+`main`에 병합한 변경은 [GitHub Actions 배포](https://github.com/openbaeseongjin/com2us-comon/actions/workflows/pages.yml)가 끝나면 같은 주소에서 확인할 수 있습니다.
 
 ## 팀 문서
 

@@ -1,6 +1,6 @@
 # BE A HERO · 보스전 플레이 방법
 
-GitHub에서 [be-a-hero-boss.html](be-a-hero-boss.html)을 열고 **Download raw file**을 누르세요. 내려받은 파일을 더블클릭하면 브라우저에서 바로 실행됩니다. 최신 Chrome이나 Edge를 권합니다.
+[브라우저에서 바로 플레이하세요.](https://openbaeseongjin.github.io/com2us-comon/) 최신 Chrome이나 Edge를 권합니다.
 
 현재 버전에서는 첫 보스 ‘잿빛 파수꾼’과 싸웁니다. 한 번 맞으면 죽습니다. 공격 예고가 노란색이면 패링할 수 있고, 붉은색이면 피해야 합니다.
 
