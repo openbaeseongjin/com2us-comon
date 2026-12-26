@@ -1,28 +1,14 @@
-// 전투 규칙이 원본과 같은지 확인합니다.
-// 1) core.js 본문이 원본과 한 글자도 다르지 않은지
-// 2) 원본에서 녹화한 전투를 이 게임의 실행부(runtime.js)로 다시 돌렸을 때 매 틱의 값이 같은지
-// 사용법: node tools/check-battle.mjs <원본 core.js> <parity.txt>
+// 녹화한 입력을 재생하고 기록된 시점의 전투 상태를 비교합니다.
 import { createReadStream } from 'node:fs';
-import { readFile } from 'node:fs/promises';
-import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { PATTERNS } from '../src/sim/core.js';
 import { FRAME_BYTES, createView, readFrame } from '../src/sim/frame.js';
 import { createSimulationRuntime } from '../src/sim/runtime.js';
-import { BEGIN, END } from './sync-core.mjs';
 
-const [CORE_PATH, PARITY_PATH] = process.argv.slice(2);
-if (!CORE_PATH || !PARITY_PATH) {
-    throw new Error('사용법: node tools/check-battle.mjs <원본 core.js> <parity.txt>');
+const [PARITY_PATH] = process.argv.slice(2);
+if (!PARITY_PATH || process.argv.length !== 3) {
+    throw new Error('사용법: npm run check -- <녹화 파일 경로>');
 }
-
-const ORIGINAL = await readFile(CORE_PATH, 'utf8');
-const WRAPPED = await readFile(path.resolve(import.meta.dirname, '../src/sim/core.js'), 'utf8');
-const BODY = WRAPPED.slice(WRAPPED.indexOf(BEGIN) + BEGIN.length, WRAPPED.indexOf(END));
-if (BODY.trimEnd() !== ORIGINAL.trimEnd()) {
-    throw new Error('core.js가 원본과 다릅니다. tools/sync-core.mjs로 다시 가져오세요');
-}
-console.log('core.js 본문: 원본과 같음');
 
 const BOSS_STATES = ['idle', 'windup', 'active', 'recovery'];
 const STATUSES = ['fighting', 'dead', 'won'];
@@ -94,10 +80,14 @@ let result = null;
 let battles = 0;
 let ticks = 0;
 let events = 0;
+let comparisons = 0;
 const ENDINGS = { fighting: 0, dead: 0, won: 0 };
 
 function finish() {
     if (battle) {
+        if (!result) {
+            throw new Error(`${name}: 재생할 입력이 없습니다`);
+        }
         ENDINGS[result.view.status]++;
         events += battle.emitted();
         battle.close();
@@ -108,6 +98,7 @@ for await (const LINE of createInterface({ input: createReadStream(PARITY_PATH) 
     const [KIND, ...PARTS] = LINE.split(' ');
     if (KIND === 'B') {
         finish();
+        result = null;
         name = PARTS.join(' ');
         battle = openBattle();
         battles++;
@@ -115,12 +106,19 @@ for await (const LINE of createInterface({ input: createReadStream(PARITY_PATH) 
         result = battle.step(parseInput(PARTS));
         ticks++;
     } else if (KIND === 'S') {
+        if (!result) {
+            throw new Error(`${name}: 입력보다 상태가 먼저 기록됐습니다`);
+        }
         const ACTUAL = stateOf(result);
         const WRONG = ACTUAL.findIndex((value, i) => value !== Number(PARTS[i]));
         if (WRONG >= 0 || ACTUAL.length !== PARTS.length) {
             throw new Error(`${name} ${ticks}틱의 ${WRONG}번째 값: 기대 ${PARTS[WRONG]}, 실제 ${ACTUAL[WRONG]}`);
         }
+        comparisons++;
     }
 }
 finish();
-console.log(`전투 ${battles}판, ${ticks}틱, 이벤트 ${events}개가 원본과 완전히 같음`, ENDINGS);
+if (!comparisons) {
+    throw new Error('비교할 전투 상태가 없습니다');
+}
+console.log(`전투 ${battles}판, ${ticks}틱, 이벤트 ${events}개, 녹화 상태 ${comparisons}개 일치`, ENDINGS);

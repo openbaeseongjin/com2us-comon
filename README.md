@@ -1,2 +1,11 @@
 # com2us-comon
-제3회 컴투스 컴:온(Com:ON) 게임 공모전 팀 작업 공간
+
+제3회 컴투스 컴:온(Com:ON) 게임 공모전 팀 저장소입니다. **BE A HERO**의 첫 보스전에서 출발해 HTML 게임을 함께 만들어 갑니다.
+
+[현재 보스전 플레이 방법](be-a-hero-boss/README.md) · [개발 서버 실행과 빌드](be-a-hero-boss/source/README.md)
+
+## 팀 문서
+
+- [PRD](docs/prd/platform.md)에서 팀이 HTML을 선택한 이유를 확인하세요. 앞으로 합의한 요구사항은 [주제별 PRD](docs/prd/)에 추가합니다.
+- [작업 큐](TODO.md)에서 함께 할 일을 확인하고, 논의가 필요하면 [제안 목록](docs/proposals/README.md)에 안건을 올려 주세요.
+- [협업 방식](docs/workflow.md) · [에이전트 안내](AGENTS.md) · [BLOOM 개선 후보](docs/bloom-feedback.md)

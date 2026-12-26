@@ -2,7 +2,7 @@ import JS from '@eslint/js';
 import GLOBALS from 'globals';
 
 export default [
-    // 원본에서 그대로 가져온 파일과 받은 파일은 이 프로젝트에서 고치지 않습니다.
+    // core.js는 기존 코드 스타일을 유지합니다.
     { ignores: ['dist/**', 'release/**', 'vendor/**', 'src/sim/core.js'] },
     {
         files: ['**/*.{js,mjs}'],
