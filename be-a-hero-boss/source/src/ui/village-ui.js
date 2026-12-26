@@ -1,0 +1,290 @@
+// 마을의 글자와 창입니다. 장소 이름표, 말 걸기 안내, 이름 입력, 무덤과 영웅의 목록을 그립니다.
+import { NAME_LIMIT } from '../records.js';
+import { Parts, toScreen } from './parts.js';
+
+const HELP = 'WASD 이동   ·   E 상호작용   ·   N 이름 변경   ·   V 오프닝 보기';
+const NOTICE_SECONDS = 4.5;
+const ROWS_SHOWN = 6;
+/** 이름표가 덮지 않아야 할 위쪽 제목 줄과 용사의 몸(1080칸 기준) */
+const HEADER_HEIGHT = 122;
+const HERO_BOX = { left: 45, top: 75, width: 90, height: 170 };
+const FOREVER = '\u00a0';
+
+/**
+ * @typedef {object} Panel
+ * @property {string} eyebrow
+ * @property {string} title
+ * @property {string} [body] 줄바꿈으로 문장을 나눕니다.
+ * @property {string[][]} [rows] 이름, 설명, 오른쪽 글자
+ * @property {string} [empty] 목록이 비었을 때의 글
+ * @property {{ value: string, submit: (name: string) => void }} [entry] 이름 입력칸
+ * @property {{ label: string, code: string, run: () => void, silent?: boolean }[]} actions 첫 번째가 주 버튼입니다.
+ */
+
+export class VillageUi {
+    /** @type {Panel | null} */
+    #panel = null;
+    #noticeAge = 0;
+    #submitting = false;
+
+    /** @param {HTMLElement} root index.html의 #village */
+    constructor(root, labels) {
+        this.root = root;
+        this.parts = new Parts(root);
+        this.labels = labels.map((label) => {
+            const EL = document.createElement('div');
+            const [TITLE, SUBTITLE] = [document.createElement('strong'), document.createElement('span')];
+            TITLE.textContent = label.title;
+            EL.append(TITLE, SUBTITLE);
+            this.parts.elements.labels.append(EL);
+            return { ...label, el: EL, subtitle: SUBTITLE };
+        });
+        const { entry: ENTRY, rows: ROWS } = this.parts.elements;
+        addEventListener('keydown', (event) => this.#key(event), { capture: true });
+        ENTRY.maxLength = NAME_LIMIT;
+        ROWS.addEventListener('scroll', () => this.#countRows());
+    }
+
+    set shown(value) {
+        this.root.hidden = !value;
+        if (!value) {
+            this.close();
+        }
+    }
+
+    get busy() {
+        return this.#panel !== null;
+    }
+
+    // ------------------------------------------------------------ 창
+
+    /** @param {Panel} panel @param {boolean} touch */
+    open(panel, touch) {
+        const { rowList: LIST, actions: ACTIONS, entry: ENTRY, rows: ROWS } = this.parts.elements;
+        this.#panel = panel;
+        this.#submitting = false;
+        this.parts.set('panelEyebrow', 'text', panel.eyebrow);
+        this.parts.set('panelTitle', 'text', panel.title);
+        const BODY = panel.rows ? panel.rows.length === 0 && panel.empty : panel.body;
+        this.parts.set('panelBody', 'hidden', !BODY);
+        this.parts.set('panelBody', 'text', BODY || FOREVER);
+        this.parts.set('rows', 'hidden', !panel.rows?.length);
+        LIST.replaceChildren(...(panel.rows ?? []).map(createRow));
+        this.parts.set('entry', 'hidden', !panel.entry);
+        ACTIONS.replaceChildren(
+            ...panel.actions
+                .filter(({ silent }) => !silent)
+                .map((action) => {
+                    const BUTTON = document.createElement('button');
+                    BUTTON.type = 'button';
+                    BUTTON.textContent = touch ? action.label.replace(/ \([^)]*\)$/, '') : action.label;
+                    BUTTON.addEventListener('click', () => this.#run(action));
+                    return BUTTON;
+                }),
+        );
+        this.parts.set('shade', 'hidden', false);
+        ROWS.scrollTop = 0;
+        this.#countRows();
+        if (panel.entry) {
+            ENTRY.value = panel.entry.value;
+            // 창을 연 N 글자가 이름에 들어가지 않게 다음 화면에서 입력을 받습니다.
+            requestAnimationFrame(() => {
+                ENTRY.focus();
+                ENTRY.select();
+            });
+        }
+    }
+
+    close() {
+        this.#panel = null;
+        this.parts.set('shade', 'hidden', true);
+        this.parts.elements.entry.blur();
+    }
+
+    #run(action) {
+        if (this.#panel?.entry && action === this.#panel.actions[0]) {
+            this.#submit();
+        } else {
+            action.run();
+        }
+    }
+
+    /** 한글은 마지막 글자가 조합 중일 수 있어, 글자가 완성된 뒤에 이름을 읽습니다. */
+    #submit(composing = false) {
+        const { entry: ENTRY } = this.parts.elements;
+        if (this.#submitting) {
+            return;
+        }
+        this.#submitting = true;
+        const PANEL = this.#panel;
+        const finish = () =>
+            setTimeout(() => {
+                this.#submitting = false;
+                const NAME = ENTRY.value.trim();
+                if (this.#panel === PANEL && NAME) {
+                    PANEL.entry.submit(NAME);
+                }
+            });
+        if (composing) {
+            ENTRY.addEventListener('compositionend', finish, { once: true });
+        } else {
+            finish();
+        }
+    }
+
+    #key(event) {
+        if (!this.#panel) {
+            return;
+        }
+        // 창이 열려 있는 동안 누른 키는 게임으로 넘기지 않습니다.
+        event.stopImmediatePropagation();
+        const { entry, actions } = this.#panel;
+        const CODE = event.code === 'NumpadEnter' ? 'Enter' : event.code;
+        if (CODE === 'Tab') {
+            return;
+        }
+        if (entry && CODE === 'Enter') {
+            const ON_BUTTON = document.activeElement?.tagName === 'BUTTON';
+            if (!ON_BUTTON && !event.repeat) {
+                this.#submit(event.isComposing);
+            }
+            return;
+        }
+        if (event.isComposing || event.repeat) {
+            return;
+        }
+        if (CODE === 'Enter' && this.parts.elements.actions.contains(document.activeElement)) {
+            return;
+        }
+        const ACTION = actions.find(({ code }) => code === CODE);
+        if (ACTION && (!entry || CODE === 'Escape')) {
+            event.preventDefault();
+            ACTION.run();
+            return;
+        }
+        const STEP = { ArrowDown: 1, KeyS: 1, ArrowUp: -1, KeyW: -1 }[CODE];
+        if (STEP && !entry) {
+            event.preventDefault();
+            this.parts.elements.rows.scrollBy({ top: STEP * this.#rowHeight() });
+        }
+    }
+
+    #rowHeight() {
+        return this.parts.elements.rowList.firstElementChild?.offsetHeight ?? 1;
+    }
+
+    #countRows() {
+        const COUNT = this.#panel?.rows?.length ?? 0;
+        this.parts.set('rowCount', 'hidden', COUNT <= ROWS_SHOWN);
+        if (COUNT > ROWS_SHOWN) {
+            const { rows: ROWS } = this.parts.elements;
+            const FIRST = Math.min(COUNT - ROWS_SHOWN, Math.round(ROWS.scrollTop / this.#rowHeight())) + 1;
+            this.parts.set('rowCount', 'text', `${FIRST}–${FIRST + ROWS_SHOWN - 1} / ${COUNT} · ↑↓ 또는 휠`);
+        }
+    }
+
+    // ------------------------------------------------------------ 늘 보이는 글자
+
+    /**
+     * @param {import('../scenes/village.js').VillageScene} scene
+     * @param {import('../records.js').Records} records
+     * @param {{ fade: number, touch: boolean, dt: number }} state fade는 장면이 바뀔 때의 어둠
+     */
+    update(scene, records, { fade, touch, dt }) {
+        const { data: DATA, displayName: NAME } = records;
+        const HERO = DATA.champion ? `마을의 영웅 ${DATA.champion.name}` : '아직 영웅이 없습니다';
+        this.parts.set('round', 'text', `안전 지역 · 테스트 회차 ${DATA.testRound}`);
+        this.parts.set('name', 'text', NAME);
+        this.parts.set('summary', 'text', `무덤 ${DATA.graves.length} · ${HERO}`);
+        this.parts.fade('fade', fade);
+
+        const { nearby: NEARBY } = scene;
+        const { camera: CAMERA } = scene.stage;
+        this.parts.set('prompt', 'hidden', this.busy || !NEARBY);
+        if (NEARBY) {
+            this.parts.set('prompt', 'text', touch ? NEARBY.action : `E · ${NEARBY.action}`);
+        }
+        this.parts.set('help', 'hidden', this.busy || touch);
+        this.parts.set('help', 'text', HELP);
+        this.parts.set('buttons', 'hidden', this.busy || !touch);
+
+        const { feet: FEET, body: BODY } = scene.heroAnchors();
+        const UNDER = toScreen(FEET, CAMERA);
+        this.parts.set('heroName', 'hidden', this.busy || !UNDER);
+        if (UNDER) {
+            this.parts.set('heroName', 'text', NAME);
+            this.parts.set(
+                'heroName',
+                'transform',
+                `translate(${UNDER.x.toFixed(1)}px, ${UNDER.y.toFixed(1)}px) translateX(-50%)`,
+            );
+        }
+        this.#placeLabels(DATA, NEARBY, CAMERA, toScreen(BODY, CAMERA));
+        this.#showNotice(records, dt);
+    }
+
+    #subtitleOf(landmark, { champion, graves }) {
+        return {
+            boss: champion ? '격파 완료' : '보스 도전 입구',
+            hunt: '준비 중',
+            monument: champion ? champion.name : '아직 영웅이 없다',
+            graves: `${graves.length}개의 기록`,
+        }[landmark];
+    }
+
+    #placeLabels(data, nearby, camera, hero) {
+        const UNIT = parseFloat(document.documentElement.style.getPropertyValue('--u'));
+        for (const LABEL of this.labels) {
+            const { el: EL, landmark, at, subtitle } = LABEL;
+            const AT = this.busy ? null : toScreen(at, camera);
+            const SUBTITLE = this.#subtitleOf(landmark, data);
+            if (LABEL.shownSubtitle !== SUBTITLE) {
+                LABEL.shownSubtitle = SUBTITLE;
+                subtitle.textContent = SUBTITLE;
+                LABEL.size = null;
+            }
+            if (!AT) {
+                EL.hidden = true;
+                continue;
+            }
+            if (!LABEL.size || LABEL.unit !== UNIT) {
+                EL.hidden = false;
+                LABEL.size = { w: EL.offsetWidth, h: EL.offsetHeight };
+                LABEL.unit = UNIT;
+            }
+            const { w, h } = LABEL.size;
+            const [X, Y] = [AT.x - w / 2, AT.y - h / 2];
+            const [LEFT, TOP] = [hero.x - HERO_BOX.left * UNIT, hero.y - HERO_BOX.top * UNIT];
+            const COVERS_HERO =
+                X < LEFT + HERO_BOX.width * UNIT && X + w > LEFT && Y < TOP + HERO_BOX.height * UNIT && Y + h > TOP;
+            EL.hidden = Y < HEADER_HEIGHT * UNIT || COVERS_HERO || AT.x < -100 || AT.x > innerWidth + 100;
+            if (!EL.hidden) {
+                EL.style.transform = `translate(${X.toFixed(1)}px, ${Y.toFixed(1)}px)`;
+                EL.classList.toggle('active', nearby !== null && nearby.id === landmark);
+            }
+        }
+    }
+
+    #showNotice(records, dt) {
+        this.parts.set('notice', 'hidden', !records.notice);
+        if (!records.notice) {
+            return;
+        }
+        this.parts.set('notice', 'text', records.notice);
+        this.#noticeAge += dt;
+        if (this.#noticeAge > NOTICE_SECONDS) {
+            records.notice = null;
+            this.#noticeAge = 0;
+        }
+    }
+}
+
+function createRow([title, detail, side]) {
+    const ROW = document.createElement('li');
+    const [TITLE, DETAIL, SIDE] = ['strong', 'span', 'em'].map((tag) => document.createElement(tag));
+    TITLE.textContent = title;
+    DETAIL.textContent = detail;
+    SIDE.textContent = side;
+    ROW.append(TITLE, DETAIL, SIDE);
+    return ROW;
+}

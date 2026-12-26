@@ -15,13 +15,19 @@ const KEYS = {
     KeyF: 'parry',
     Space: 'dodge',
     Enter: 'confirm',
+    NumpadEnter: 'confirm',
     KeyP: 'pause',
-    Escape: 'pause',
+    Escape: 'cancel',
     KeyM: 'mute',
     KeyK: 'clear',
+    KeyE: 'interact',
+    KeyN: 'name',
+    KeyV: 'replay',
 };
 /** 조이스틱 중심에서 이 비율 안쪽은 멈춤으로 봅니다. */
 const DEAD_ZONE = 0.18;
+/** 전투 중에도 장면이 받는 명령입니다. 나머지는 전투 입력이 됩니다. */
+const COMMANDS = new Set(['confirm', 'cancel', 'pause', 'mute', 'clear']);
 const PRESS_FIELDS = { attack: 'attackPressed', heavy: 'heavyPressed', parry: 'parryPressed', dodge: 'dodge' };
 
 /** 화면 왼쪽을 끌면 이동하는 가상 조이스틱입니다. */
@@ -87,12 +93,13 @@ function createStick(zone, base, knob) {
  * @param {object} options
  * @param {HTMLCanvasElement} options.canvas
  * @param {HTMLElement} options.touchLayer 터치 조작 버튼이 있는 요소
- * @param {() => boolean} options.isPlaying
+ * @param {() => boolean} options.isFighting
  * @param {(pointer: { u: number, v: number }) => { x: number, y: number } | null} options.aimAt
  * @param {(input: object) => void} options.send 전투 입력 보내기
- * @param {Record<'confirm'|'pause'|'mute'|'clear'|'gesture', () => void>} options.on
+ * @param {(action: string) => void} options.onCommand 확인, 취소, 말 걸기 같은 명령. 화면을 누르면 'tap'입니다.
+ * @param {() => void} options.onGesture 소리를 켤 수 있는 실제 입력
  */
-export function createControls({ canvas, touchLayer, isPlaying, aimAt, send, on }) {
+export function createControls({ canvas, touchLayer, isFighting, aimAt, send, onCommand, onGesture }) {
     const STATE = new ActionState();
     const HELD = {};
     const POINTER = {};
@@ -125,12 +132,18 @@ export function createControls({ canvas, touchLayer, isPlaying, aimAt, send, on 
 
     const isHeld = (action) => STATE.sampleInto(action, HELD).held;
 
+    const move = () => ({
+        x: Number(isHeld('right')) - Number(isHeld('left')) || STICK.value.x,
+        y: Number(isHeld('down')) - Number(isHeld('up')) || STICK.value.y,
+        fast: isHeld('shift'),
+    });
+
     function sample() {
         const PRIMARY = armed && !touch && isHeld('primary');
-        const SHIFT = isHeld('shift');
+        const { x: MOVE_X, y: MOVE_Y, fast: SHIFT } = move();
         const VALUE = {
-            moveX: Number(isHeld('right')) - Number(isHeld('left')) || STICK.value.x,
-            moveY: Number(isHeld('down')) - Number(isHeld('up')) || STICK.value.y,
+            moveX: MOVE_X,
+            moveY: MOVE_Y,
             attack: (PRIMARY && !SHIFT) || isHeld('attack'),
             heavy: (PRIMARY && SHIFT) || isHeld('heavy'),
             aimBoss: touch,
@@ -145,29 +158,18 @@ export function createControls({ canvas, touchLayer, isPlaying, aimAt, send, on 
         }
     }
 
-    const COMMANDS = {
-        confirm: on.confirm,
-        pause: on.pause,
-        mute: on.mute,
-        clear: on.clear,
-    };
-
     STATE.subscribe(({ action, kind }) => {
         if (kind === 'released') {
             armed ||= action === 'primary';
-            if (isPlaying()) {
+            if (isFighting()) {
                 send(sample());
             }
             return;
         }
-        on.gesture();
-        if (Object.hasOwn(COMMANDS, action)) {
-            COMMANDS[action]();
-        } else if (!isPlaying()) {
-            if (action === 'primary') {
-                armed = false;
-                on.confirm();
-            }
+        onGesture();
+        if (!isFighting() || COMMANDS.has(action)) {
+            armed &&= action !== 'primary';
+            onCommand(action === 'primary' ? 'tap' : action);
         } else if (action === 'primary') {
             if (DEVICE.sampleLatestPointerInto(POINTER) && POINTER.pointerType !== 'touch') {
                 armed = true;
@@ -209,10 +211,12 @@ export function createControls({ canvas, touchLayer, isPlaying, aimAt, send, on 
     return {
         /** 매 화면마다 이동과 조준을 새로 보냅니다. */
         update() {
-            if (isPlaying()) {
+            if (isFighting()) {
                 send(sample());
             }
         },
+        /** 걷기 입력. x는 오른쪽, y는 아래, fast는 달리기입니다. */
+        move,
         /** 마우스가 가리키는 화면 위치. 터치이거나 아직 움직이지 않았으면 null입니다. */
         pointer: () => (!touch && DEVICE.sampleLatestPointerInto(POINTER) ? POINTER : null),
         isTouch: () => touch,

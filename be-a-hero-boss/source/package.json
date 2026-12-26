@@ -3,10 +3,11 @@
     "version": "0.1.0",
     "private": true,
     "type": "module",
-    "description": "BE A HERO boss fight in the browser",
+    "description": "BE A HERO in the browser: village, boss fight, opening and ending",
     "scripts": {
         "start": "node tools/serve.mjs",
         "export": "node tools/export-unity.mjs",
+        "export:music": "node tools/export-music.mjs",
         "vendor": "node tools/vendor.mjs",
         "check": "node tools/check-battle.mjs",
         "build": "node tools/build.mjs",

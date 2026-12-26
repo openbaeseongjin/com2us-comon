@@ -8,6 +8,9 @@ const KINDS = {
     sparks: { capacity: 512, gravity: 1.1, additive: true, boost: toLinear(3.2), stretch: true },
     dust: { capacity: 256, gravity: -0.03, additive: false, boost: 1, grow: true },
     embers: { capacity: 128, gravity: -0.02, additive: true, boost: toLinear(3.2) },
+    // 아래 둘은 오프닝과 엔딩의 공기입니다. 빛 부스러기와 재, 그리고 연기입니다.
+    glints: { capacity: 700, gravity: 0, additive: true, boost: toLinear(3.2), fade: driftFade },
+    smoke: { capacity: 500, gravity: 0, additive: false, boost: 1, fade: driftFade },
 };
 const GRAVITY = 9.81;
 const STRETCH = { perSpeed: 0.045, length: 1.2 };
@@ -34,6 +37,14 @@ function fadeAt(t) {
         return t / 0.08;
     }
     return t < 0.5 ? lerp(1, 0.7, (t - 0.08) / 0.42) : lerp(0.7, 0, (t - 0.5) / 0.5);
+}
+
+/** 천천히 나타나 오래 머물다 사라집니다. */
+function driftFade(t) {
+    if (t < 0.2) {
+        return t / 0.2;
+    }
+    return t < 0.6 ? 1 : (1 - t) / 0.4;
 }
 
 const RIGHT = new THREE.Vector3();
@@ -68,12 +79,14 @@ export class Particles {
         });
     }
 
-    clear() {
-        this.sparks.length = 0;
-        this.dust.length = 0;
+    /** @param {(keyof typeof KINDS)[]} kinds */
+    clear(kinds = Object.keys(KINDS)) {
+        for (const KIND of kinds) {
+            this[KIND].length = 0;
+        }
     }
 
-    /** @param {'sparks'|'dust'|'embers'} kind */
+    /** @param {keyof typeof KINDS} kind */
     emit(kind, { position, velocity, color, opacity = 1, size, life, spin = 0 }) {
         const ITEMS = this[kind];
         if (ITEMS.length >= KINDS[kind].capacity) {
@@ -92,21 +105,27 @@ export class Particles {
         });
     }
 
-    update(dt, camera) {
+    /** @param {number} airDt 떠다니는 빛과 연기의 시간(초) */
+    update(dt, camera, airDt = dt) {
         camera.matrixWorld.extractBasis(RIGHT, UP, TOWARD);
         for (const { kind, layer, items } of this.layers) {
+            const STEP = kind.fade ? airDt : dt;
             layer.begin();
             let kept = 0;
             for (const ITEM of items) {
-                ITEM.age += dt;
+                ITEM.age += STEP;
                 if (ITEM.age >= ITEM.life) {
                     continue;
                 }
-                ITEM.velocity.y -= GRAVITY * kind.gravity * dt;
-                ITEM.position.addScaledVector(ITEM.velocity, dt);
+                ITEM.velocity.y -= GRAVITY * kind.gravity * STEP;
+                ITEM.position.addScaledVector(ITEM.velocity, STEP);
                 items[kept++] = ITEM;
                 this.#place(ITEM, kind, camera);
-                layer.add(MATRIX, COLOR.setRGB(...ITEM.color), ITEM.opacity * fadeAt(ITEM.age / ITEM.life));
+                layer.add(
+                    MATRIX,
+                    COLOR.setRGB(...ITEM.color),
+                    ITEM.opacity * (kind.fade ?? fadeAt)(ITEM.age / ITEM.life),
+                );
             }
             items.length = kept;
             layer.end();

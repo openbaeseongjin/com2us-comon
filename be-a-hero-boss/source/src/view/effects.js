@@ -2,6 +2,7 @@
 // 예고 모양은 전투 규칙(core.js)의 판정 크기를 그대로 씁니다.
 import * as THREE from 'three';
 import { ATTACKS, BOSS_ATTACKS, PARRY } from '../sim/core.js';
+import { LIGHT_SCALE } from './lights.js';
 import { Paint, directionOf, paintColor, withAlpha } from './paint.js';
 import { Particles } from './particles.js';
 import { clamp01, metres, noise, place } from './space.js';
@@ -31,6 +32,8 @@ const along = (point, direction, distance) => point.clone().addScaledVector(dire
 
 export class Effects {
     texts = [];
+    /** 영상 장면에서는 조작 표시와 예고를 그리지 않습니다. */
+    cinematic = false;
     #flash = 0;
     #random;
 
@@ -45,7 +48,7 @@ export class Effects {
 
     reset() {
         this.texts.length = 0;
-        this.particles.clear();
+        this.particles.clear(['sparks', 'dust']);
         this.#flash = 0;
     }
 
@@ -147,24 +150,29 @@ export class Effects {
         HANDLERS[event.type]?.();
     }
 
-    /** @param {THREE.Vector3 | null} aim 마우스가 가리키는 땅. 터치에서는 없습니다. */
-    tick(view, dt, aim, camera) {
+    /**
+     * @param {THREE.Vector3 | null} aim 마우스가 가리키는 땅. 터치에서는 없습니다.
+     * @param {number} airDt 느린 장면에서도 제 속도로 흐르는 공기의 시간(초)
+     */
+    tick(view, dt, aim, camera, airDt = dt) {
         this.#flash = Math.max(0, this.#flash - dt * Math.max(30, this.#flash * 7));
-        this.light.intensity = this.#flash * Math.PI;
+        this.light.intensity = this.#flash * LIGHT_SCALE;
         for (const TEXT of this.texts) {
             TEXT.life -= dt;
             TEXT.position.y += dt * 0.95;
         }
         this.texts = this.texts.filter((text) => text.life > 0);
         this.#driftEmbers(dt);
-        this.particles.update(dt, camera);
+        this.particles.update(dt, camera, airDt);
 
         this.paint.begin();
-        if (view.status !== 'dead') {
+        if (view.status !== 'dead' && !this.cinematic) {
             this.#heroMarker(view.hero, aim);
         }
         if (view.status !== 'won') {
-            this.#warning(view.boss);
+            if (!this.cinematic) {
+                this.#warning(view.boss);
+            }
             this.#impact(view.boss);
         }
         if (view.status === 'fighting' && view.hero.attack) {

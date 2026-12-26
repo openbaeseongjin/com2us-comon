@@ -21,7 +21,8 @@ const TYPES = {
     '.css': 'text/css; charset=utf-8',
     '.json': 'application/json',
     '.png': 'image/png',
-    '.bin': 'application/octet-stream',
+    '.aac': 'audio/aac',
+    '.gz': 'application/octet-stream',
 };
 
 function openBrowser() {

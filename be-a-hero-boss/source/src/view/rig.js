@@ -1,6 +1,5 @@
-// 관절로 움직이는 캐릭터입니다. 관절마다 붙은 부품을 게임킷 RigidBatch로 재질당 한 번에 그립니다.
+// 관절로 움직이는 캐릭터의 자세입니다. 계산한 관절의 자리는 게임킷 RigidBatch의 뼈에 적습니다.
 import * as THREE from 'three';
-import { RigidBatch } from '../../vendor/gamekit/three-kit.js';
 import { approach, lerp, turn } from './space.js';
 
 const DEGREES = 180 / Math.PI;
@@ -54,21 +53,21 @@ const ALONG = new THREE.Vector3();
 const POINT = new THREE.Vector3();
 const BEND = new THREE.Quaternion();
 const LIFT = new THREE.Quaternion();
+const NOTHING = new THREE.Vector3(0, 0, 0);
 
 export class CharacterRig {
     /**
      * @param {{ joints: { name: string, parent: number, position: number[] }[] }} source
-     * @param {{ geometry: THREE.BufferGeometry, material: THREE.Material, order?: number }[]} parts
+     * @param {THREE.Bone[]} bones 관절과 같은 순서의 뼈
      * @param {number} sole 발목에서 발바닥까지의 높이(m)
      */
-    constructor(source, parts, sole) {
+    constructor(source, bones, sole) {
         this.root = new THREE.Group();
         this.sole = sole;
-        this.batch = new RigidBatch(THREE);
+        this.bones = bones;
         this.nodes = source.joints.map(({ position }) => {
             const NODE = new THREE.Group();
             NODE.position.fromArray(position);
-            this.batch.add();
             return NODE;
         });
         source.joints.forEach(({ parent }, i) => (this.nodes[parent] ?? this.root).add(this.nodes[i]));
@@ -79,28 +78,21 @@ export class CharacterRig {
             ]),
         );
         this.hipHeight = this.joints.hips.position.y;
-        for (const { geometry, material, order = 0, shadow = true } of parts) {
-            const MESH = this.batch.mesh(geometry, material);
-            MESH.renderOrder = order;
-            MESH.castShadow = shadow;
-            MESH.receiveShadow = shadow;
-        }
-        for (const BONE of this.batch.bones) {
+        for (const BONE of bones) {
             BONE.matrixAutoUpdate = false;
         }
         this.current = createPose();
         this.ready = false;
-    }
-
-    addTo(scene) {
-        scene.add(this.root, this.batch.root);
+        /** 손에 든 무기를 감춥니다. */
+        this.unarmed = false;
     }
 
     reset() {
         this.ready = false;
     }
 
-    apply({ pose, speed }, dt) {
+    /** @param {(joints: Record<string, THREE.Group>) => void} [adjust] 자세를 만든 뒤 관절을 더 다듬는 함수 */
+    apply({ pose, speed }, dt, adjust) {
         const { current: CURRENT, joints: J } = this;
         const BLEND = this.ready ? approach(speed, dt) : 1;
         this.ready = true;
@@ -125,9 +117,16 @@ export class CharacterRig {
         if (UPRIGHT) {
             this.#ground();
         }
+        if (adjust) {
+            adjust(J);
+            this.root.updateMatrixWorld(true);
+        }
         this.nodes.forEach((node, i) => {
-            const BONE = this.batch.bone(i);
+            const BONE = this.bones[i];
             BONE.matrix.copy(node.matrixWorld);
+            if (this.unarmed && node === J.weapon) {
+                BONE.matrix.scale(NOTHING);
+            }
             BONE.matrixWorldNeedsUpdate = true;
         });
     }
@@ -153,11 +152,13 @@ export class CharacterRig {
 
     // 더 낮은 발, 또는 꿇은 무릎이 땅에 닿게 합니다.
     #ground() {
-        const { sole: SOLE, joints: J } = this;
+        const { sole: SOLE, joints: J, root: ROOT } = this;
+        // 계단 위에 섰거나 키가 다른 인물도 자기 발밑을 기준으로 잽니다.
+        const heightOf = (point) => (point.y - ROOT.position.y) / ROOT.scale.y;
         let low = Infinity;
         for (const FOOT of [J.footR, J.footL]) {
-            low = Math.min(low, FOOT.localToWorld(POINT.set(0, -SOLE, -SOLE)).y);
-            low = Math.min(low, POINT.setFromMatrixPosition(FOOT.parent.matrixWorld).y - SOLE * 1.6);
+            low = Math.min(low, heightOf(FOOT.localToWorld(POINT.set(0, -SOLE, -SOLE))));
+            low = Math.min(low, heightOf(POINT.setFromMatrixPosition(FOOT.parent.matrixWorld)) - SOLE * 1.6);
         }
         J.body.position.y += Math.max(0, this.current.offset.y) * 0.5 - low;
         this.root.updateMatrixWorld(true);
