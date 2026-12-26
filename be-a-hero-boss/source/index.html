@@ -2,10 +2,10 @@
 <html lang="ko">
     <head>
         <meta charset="utf-8" />
-        <title>BE A HERO · 잿빛 파수꾼</title>
+        <title>BE A HERO · 오직 하나의 용사</title>
         <meta
             name="claude:search"
-            content="3D 보스전 액션 게임입니다. 달빛이 비치는 묘지의 돌 원형 경기장에서 망토 두른 용사로 거대한 기사 '잿빛 파수꾼'과 싸웁니다. 노란 공격은 패링하고 붉은 공격은 굴러 피합니다. 소울라이크 보스 러시와 비슷하며 키보드·마우스와 터치로 조작합니다."
+            content="3D 액션 게임입니다. 잿빛 마을에서 이름을 정하고, 정원에서 거대한 기사 '잿빛 파수꾼'과 싸웁니다. 노란 공격은 패링하고 붉은 공격은 굴러 피합니다. 쓰러지면 마을 묘지에 무덤이 생기고, 이기면 왕좌까지 걸어가 동상이 세워집니다. 키보드·마우스와 터치로 조작합니다."
         />
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
         <link rel="icon" href="data:," />
@@ -16,49 +16,110 @@
     </head>
     <body>
         <canvas id="stage"></canvas>
-        <div id="hud">
-            <div data-hud="flash" class="flash"></div>
-            <div data-hud="texts" class="texts"></div>
-            <div data-hud="fight" hidden>
+
+        <div id="hud" class="screen" hidden>
+            <div data-part="flash" class="flash"></div>
+            <div data-part="texts" class="texts"></div>
+            <div data-part="fight" hidden>
                 <section class="boss">
-                    <div class="row"><strong>잿빛 파수꾼</strong><span data-hud="phase"></span></div>
-                    <div class="bar boss-bar" data-hud="bossHp"></div>
-                    <div class="row small"><span data-hud="time"></span><span data-hud="bossPercent"></span></div>
+                    <div class="row"><strong>잿빛 파수꾼</strong><span data-part="phase"></span></div>
+                    <div class="bar boss-bar" data-part="bossHp"></div>
+                    <div class="row small"><span data-part="time"></span><span data-part="bossPercent"></span></div>
                 </section>
-                <div class="cue" data-hud="cueArea">
-                    <div data-hud="cue"></div>
-                    <div class="bar" data-hud="timing" hidden></div>
+                <div class="cue" data-part="cueArea">
+                    <div data-part="cue"></div>
+                    <div class="bar" data-part="timing" hidden></div>
                 </div>
                 <section class="hero">
-                    <strong data-hud="heroName"></strong>
+                    <strong data-part="heroName"></strong>
                     <div class="box">
                         <div class="gauge">
                             <span>체력</span>
-                            <div class="bar hero-hp" data-hud="heroHp"></div>
+                            <div class="bar hero-hp" data-part="heroHp"></div>
                         </div>
                         <div class="gauge">
                             <span>기력</span>
-                            <div class="bar" data-hud="stamina"></div>
+                            <div class="bar" data-part="stamina"></div>
                         </div>
-                        <div class="row small"><span data-hud="parry"></span><span data-hud="parries"></span></div>
+                        <div class="row small"><span data-part="parry"></span><span data-part="parries"></span></div>
                     </div>
                 </section>
-                <div class="test" data-hud="test">테스트 · K 즉시 클리어</div>
+                <div class="test" data-part="test">테스트 · K 즉시 클리어</div>
             </div>
-            <div class="shade" data-hud="panel" hidden>
-                <div class="panel">
-                    <p class="eyebrow" data-hud="eyebrow"></p>
-                    <h1 data-hud="title"></h1>
-                    <p class="body" data-hud="body"></p>
-                    <p class="action" data-hud="action"></p>
+            <div class="result-shade" data-part="panel" hidden>
+                <div class="result">
+                    <p class="eyebrow" data-part="eyebrow"></p>
+                    <h1 data-part="title"></h1>
+                    <p class="body" data-part="body"></p>
+                    <p class="action" data-part="action"></p>
                 </div>
             </div>
-            <p class="help" data-hud="help" hidden></p>
-            <div class="tools">
-                <button type="button" data-hud="pause" hidden>일시정지</button>
-                <button type="button" data-hud="mute">소리 끄기</button>
-            </div>
+            <button type="button" class="tool pause" data-part="pause" hidden>일시정지</button>
         </div>
+
+        <div id="village" class="screen" hidden>
+            <div data-part="labels" class="labels"></div>
+            <p data-part="heroName" class="name-tag"></p>
+            <header>
+                <div>
+                    <h1>잿빛 마을</h1>
+                    <p data-part="round"></p>
+                </div>
+                <div>
+                    <strong data-part="name"></strong>
+                    <p data-part="summary"></p>
+                </div>
+            </header>
+            <p data-part="notice" class="notice" hidden></p>
+            <button type="button" data-part="prompt" class="prompt" hidden></button>
+            <p data-part="help" class="help"></p>
+            <div data-part="buttons" class="village-buttons" hidden>
+                <button type="button" class="tool" data-part="rename">이름 변경</button>
+                <button type="button" class="tool" data-part="replay">오프닝 보기</button>
+            </div>
+            <div class="shade" data-part="shade" data-gamekit-ui hidden>
+                <div class="panel" role="dialog" aria-modal="true" aria-label="마을">
+                    <p class="eyebrow" data-part="panelEyebrow"></p>
+                    <h2 data-part="panelTitle"></h2>
+                    <p class="body" data-part="panelBody"></p>
+                    <div class="rows" data-part="rows"><ul data-part="rowList"></ul></div>
+                    <p class="row-count" data-part="rowCount"></p>
+                    <input
+                        type="text"
+                        data-part="entry"
+                        aria-label="도전자의 이름"
+                        autocomplete="off"
+                        spellcheck="false"
+                        enterkeyhint="done"
+                    />
+                    <div class="actions" data-part="actions"></div>
+                </div>
+            </div>
+            <div data-part="fade" class="fade"></div>
+        </div>
+
+        <div id="film" class="screen" hidden>
+            <div data-part="names" class="names"></div>
+            <div data-part="black" class="black"></div>
+            <div data-part="barTop" class="film-bar top"></div>
+            <div data-part="barBottom" class="film-bar bottom"></div>
+            <p data-part="caption" class="caption" hidden></p>
+            <div data-part="banner" class="banner" hidden>
+                <strong data-part="bannerName"></strong>
+                <p>수많은 패배자들 위, 오직 하나의 영웅</p>
+            </div>
+            <div data-part="card" class="card" hidden>
+                <p data-part="above" class="above"></p>
+                <h1 data-part="title"></h1>
+                <div data-part="line" class="line"></div>
+                <p data-part="below" class="below"></p>
+                <p data-part="action" class="action"></p>
+            </div>
+            <button type="button" data-part="prompt" class="prompt" hidden></button>
+            <p data-part="help" class="help" hidden></p>
+            <button type="button" data-part="skip" class="skip" hidden></button>
+        </div>
+
         <div id="touch" data-gamekit-ui>
             <div class="stick-zone">
                 <div class="stick"><div class="knob"></div></div>
@@ -67,8 +128,15 @@
             <div class="pad heavy" data-action="heavy">강공격</div>
             <div class="pad parry" data-action="parry">패링</div>
             <div class="pad dodge" data-action="dodge">회피</div>
+            <div class="pad run" data-action="shift">달리기</div>
         </div>
-        <div id="loading">잊힌 자의 정원을 여는 중…</div>
+        <button type="button" id="mute" class="tool">소리 끄기</button>
+
+        <div id="gate">
+            <h1>BE A HERO</h1>
+            <p>잿빛 마을을 여는 중…</p>
+            <button type="button" hidden>시작하기</button>
+        </div>
         <script type="module" src="./src/main.js"></script>
     </body>
 </html>

@@ -63,3 +63,15 @@ export function createRandom(seed) {
     };
     return { next, range: (low, high) => low + (high - low) * next() };
 }
+
+/** 모델 파일의 자리 값 12개(축 셋과 원점)를 행렬로 옮깁니다. */
+export const matrixOf = ([a, b, c, d, e, f, g, h, i, x, y, z]) =>
+    new THREE.Matrix4().set(a, d, g, x, b, e, h, y, c, f, i, z, 0, 0, 0, 1);
+
+export function matrixPose(values) {
+    const [position, quaternion, scale] = [new THREE.Vector3(), new THREE.Quaternion(), new THREE.Vector3()];
+    matrixOf(values).decompose(position, quaternion, scale);
+    return { position, quaternion };
+}
+/** 양 끝에서 느려지는 0~1. 범위를 벗어난 값은 0이나 1이 됩니다. */
+export const ease = (t) => smooth(clamp01(t));

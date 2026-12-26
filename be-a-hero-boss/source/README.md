@@ -18,22 +18,31 @@ npm start
 
 ## 코드 구조
 
+게임은 네 장면을 오갑니다. 오프닝에서 마을로 들어가고, 마을 북문을 지나면 보스전이 시작됩니다. 쓰러지면 묘지에 이름을 남긴 채 마을로 돌아오며, 이기면 왕좌까지 걷는 엔딩으로 이어집니다. 장면을 옮기는 일은 `src/main.js`가 맡습니다.
+
 패링 판정 시간을 바꾸려면 `src/sim/core.js`를 직접 수정합니다. 패링에 성공했을 때 보이는 효과는 `src/view/`에서 다룹니다.
 
-| 위치              | 역할                                                          |
-| ----------------- | ------------------------------------------------------------- |
-| `src/main.js`     | 전투와 입력, 화면, 소리를 연결합니다.                         |
-| `src/sim/`        | 전투 규칙을 적용하고 화면에 전달할 상태를 계산합니다.         |
-| `src/view/`       | 전투 상태를 읽어 캐릭터와 무대, 효과를 그립니다.              |
-| `src/controls.js` | 키보드, 마우스, 터치 입력을 처리합니다.                       |
-| `src/hud.js`      | 체력바와 안내 문구, 시작 화면과 결과 화면을 표시합니다.       |
-| `src/sound.js`    | 효과음을 재생합니다.                                          |
-| `assets/`         | 모델과 텍스처, 조명 값이 들어 있습니다.                       |
-| `vendor/`         | `npm run vendor`로 준비한 GameKit과 three.js가 들어 있습니다. |
+| 위치              | 역할                                                                            |
+| ----------------- | ------------------------------------------------------------------------------- |
+| `src/main.js`     | 자료를 읽고 오프닝, 마을, 보스전, 엔딩을 차례로 잇습니다.                       |
+| `src/modes/`      | 장면마다 입력을 받아 다음에 무엇을 할지 정합니다.                               |
+| `src/scenes/`     | 카메라와 인물을 움직입니다. 오프닝은 `intro.js`, 엔딩은 `ending.js`에 있습니다. |
+| `src/sim/`        | 전투 규칙과 마을에서 걷는 규칙을 계산합니다.                                    |
+| `src/view/`       | 캐릭터와 무대, 조명, 효과를 그립니다.                                           |
+| `src/ui/`         | 체력바, 마을 안내판, 자막과 제목을 표시합니다.                                  |
+| `src/records.js`  | 이름과 무덤, 영웅 기록을 브라우저에 저장합니다.                                 |
+| `src/controls.js` | 키보드, 마우스, 터치 입력을 처리합니다.                                         |
+| `src/sound.js`    | 효과음과 음악을 재생합니다.                                                     |
+| `assets/`         | 모델과 텍스처, 조명 값, 음악이 들어 있습니다.                                   |
+| `vendor/`         | `npm run vendor`로 준비한 GameKit과 three.js가 들어 있습니다.                   |
 
 ## 변경 사항 확인
 
-`npm run lint`로 코드와 서식을 검사합니다. 연출을 바꿀 때는 [보스의 공격 준비 장면](http://localhost:5180/?debug=1&scene=boss&pattern=cross&state=windup&progress=0.6&phase=2&tick=20)을 같은 주소로 열어 전후를 비교하세요.
+`npm run lint`로 코드와 서식을 검사합니다. 연출을 바꿀 때는 [보스의 공격 준비 장면](http://localhost:5180/?debug=1&scene=boss&pattern=cross&state=windup&progress=0.6&phase=2&tick=20)을 같은 주소로 열어 전후를 비교하세요. 다른 장면도 주소로 바로 열 수 있습니다. 오프닝과 엔딩의 `tick`은 30이 1초입니다.
+
+- [마을에 석상이 선 모습](http://localhost:5180/?debug=1&scene=village&graves=9&champion=1)
+- [오프닝 25초](http://localhost:5180/?debug=1&scene=intro&tick=750)
+- [엔딩 40초](http://localhost:5180/?debug=1&scene=ending&tick=1200)
 
 실제 플레이에서는 이펙트가 공격 예고를 가리지 않는지, 판정과 효과음이 같은 순간에 나오는지 살핍니다. [조작](../README.md#조작법)을 바꿨다면 이동하면서 공격하거나 두 손가락 중 한쪽만 떼어 보세요. 콘솔에서 `bearoStatus()`를 호출하면 전투 상태와 렌더링 통계를 확인할 수 있습니다.
 
@@ -44,5 +53,6 @@ npm start
 [GitHub Actions](../../.github/workflows/pages.yml)는 PR에서 린트와 전투 코드 구문을 검사합니다. `main`에 병합하면 검사 후 의존성을 준비하고 게임을 빌드해 `dist/`만 [GitHub Pages](https://openbaeseongjin.github.io/com2us-comon/)에 게시합니다. 첫 화면은 `dist/index.html`입니다.
 
 - `npm run build`는 웹 서버에 올릴 파일을 `dist/`에 만듭니다.
-- `npm run build:single`은 코드와 모델을 `release/BE-A-HERO-보스전.html` 한 파일에 담습니다. 이 파일만 옮겨도 더블클릭으로 실행할 수 있습니다.
+- `npm run build:single`은 코드와 모델, 음악을 `release/BE-A-HERO.html` 한 파일에 담습니다. 이 파일만 옮겨도 더블클릭으로 실행할 수 있습니다.
 - `npm run export -- <Unity의 Assets/Bearo 폴더>`는 해당 폴더에서 모델을 다시 가져올 때 사용합니다.
+- `npm run export:music -- <Unity의 Assets/Bearo 폴더>`는 음악 세 곡을 AAC로 다시 변환합니다. 이 컴퓨터에 설치된 Chrome이나 Edge의 인코더를 씁니다.

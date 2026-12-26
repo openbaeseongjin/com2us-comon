@@ -1,3 +1,5 @@
+import * as THREE from 'three';
+import { LIGHT_SCALE } from './lights.js';
 import { PoseWriter } from './rig.js';
 import { approach, clamp01, headingOf, lerp, lerpAngle, place, placeInto, smooth, toLinear, turn } from './space.js';
 
@@ -9,6 +11,8 @@ const EMBER = [2.6, 0.42, 0.05];
 const EMBER_BY_PHASE = { 1: 1.1, 2: 2.1, 3: 3.4 };
 const HURT_GLOW = [0.3, 0.23, 0.15];
 const PARRIED_GLOW = [0.2, 0.16, 0.03];
+/** 가슴 조명의 자리(몸통 관절 기준) */
+const CHEST = new THREE.Vector3(0, 0.7, -1.25);
 
 export class BossView {
     #previous = place(0, 0);
@@ -221,7 +225,7 @@ export class BossView {
             ...HURT_GLOW.map((channel, i) => toLinear((channel * HURT + PARRIED_GLOW[i] * PARRIED) * FADE)),
         );
         this.glow.ember.value.setRGB(...EMBER.map((channel) => toLinear(channel * this.#ember * FLICKER)));
-        // three.js 조명은 Unity보다 π배 큰 단위를 씁니다.
-        this.light.intensity = this.#ember * FLICKER * 1.1 * Math.PI;
+        this.light.intensity = this.#ember * FLICKER * 1.1 * LIGHT_SCALE;
+        this.light.position.copy(CHEST).applyMatrix4(this.rig.joints.torso.matrixWorld);
     }
 }

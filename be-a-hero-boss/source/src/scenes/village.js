@@ -1,0 +1,139 @@
+// 잿빛 마을: 걸어 다니며 말을 걸고, 무덤과 영웅의 기록을 보고, 파수꾼에게 도전하러 갑니다.
+import * as THREE from 'three';
+import { createBattle } from '../sim/core.js';
+import { GRAVE_SLOTS, Village } from '../sim/village.js';
+import { VILLAGE } from '../view/looks.js';
+import { paintColor } from '../view/paint.js';
+import { approach, place, turn } from '../view/space.js';
+
+const CAMERA = { fov: 40, pitch: 47, distance: 16, height: 0.8, rate: 6 };
+/** 화면이 마을 밖을 비추지 않게 하는 한계(m) */
+const FOCUS_LIMIT = { side: 7, near: 4.2, far: -5.2 };
+const VILLAGERS = [
+    { x: 427, y: 552 },
+    { x: 234, y: 283 },
+];
+/** 마을 사람은 카메라 쪽을 봅니다(도). */
+const FACING_CAMERA = 180;
+const MARK = { small: 0.62, monument: 1.75, monumentY: 323 };
+
+const label = (landmark, title, x, y, height) => ({ landmark, title, at: place(x, y, height) });
+const LABELS = [
+    label('boss', '잊힌 자의 정원', 560, 93, 4.6),
+    label('hunt', '사냥터 입구', 1024, 395, 3.1),
+    label('monument', '영웅의 기념비', 560, 323, 4.5),
+    label('graves', '도전자의 묘지', 178, 334, 1.5),
+    label('smith', '대장간', 232, 247, 2.5),
+    label(null, '여관', 887, 247, 2.6),
+    label('elder', '마을지기', 427, 552, 2.15),
+];
+
+export class VillageScene {
+    #focus = new THREE.Vector3();
+    #wanted = new THREE.Vector3();
+    #tilt = turn(CAMERA.pitch);
+    /** 용사의 몸짓은 전투용 그림을 그대로 씁니다. 자리와 걸음만 마을의 값을 넣습니다. */
+    #stand = createBattle();
+
+    /** @param {import('../view/stage.js').Stage} stage @param {import('../records.js').Records} records */
+    constructor(stage, records) {
+        this.stage = stage;
+        this.records = records;
+        this.labels = LABELS;
+        /** @type {import('../sim/village.js').LANDMARKS[number] | null} */
+        this.nearby = null;
+    }
+
+    /** @param {{ x: number, y: number }} [at] 처음 설 자리(px) */
+    enter(at) {
+        const { stage: STAGE } = this;
+        STAGE.dress(VILLAGE, ['village', 'villagers', 'hero']);
+        STAGE.setLens(CAMERA.fov);
+        STAGE.effects.cinematic = false;
+        STAGE.hero.rig.unarmed = false;
+        STAGE.hero.wearCloak(0);
+        STAGE.hero.silhouette.visible = true;
+        STAGE.villagers.forEach((villager, i) => villager.settle(place(VILLAGERS[i].x, VILLAGERS[i].y), FACING_CAMERA));
+        this.village = new Village(at);
+        this.nearby = null;
+        this.#syncHero();
+        STAGE.hero.view.reset(this.#stand);
+        this.#focus.copy(this.#aimFocus());
+        this.refresh();
+        this.update(0, { x: 0, y: 0 }, false);
+    }
+
+    /** 기록에 맞춰 무덤, 석상, 정원 문을 바꿉니다. */
+    refresh() {
+        const { graves: GRAVES, champion: CHAMPION } = this.records.data;
+        for (let i = 0; i < GRAVE_SLOTS; i++) {
+            this.stage.setVisible(`grave${i}`, i < GRAVES.length);
+        }
+        this.stage.setVisible('statue', CHAMPION !== null);
+        this.stage.setVisible('empty', CHAMPION === null);
+        this.stage.setVisible('bars', CHAMPION !== null);
+        if (CHAMPION) {
+            this.stage.nameplate.show(CHAMPION.name);
+        }
+    }
+
+    #syncHero() {
+        const { time, x, y, angle, walk } = this.village;
+        this.#stand.time = time;
+        Object.assign(this.#stand.hero, { x, y, angle, walk });
+    }
+
+    #aimFocus() {
+        const { x, z } = place(this.village.x, this.village.y);
+        return this.#wanted.set(
+            Math.max(-FOCUS_LIMIT.side, Math.min(FOCUS_LIMIT.side, x)),
+            CAMERA.height,
+            Math.max(FOCUS_LIMIT.far, Math.min(FOCUS_LIMIT.near, z)),
+        );
+    }
+
+    /** @param {{ x: number, y: number }} move @param {boolean} busy 창이 열려 있어 장소 표시를 쉬는지 */
+    update(dt, move, busy) {
+        const { stage: STAGE, village: VILLAGE_NOW } = this;
+        STAGE.time.value += dt;
+        VILLAGE_NOW.advance(move.x, move.y, dt, this.records.data.graves.length);
+        if (move.x === 0 && move.y === 0) {
+            VILLAGE_NOW.walk = 0;
+        }
+        this.nearby = VILLAGE_NOW.nearby();
+        this.#syncHero();
+        STAGE.hero.view.tick(this.#stand, dt);
+        const AT = place(VILLAGE_NOW.x, VILLAGE_NOW.y);
+        for (const VILLAGER of STAGE.villagers) {
+            VILLAGER.tick(AT, STAGE.time.value, dt);
+        }
+        this.#paint(AT, busy);
+        this.#focus.lerp(this.#aimFocus(), approach(CAMERA.rate, dt));
+        const { camera: VIEW } = STAGE;
+        VIEW.quaternion.copy(this.#tilt);
+        VIEW.position.set(0, 0, CAMERA.distance).applyQuaternion(this.#tilt).add(this.#focus);
+        VIEW.updateMatrixWorld();
+        STAGE.lights.aimShadow(this.#focus);
+    }
+
+    #paint(at, busy) {
+        const { paint: PAINT } = this.stage.effects;
+        PAINT.begin();
+        PAINT.circle(at.setY(0.06), 0.36, 0.41, paintColor(0.8, 0.95, 0.8, 0.3));
+        if (this.nearby && !busy) {
+            const { id, x, y } = this.nearby;
+            const MONUMENT = id === 'monument';
+            const RADIUS = MONUMENT ? MARK.monument : MARK.small;
+            const PULSE = 0.5 + 0.5 * Math.sin(this.stage.time.value * 4);
+            const CENTER = place(x, MONUMENT ? MARK.monumentY : y, 0.07);
+            PAINT.circle(CENTER, RADIUS, RADIUS + 0.07, paintColor(1, 0.84, 0.5, 0.5 + 0.4 * PULSE));
+        }
+        PAINT.end();
+    }
+
+    /** 이름표를 놓을 발밑과, 장소 이름이 가리지 않아야 할 몸의 자리 */
+    heroAnchors() {
+        const AT = place(this.village.x, this.village.y);
+        return { feet: AT.clone().setZ(AT.z + 0.45), body: AT.setY(0.8) };
+    }
+}

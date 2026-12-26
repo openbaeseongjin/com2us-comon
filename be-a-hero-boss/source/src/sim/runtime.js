@@ -6,7 +6,7 @@ import { STEP_MS, STEP_SECONDS, TRAIL_TICKS, fillTrail, pushTrail, writeFrame } 
 
 /** 타격 순간 전투를 멈추는 시간. 원본 Unity 판과 같은 값입니다. */
 const HIT_STOP_MS = { light: 32, heavy: 65, parry: 100 };
-/** 결과 화면이 나오기 전에는 확인 입력을 받지 않습니다. */
+/** 결과 화면이 나오기까지 걸리는 시간. 그 전에는 확인 입력을 받지 않습니다. */
 export const RESULT_DELAY_MS = { dead: 1100, won: 2200 };
 /** 밀린 시간을 한 번에 따라잡는 한도(50ms). 그보다 길게 멈추면 버립니다. */
 const MAX_CATCH_UP_TICKS = 6;
@@ -22,6 +22,7 @@ export function createSimulationRuntime(io, { manual = false } = {}) {
     let sequence = 0;
     let clockMs = epochNow();
     let input = {};
+    let lastHurt = null;
     const TRAIL = new Float64Array(TRAIL_TICKS * 5);
 
     function setState(next) {
@@ -45,6 +46,7 @@ export function createSimulationRuntime(io, { manual = false } = {}) {
         battle = createBattle();
         input = {};
         hitStopMs = 0;
+        lastHurt = null;
         fillTrail(TRAIL, clockMs, battle);
         setState('playing');
         io.emitFrameBoundary({ type: 'reset' });
@@ -67,6 +69,8 @@ export function createSimulationRuntime(io, { manual = false } = {}) {
             timeMs: Math.round(battle.time * 1000),
             hitsTaken: battle.hitsTaken,
             parries: battle.parries,
+            bossHealth: Math.ceil((battle.boss.hp / battle.boss.maxHp) * 100),
+            cause: lastHurt,
             ...extra,
         };
     }
@@ -84,6 +88,8 @@ export function createSimulationRuntime(io, { manual = false } = {}) {
                 hitStopMs = Math.max(hitStopMs, EVENT.heavy ? HIT_STOP_MS.heavy : HIT_STOP_MS.light);
             } else if (EVENT.type === 'parrySuccess') {
                 hitStopMs = HIT_STOP_MS.parry;
+            } else if (EVENT.type === 'hurt') {
+                lastHurt = EVENT.source;
             } else if (EVENT.type === 'death') {
                 setState('dead');
                 ended = result({ won: false });
@@ -157,9 +163,14 @@ export function createSimulationRuntime(io, { manual = false } = {}) {
             battle.hero.parryBuffer = 0;
             input = {};
             setState('playing');
-        } else if (stateTimeMs > (RESULT_DELAY_MS[state] ?? Infinity)) {
-            start();
         }
+    }
+
+    /** 마을이나 엔딩으로 떠납니다. 다음 도전까지 전투는 멈춰 있습니다. */
+    function leave() {
+        input = {};
+        hitStopMs = 0;
+        setState('title');
     }
 
     const COMMANDS = {
@@ -168,6 +179,8 @@ export function createSimulationRuntime(io, { manual = false } = {}) {
             const KEPT = Object.fromEntries(PRESSES.map((name) => [name, Boolean(input[name] || value[name])]));
             input = { ...value, ...KEPT };
         },
+        start,
+        leave,
         confirm,
         pause,
         clear: instantClear,

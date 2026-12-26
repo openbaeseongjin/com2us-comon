@@ -7,7 +7,6 @@ const LOOK = {
     bloomScatter: 0.05 + 0.9 * 0.62,
     exposure: 2 ** 0.25,
     contrast: 1.12,
-    saturation: 1.04,
     vignetteIntensity: 0.3 * 3,
     vignetteSmoothness: 0.55 * 5,
 };
@@ -128,13 +127,17 @@ export class PostProcess {
             uBloomIntensity: LOOK.bloomIntensity,
             uExposure: LOOK.exposure,
             uContrast: LOOK.contrast,
-            uSaturation: LOOK.saturation,
+            uSaturation: 1,
             uVignetteIntensity: LOOK.vignetteIntensity,
             uVignetteSmoothness: LOOK.vignetteSmoothness,
         });
         this.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
         this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.final);
         this.quad.frustumCulled = false;
+    }
+
+    set saturation(value) {
+        this.final.uniforms.uSaturation.value = value;
     }
 
     setSize(width, height) {

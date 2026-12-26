@@ -1,193 +1,384 @@
-// Unity 보스전 장면(YAML)을 읽어 assets/에 웹용 모델·재질·텍스처를 만듭니다. 원본은 읽기만 합니다.
+// Unity 장면을 읽어 assets/에 웹용 모델·재질·텍스처를 만듭니다. 원본은 읽기만 합니다.
 // 사용법: node tools/export-unity.mjs <Unity 프로젝트의 Assets/Bearo 폴더>
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import * as THREE from 'three';
+import { foldNormal, packShorts } from '../src/view/codec.js';
+import { descend, describeLight, field, guids, openMeshes, readMaterial, readScene } from './unity-scene.mjs';
 
 const SOURCE = process.argv[2];
 const OUT = path.resolve(import.meta.dirname, '../assets');
-if (!SOURCE || !fs.existsSync(path.join(SOURCE, 'Scenes/BossArena.unity'))) {
+if (!SOURCE || !fs.existsSync(path.join(SOURCE, 'Scenes/Village.unity'))) {
     console.error('사용법: node tools/export-unity.mjs <Assets/Bearo 폴더>');
     process.exit(1);
 }
 const GENERATED = path.join(SOURCE, 'Generated');
-const RIGS = { Hero: 'hero', 'Ashen Warden': 'boss' };
 const TEXTURES = ['MetalDetail', 'LeatherDetail', 'ClothDetail', 'MetalSlope', 'LeatherSlope', 'ClothSlope'];
 
-const read = (file) => fs.readFileSync(path.join(SOURCE, file), 'utf8').replaceAll('\r', '');
-const field = (text, key) => new RegExp(`  ${key}: (.*)`).exec(text)?.[1];
-const reference = (text, key) => new RegExp(`  ${key}: \\{fileID: (-?\\d+)`).exec(text)?.[1];
-const numbers = (text) => [...text.matchAll(/[xyzwrgba]: (-?[\d.e+-]+)/g)].map((m) => Number(m[1]));
+const MATERIAL_NAMES = guids(GENERATED, '.mat');
+const TEXTURE_NAMES = guids(GENERATED, '.asset');
+const readMesh = openMeshes(path.join(GENERATED, 'Meshes.asset'));
+const RESULT = { meshes: [], materials: {}, rigs: {}, sets: {}, lights: {} };
 
-// Unity는 왼손, three.js는 오른손 좌표계라 z를 뒤집습니다.
-const MIRROR = new THREE.Matrix4().makeScale(1, 1, -1);
-
-function guids(suffix) {
-    const FOUND = new Map();
-    for (const FILE of fs.readdirSync(GENERATED).filter((name) => name.endsWith(`${suffix}.meta`))) {
-        const GUID = /guid: (\w+)/.exec(fs.readFileSync(path.join(GENERATED, FILE), 'utf8'))[1];
-        FOUND.set(GUID, FILE.slice(0, -suffix.length - 5));
-    }
-    return FOUND;
-}
-
-function readMeshes() {
-    // 164 MB라 latin1 문자열로 한 번만 읽고 필요한 메시만 잘라 씁니다.
-    const TEXT = fs.readFileSync(path.join(GENERATED, 'Meshes.asset'), 'latin1');
-    const STARTS = [...TEXT.matchAll(/--- !u!43 &(-?\d+)/g)];
-    const AT = new Map(STARTS.map((m, i) => [m[1], [m.index, STARTS[i + 1]?.index ?? TEXT.length]]));
-    return (id) => {
-        const PART = TEXT.slice(...AT.get(id));
-        const COUNT = Number(field(PART, 'm_VertexCount'));
-        const WIDE = field(PART, 'm_IndexFormat').trim() === '1';
-        const INDEX_BYTES = Buffer.from(field(PART, 'm_IndexBuffer').trim(), 'hex');
-        const DATA = Buffer.from(field(PART, '_typelessdata').trim(), 'hex');
-        const CHANNELS = [...PART.matchAll(/- stream: (\d+)\s+offset: (\d+)\s+format: (\d+)\s+dimension: (\d+)/g)].map(
-            (m) => m.slice(1).map(Number),
-        );
-        if ((PART.match(/indexCount/g) ?? []).length !== 1) {
-            throw new Error(`${id}: submesh가 하나가 아닙니다`);
-        }
-        const STRIDE = DATA.length / COUNT;
-        const pick = (channel, size) => {
-            const [STREAM, OFFSET, FORMAT, DIMENSION] = CHANNELS[channel] ?? [];
-            if (!DIMENSION) {
-                return null;
-            }
-            if (STREAM !== 0 || DIMENSION < size || (FORMAT !== 0 && FORMAT !== 2) || !Number.isInteger(STRIDE)) {
-                throw new Error(`${id}: 지원하지 않는 정점 형식`);
-            }
-            const OUTPUT = new Float32Array(COUNT * size);
-            for (let i = 0; i < COUNT; i++) {
-                const BASE = i * STRIDE + OFFSET;
-                for (let k = 0; k < size; k++) {
-                    OUTPUT[i * size + k] = FORMAT === 0 ? DATA.readFloatLE(BASE + k * 4) : DATA[BASE + k] / 255;
-                }
-            }
-            return OUTPUT;
-        };
-        const INDEX = [];
-        for (let i = 0; i < INDEX_BYTES.length; i += WIDE ? 4 : 2) {
-            INDEX.push(WIDE ? INDEX_BYTES.readUInt32LE(i) : INDEX_BYTES.readUInt16LE(i));
-        }
-        return { count: COUNT, position: pick(0, 3), normal: pick(1, 3), color: pick(3, 4), index: INDEX };
-    };
-}
-
-function readMaterial(name) {
-    const TEXT = read(`Generated/${name}.mat`);
-    const FLOATS = Object.fromEntries(
-        [...TEXT.matchAll(/ {4}- _(\w+): (-?[\d.e+-]+)$/gm)].map((m) => [m[1], Number(m[2])]),
-    );
-    const COLORS = Object.fromEntries(
-        [...TEXT.matchAll(/ {4}- _(\w+): (\{r.*\})/g)].map((m) => [m[1], numbers(m[2]).slice(0, 3)]),
-    );
-    const DETAIL = /- _Detail:\s+m_Texture: \{fileID: \d+, guid: (\w+)/.exec(TEXT)?.[1];
-    return { floats: FLOATS, colors: COLORS, detail: DETAIL };
-}
-
-function readScene() {
-    const OBJECTS = new Map();
-    for (const TEXT of read('Scenes/BossArena.unity').split('--- !u!').slice(1)) {
-        const [, TYPE, ID] = /^(\d+) &(-?\d+)/.exec(TEXT);
-        OBJECTS.set(ID, { type: Number(TYPE), text: TEXT });
-    }
-    const NODES = new Map();
-    for (const [ID, { type: TYPE, text: TEXT }] of OBJECTS) {
-        if (TYPE !== 4) {
-            continue;
-        }
-        const OWNER = reference(TEXT, 'm_GameObject');
-        const LOCAL = new THREE.Matrix4().compose(
-            new THREE.Vector3(...numbers(field(TEXT, 'm_LocalPosition'))),
-            new THREE.Quaternion(...numbers(field(TEXT, 'm_LocalRotation'))),
-            new THREE.Vector3(...numbers(field(TEXT, 'm_LocalScale'))),
-        );
-        NODES.set(ID, {
-            name: field(OBJECTS.get(OWNER).text, 'm_Name'),
-            owner: OWNER,
-            father: reference(TEXT, 'm_Father'),
-            local: LOCAL,
-        });
-    }
-    const BY_OWNER = new Map([...NODES.values()].map((node) => [node.owner, node]));
-    for (const { type: TYPE, text: TEXT } of OBJECTS.values()) {
-        const NODE = BY_OWNER.get(reference(TEXT, 'm_GameObject'));
-        if (TYPE === 33) {
-            NODE.mesh = reference(TEXT, 'm_Mesh');
-        } else if (TYPE === 23) {
-            NODE.materials = [...TEXT.matchAll(/ {2}- \{fileID: \d+, guid: (\w+)/g)].map((m) => m[1]);
-        } else if (TYPE === 108) {
-            NODE.light = TEXT;
-        }
-    }
-    const world = (node) =>
-        node.father === '0' ? node.local.clone() : world(NODES.get(node.father)).multiply(node.local);
-    const root = (node) => (node.father === '0' ? node : root(NODES.get(node.father)));
-    return { nodes: [...NODES.values()], parent: (node) => NODES.get(node.father), world, root };
-}
-
-/** 재질 하나로 그릴 정점·인덱스를 모읍니다. */
-class Batch {
-    position = [];
-    normal = [];
-    color = [];
-    joint = [];
-    index = [];
-
-    add(mesh, matrix, joint, tint) {
-        const BASE = this.position.length / 3;
-        const PLACE = new THREE.Matrix4().multiplyMatrices(MIRROR, matrix);
-        const TURN = new THREE.Matrix3().getNormalMatrix(PLACE);
-        const V = new THREE.Vector3();
-        for (let i = 0; i < mesh.count; i++) {
-            V.fromArray(mesh.position, i * 3).applyMatrix4(PLACE);
-            this.position.push(V.x, V.y, V.z);
-            V.fromArray(mesh.normal, i * 3)
-                .applyMatrix3(TURN)
-                .normalize();
-            this.normal.push(V.x, V.y, V.z);
-            this.color.push(...(tint ?? mesh.color.subarray(i * 4, i * 4 + 4)));
-            this.joint.push(joint);
-        }
-        for (let i = 0; i < mesh.index.length; i += 3) {
-            this.index.push(BASE + mesh.index[i], BASE + mesh.index[i + 2], BASE + mesh.index[i + 1]);
-        }
-    }
-}
+// ------------------------------------------------------------ 이진 파일
 
 const CHUNKS = [];
 let binaryLength = 0;
-function append(array) {
-    const BYTES = Buffer.from(array.buffer, array.byteOffset, array.byteLength);
+function append(bytes) {
     const AT = binaryLength;
-    const PADDED = Buffer.alloc(Math.ceil(BYTES.length / 4) * 4);
-    BYTES.copy(PADDED);
-    CHUNKS.push(PADDED);
-    binaryLength += PADDED.length;
+    CHUNKS.push(Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength));
+    binaryLength += bytes.byteLength;
     return AT;
 }
-function store(batch) {
-    const COUNT = batch.position.length / 3;
-    const NORMAL = new Int16Array(COUNT * 4);
+
+const round = (v, digits = 5) => Number(v.toFixed(digits));
+
+function storeMesh({ position: POSITION, normal: NORMAL, color: COLOR, index: INDEX }) {
+    const COUNT = POSITION.length / 3;
+    const LOW = [Infinity, Infinity, Infinity];
+    const HIGH = [-Infinity, -Infinity, -Infinity];
+    POSITION.forEach((v, i) => {
+        LOW[i % 3] = Math.min(LOW[i % 3], v);
+        HIGH[i % 3] = Math.max(HIGH[i % 3], v);
+    });
+    // 세 축이 같은 눈금을 쓰면 작은 물체도 0.1mm보다 곱게 남습니다.
+    const SIZE = Math.max(...HIGH.map((v, k) => v - LOW[k]), 1e-6);
+    const PLACES = Uint16Array.from(POSITION, (v, i) => Math.round(((v - LOW[i % 3]) / SIZE) * 65535));
+    const FOLDED = new Uint16Array(COUNT * 2);
     for (let i = 0; i < COUNT; i++) {
-        for (let k = 0; k < 3; k++) {
-            NORMAL[i * 4 + k] = Math.round(batch.normal[i * 3 + k] * 32767);
-        }
+        const [U, V] = foldNormal(NORMAL[i * 3], NORMAL[i * 3 + 1], NORMAL[i * 3 + 2]);
+        FOLDED[i * 2] = Math.round((U * 0.5 + 0.5) * 65535);
+        FOLDED[i * 2 + 1] = Math.round((V * 0.5 + 0.5) * 65535);
     }
-    const WIDE = COUNT > 65535;
     return {
         vertices: COUNT,
-        indices: batch.index.length,
-        wide: WIDE,
-        position: append(new Float32Array(batch.position)),
-        normal: append(NORMAL),
-        color: append(Uint8Array.from(batch.color, (v) => Math.round(Math.min(1, Math.max(0, v)) * 255))),
-        joint: append(Uint8Array.from(batch.joint)),
-        index: append(WIDE ? new Uint32Array(batch.index) : new Uint16Array(batch.index)),
+        indices: INDEX.length,
+        low: LOW.map((v) => round(v, 6)),
+        size: round(SIZE, 6),
+        position: append(packShorts(PLACES, 3)),
+        normal: append(packShorts(FOLDED, 2)),
+        color: COLOR
+            ? append(
+                  packShorts(
+                      Uint16Array.from(COLOR, (v) => Math.round(v * 255)),
+                      4,
+                  ),
+              )
+            : null,
+        index: append(packShorts(Uint16Array.from(INDEX), 1)),
     };
 }
+
+/** 정점 번호가 16비트를 넘는 메시는 삼각형을 나눠 여러 조각으로 만듭니다. */
+function split(mesh) {
+    if (mesh.position.length / 3 <= 65535) {
+        return [mesh];
+    }
+    const PARTS = [];
+    const LIMIT = 21000 * 3;
+    for (let from = 0; from < mesh.index.length; from += LIMIT) {
+        const PART = { position: [], normal: [], color: mesh.color ? [] : null, index: [] };
+        const USED = new Map();
+        for (const OLD of mesh.index.slice(from, from + LIMIT)) {
+            if (!USED.has(OLD)) {
+                USED.set(OLD, USED.size);
+                PART.position.push(...mesh.position.slice(OLD * 3, OLD * 3 + 3));
+                PART.normal.push(...mesh.normal.slice(OLD * 3, OLD * 3 + 3));
+                PART.color?.push(...mesh.color.slice(OLD * 4, OLD * 4 + 4));
+            }
+            PART.index.push(USED.get(OLD));
+        }
+        PARTS.push(PART);
+    }
+    return PARTS;
+}
+
+// 장면마다 따로 저장된 같은 메시(나무, 문, 캐릭터)는 내용이 같으면 한 번만 담습니다.
+const STORED = new Map();
+const READ = new Map();
+const RAW = new Map();
+function rawMesh(unityId) {
+    if (!RAW.has(unityId)) {
+        RAW.set(unityId, readMesh(unityId));
+    }
+    return RAW.get(unityId);
+}
+function meshIds(unityId, submesh, colored) {
+    const KEY = `${unityId}/${submesh}/${colored}`;
+    if (!READ.has(KEY)) {
+        const MESH = { ...rawMesh(unityId)[submesh] };
+        if (!colored) {
+            MESH.color = null;
+        }
+        const IDS = split(MESH).map((part) => {
+            const HASH = crypto.createHash('sha1').update(JSON.stringify(part)).digest('hex');
+            if (!STORED.has(HASH)) {
+                STORED.set(HASH, RESULT.meshes.push(storeMesh(part)) - 1);
+            }
+            return STORED.get(HASH);
+        });
+        READ.set(KEY, IDS);
+    }
+    return READ.get(KEY);
+}
+
+// ------------------------------------------------------------ 재질
+
+function describeMaterial(name) {
+    if (Object.hasOwn(RESULT.materials, name)) {
+        return RESULT.materials[name];
+    }
+    const { floats: F, colors: C, detail: DETAIL } = readMaterial(path.join(GENERATED, `${name}.mat`));
+    let material;
+    if (!('Rim' in F)) {
+        material = { kind: 'plain', base: C.BaseColor, metallic: F.Metallic, smoothness: F.Smoothness };
+    } else if (Math.max(...C.EmissionColor) > 0) {
+        material = { kind: 'glow', base: C.BaseColor, color: C.EmissionColor };
+    } else {
+        material = {
+            kind: 'surface',
+            base: C.BaseColor,
+            deep: C.DeepColor,
+            stainColor: C.StainColor,
+            edgeColor: C.EdgeColor,
+            mossColor: C.MossColor,
+            stain: F.Stain,
+            edge: F.Edge,
+            metallic: F.Metallic,
+            smoothness: F.Smoothness,
+            scale: F.Scale,
+            bump: F.Bump,
+            rim: F.Rim,
+            sway: F.Sway,
+            surface: TEXTURE_NAMES.get(DETAIL)?.replace('Detail', '') ?? null,
+        };
+    }
+    RESULT.materials[name] = material;
+    return material;
+}
+
+/** 노드가 그리는 것을 [메시 번호, 재질] 목록으로 돌려줍니다. */
+function drawsOf(node) {
+    // 용사는 비침용 재질이 하나 더 붙어 있습니다. 메시의 조각 수만큼만 봅니다.
+    return node.materials.slice(0, rawMesh(node.mesh).length).flatMap((material, i) => {
+        const { kind: KIND } = describeMaterial(material);
+        // 재질이 정점 색을 쓰지 않으면 담지 않습니다.
+        return meshIds(node.mesh, i, KIND !== 'plain').map((mesh) => ({ mesh, material }));
+    });
+}
+
+/** 행렬의 위쪽 세 줄을 열 순서로 12개 적습니다. */
+const matrixOf = (matrix) => {
+    const E = matrix.elements;
+    return [E[0], E[1], E[2], E[4], E[5], E[6], E[8], E[9], E[10], E[12], E[13], E[14]].map((v) => round(v));
+};
+const placeOf = (matrix) =>
+    new THREE.Vector3()
+        .setFromMatrixPosition(matrix)
+        .toArray()
+        .map((v) => round(v));
+
+// ------------------------------------------------------------ 물체
+
+/** 움직이지 않는 물체 묶음: [메시, 재질, 행렬 12개]의 목록. origin을 주면 그 노드 기준 좌표입니다. */
+function exportGroup(nodes, origin = null) {
+    const BACK = origin ? origin.world.clone().invert() : new THREE.Matrix4();
+    return nodes
+        .filter((node) => node.mesh)
+        .flatMap((node) => {
+            const PLACE = matrixOf(BACK.clone().multiply(node.world));
+            return drawsOf(node).map(({ mesh, material }) => [mesh, material, PLACE]);
+        });
+}
+
+function exportRig(root) {
+    const JOINTS = descend(root)
+        .slice(1)
+        .filter((node) => !node.mesh && !node.light);
+    const depth = (node) => (node === root ? 0 : 1 + depth(node.parent));
+    JOINTS.sort((a, b) => depth(a) - depth(b));
+    const PARTS = descend(root)
+        .filter((node) => node.mesh)
+        .flatMap((node) => {
+            const E = node.local.elements;
+            // 재질 무늬가 메시 좌표를 쓰므로 관절과 메시의 좌표가 같아야 합니다.
+            const SAME = Math.hypot(E[12], E[13], E[14]) < 1e-5 && E[0] + E[5] + E[10] > 2.99999;
+            const JOINT = JOINTS.indexOf(node.parent);
+            if (JOINT < 0 || !SAME) {
+                throw new Error(`${root.name}/${node.name}: 관절 원점에 붙은 메시만 지원합니다`);
+            }
+            return drawsOf(node).map(({ mesh, material }) => [mesh, material, JOINT]);
+        });
+    return {
+        joints: JOINTS.map((node) => ({
+            name: node.name,
+            parent: JOINTS.indexOf(node.parent),
+            position: placeOf(node.local),
+        })),
+        parts: PARTS,
+    };
+}
+
+const child = (node, name) => {
+    const FOUND = node.children.find((other) => other.name === name);
+    if (!FOUND) {
+        throw new Error(`${node.name} 아래에 '${name}'이 없습니다: ${node.children.map((c) => c.name).join(', ')}`);
+    }
+    return FOUND;
+};
+const without = (nodes, removed) => {
+    const GONE = new Set(removed.flatMap(descend));
+    return nodes.filter((node) => !GONE.has(node));
+};
+const lightsIn = (nodes) => nodes.filter((node) => node.light).map(describeLight);
+
+/** 마을 사람: 숨 쉴 때 움직이는 윗몸과 나머지. */
+function exportVillager(root) {
+    const UPPER = descend(root).find((node) => node.name === 'Upper body');
+    if (!UPPER) {
+        throw new Error(`${root.name}: 윗몸이 없습니다: ${root.children.map((c) => c.name).join(', ')}`);
+    }
+    return {
+        lower: exportGroup(without(descend(root), [UPPER]), root),
+        upper: exportGroup(descend(UPPER), UPPER),
+        joint: matrixOf(UPPER.local),
+    };
+}
+
+function exportArena(scene) {
+    const WORLD = descend(scene.root('World'));
+    RESULT.sets.arena = { groups: { base: exportGroup(WORLD) }, lights: lightsIn(WORLD) };
+    RESULT.lights.arena = ['Moonlight', 'Warm rim'].map((name) => describeLight(scene.root(name)));
+    RESULT.lights.flash = describeLight(child(scene.root('Effects'), 'Flash light'));
+    const BOSS = scene.root('Ashen Warden');
+    RESULT.lights.ember = describeLight(descend(BOSS).find((node) => node.light));
+    RESULT.rigs.hero = exportRig(scene.root('Hero'));
+    RESULT.rigs.boss = exportRig(BOSS);
+}
+
+function exportVillage(scene) {
+    const ROOT = scene.root('Village');
+    const CEMETERY = child(ROOT, 'Cemetery');
+    const GRAVES = CEMETERY.children.filter((node) => /^Grave \d+$/.test(node.name));
+    const MONUMENT = child(ROOT, 'Monument');
+    const STATUE = child(MONUMENT, 'Champion');
+    const EMPTY = child(MONUMENT, 'Empty pedestal');
+    const BARS = child(child(ROOT, 'Garden gate'), 'Bars');
+    const PEOPLE = ['마을지기', '대장장이'].map((name) => child(ROOT, name));
+    const BASE = without(descend(ROOT), [...GRAVES, STATUE, EMPTY, BARS, ...PEOPLE]);
+    RESULT.sets.village = {
+        groups: {
+            base: exportGroup(BASE),
+            statue: exportGroup(descend(STATUE)),
+            empty: exportGroup(descend(EMPTY)),
+            bars: exportGroup(descend(BARS)),
+        },
+        graves: GRAVES.map((node) => exportGroup(descend(node))),
+        lights: lightsIn(BASE),
+    };
+    RESULT.lights.village = ['Low sun', 'Warm rim'].map((name) => describeLight(scene.root(name)));
+    RESULT.villagers = { elder: exportVillager(PEOPLE[0]), smith: exportVillager(PEOPLE[1]) };
+}
+
+/** 도전자 무리: 생김새 네 가지와, 한 사람씩의 자리·방향·크기. */
+function exportCrowd(root) {
+    const KINDS = new Map();
+    const PEOPLE = root.children.map((node) => {
+        const DRAWS = descend(node).filter((other) => other.mesh);
+        const RIG = exportRig(node);
+        const LOOK = JSON.stringify(RIG);
+        if (!KINDS.has(LOOK)) {
+            KINDS.set(LOOK, `crowd${KINDS.size}`);
+            RESULT.rigs[KINDS.get(LOOK)] = RIG;
+        }
+        const [POSITION, TURN, SCALE] = [new THREE.Vector3(), new THREE.Quaternion(), new THREE.Vector3()];
+        node.local.decompose(POSITION, TURN, SCALE);
+        return {
+            rig: KINDS.get(LOOK),
+            position: placeOf(node.local),
+            // Unity의 y축 회전(도)으로 되돌려 적습니다.
+            heading: round((-2 * Math.atan2(TURN.y, TURN.w) * 180) / Math.PI, 3),
+            scale: round(SCALE.x),
+            castShadow: DRAWS[0].castShadow,
+        };
+    });
+    return PEOPLE;
+}
+
+/** 오프닝과 엔딩의 마을은 놀이 마을의 모델을 함께 씁니다. 배치가 정말 같은지 여기서 확인하고, 사람들의 자리만 담습니다. */
+function exportFilmVillage(intro, ending) {
+    const TOWN = [intro, ending].map((scene) => {
+        const VILLAGE = scene.root('Village set');
+        const PEOPLE = VILLAGE.children.filter((node) => node.name === 'Townsfolk');
+        const REMOVED = [...PEOPLE, ...VILLAGE.children.filter((node) => node.name === 'Fires')];
+        const { groups: G, graves: GRAVES } = RESULT.sets.village;
+        const HERE = exportGroup(without(descend(VILLAGE), REMOVED)).map((part) => JSON.stringify(part));
+        const THERE = new Set(
+            [...G.base, ...G.statue, ...G.empty, ...G.bars, ...GRAVES.flat()].map((part) => JSON.stringify(part)),
+        );
+        const STRANGERS = HERE.filter((part) => !THERE.has(part));
+        if (STRANGERS.length > 0 || HERE.length !== THERE.size) {
+            throw new Error(`연출용 마을이 놀이 마을과 다릅니다: ${STRANGERS.length}개, ${HERE.length}/${THERE.size}`);
+        }
+        return PEOPLE.map((node) => {
+            const LOOK = JSON.stringify(exportVillager(node));
+            const KIND = Object.keys(RESULT.villagers).find((key) => JSON.stringify(RESULT.villagers[key]) === LOOK);
+            if (!KIND) {
+                throw new Error('모르는 마을 사람입니다');
+            }
+            return { kind: KIND, place: matrixOf(node.world) };
+        });
+    });
+    if (JSON.stringify(TOWN[0]) !== JSON.stringify(TOWN[1])) {
+        throw new Error('오프닝과 엔딩의 마을 사람 자리가 다릅니다');
+    }
+    [RESULT.townsfolk] = TOWN;
+}
+function exportField(intro, ending) {
+    const FIELD = intro.root('Field set');
+    const [GRAVES, CROWD] = [child(FIELD, 'Graves'), child(FIELD, 'Challengers')];
+    // 멀리 있는 정원 문은 늘 열려 있어 창살을 뺍니다.
+    const REMOVED = [
+        GRAVES,
+        CROWD,
+        child(FIELD, 'Gate glow'),
+        child(child(child(FIELD, 'Far gate'), 'Garden gate'), 'Bars'),
+    ];
+    const BASE = without(descend(FIELD), REMOVED);
+    const LAST = ending.root('Field set');
+    const SWORD = child(LAST, 'Planted sword');
+    const SHARED = ['Field', 'Far gate', 'Gate glow', 'Graves', 'Planted sword'];
+    const ROWS = LAST.children.filter((node) => !SHARED.includes(node.name));
+    const THRONE = ROWS.flatMap(descend);
+    RESULT.sets.field = {
+        groups: { base: exportGroup(BASE), graves: exportGroup(descend(GRAVES)) },
+        crowd: exportCrowd(CROWD),
+        lights: lightsIn(BASE),
+        gateGlow: describeLight(child(FIELD, 'Gate glow')),
+    };
+    RESULT.sets.ending = {
+        groups: {
+            graves: exportGroup(descend(child(LAST, 'Graves'))),
+            throne: exportGroup(THRONE),
+            sword: exportGroup(descend(SWORD)),
+        },
+        nameStones: ROWS.filter((node) => node.name === 'Name stone').map((node) => matrixOf(node.world)),
+        lights: lightsIn(THRONE),
+        gateGlow: describeLight(child(LAST, 'Gate glow')),
+    };
+    exportFilmVillage(intro, ending);
+    const FIRES = child(intro.root('Village set'), 'Fires');
+    RESULT.sets.fires = {
+        flames: FIRES.children
+            .filter((node) => !node.light)
+            .map((node) => ({ name: node.name, place: matrixOf(node.world), parts: exportGroup(descend(node), node) })),
+        lights: lightsIn(FIRES.children),
+    };
+}
+
+// ------------------------------------------------------------ 텍스처
 
 function png(width, height, channels, pixels) {
     const chunk = (type, data) => {
@@ -204,19 +395,19 @@ function png(width, height, channels, pixels) {
     HEADER.set([8, channels === 4 ? 6 : 2, 0, 0, 0], 8);
     // 필터 1(왼쪽 화소와의 차이)로 압축률을 높입니다.
     const STRIDE = width * channels;
-    const RAW = Buffer.alloc((STRIDE + 1) * height);
+    const ROWS = Buffer.alloc((STRIDE + 1) * height);
     for (let y = 0; y < height; y++) {
         const ROW = y * (STRIDE + 1);
-        RAW[ROW] = 1;
+        ROWS[ROW] = 1;
         for (let x = 0; x < STRIDE; x++) {
             const LEFT = x < channels ? 0 : pixels[y * STRIDE + x - channels];
-            RAW[ROW + 1 + x] = pixels[y * STRIDE + x] - LEFT;
+            ROWS[ROW + 1 + x] = pixels[y * STRIDE + x] - LEFT;
         }
     }
     return Buffer.concat([
         Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
         chunk('IHDR', HEADER),
-        chunk('IDAT', zlib.deflateSync(RAW, { level: 9 })),
+        chunk('IDAT', zlib.deflateSync(ROWS, { level: 9 })),
         chunk('IEND', Buffer.alloc(0)),
     ]);
 }
@@ -226,7 +417,7 @@ function exportTextures() {
         const TEXT = fs.readFileSync(path.join(GENERATED, `${NAME}.asset`), 'latin1');
         const WIDTH = Number(field(TEXT, 'm_Width'));
         const HEIGHT = Number(field(TEXT, 'm_Height'));
-        if (field(TEXT, 'm_TextureFormat').trim() !== '4') {
+        if (field(TEXT, 'm_TextureFormat') !== '4') {
             throw new Error(`${NAME}: RGBA32가 아닙니다`);
         }
         const DATA = Buffer.from(field(TEXT, '_typelessdata').slice(0, WIDTH * HEIGHT * 8), 'hex');
@@ -245,117 +436,31 @@ function exportTextures() {
     }
 }
 
-function describeMaterial(name, textureNames) {
-    const { floats: F, colors: C, detail: DETAIL } = readMaterial(name);
-    if (!('Rim' in F)) {
-        return { lit: true, base: C.BaseColor, metallic: F.Metallic, smoothness: F.Smoothness };
-    }
-    return {
-        base: C.BaseColor,
-        deep: C.DeepColor,
-        stainColor: C.StainColor,
-        edgeColor: C.EdgeColor,
-        mossColor: C.MossColor,
-        stain: F.Stain,
-        edge: F.Edge,
-        metallic: F.Metallic,
-        smoothness: F.Smoothness,
-        scale: F.Scale,
-        bump: F.Bump,
-        rim: F.Rim,
-        sway: F.Sway,
-        surface: textureNames.get(DETAIL)?.replace('Detail', '') ?? null,
-    };
-}
-
-function exportRig(scene, readMesh, materialNames, rootName) {
-    const ROOT = scene.nodes.find((node) => node.father === '0' && node.name === rootName);
-    const OWN = scene.nodes.filter((node) => node !== ROOT && scene.root(node) === ROOT);
-    const JOINTS = OWN.filter((node) => !node.mesh && !node.light);
-    const depth = (node) => (node === ROOT ? 0 : 1 + depth(scene.parent(node)));
-    JOINTS.sort((a, b) => depth(a) - depth(b));
-    const BATCHES = new Map();
-    for (const NODE of OWN.filter((node) => node.mesh)) {
-        const NAME = materialNames.get(NODE.materials[0]);
-        const JOINT = JOINTS.indexOf(scene.parent(NODE));
-        const E = NODE.local.elements;
-        // 재질 무늬가 메시 좌표를 쓰므로 관절과 메시의 좌표가 같아야 합니다.
-        const SAME = Math.hypot(E[12], E[13], E[14]) < 1e-5 && E[0] + E[5] + E[10] > 2.99999;
-        if (JOINT < 0 || !SAME) {
-            throw new Error(`${rootName}/${NODE.name}: 관절 원점에 붙은 메시만 지원합니다`);
-        }
-        if (!BATCHES.has(NAME)) {
-            BATCHES.set(NAME, new Batch());
-        }
-        BATCHES.get(NAME).add(readMesh(NODE.mesh), NODE.local, JOINT);
-    }
-    const describeJoint = (node) => {
-        const POSITION = new THREE.Vector3();
-        const TURN = new THREE.Quaternion();
-        node.local.decompose(POSITION, TURN, new THREE.Vector3());
-        return {
-            name: node.name,
-            parent: JOINTS.indexOf(scene.parent(node)),
-            position: [POSITION.x, POSITION.y, -POSITION.z],
-        };
-    };
-    return {
-        joints: JOINTS.map(describeJoint),
-        meshes: [...BATCHES].map(([name, batch]) => ({ material: name, ...store(batch) })),
-    };
-}
-
-function exportStatics(scene, readMesh, materialNames) {
-    // 배경은 모두 단색 재질이라 색을 정점에 구워 한 번에 그립니다. 불꽃만 따로 빛납니다.
-    const GROUPS = { world: new Batch(), flame: new Batch() };
-    const LINEAR = new THREE.Color();
-    for (const NODE of scene.nodes.filter((node) => node.mesh && scene.root(node).name === 'World')) {
-        const NAME = materialNames.get(NODE.materials[0]);
-        const { floats: F, colors: C } = readMaterial(NAME);
-        LINEAR.setRGB(...C.BaseColor, THREE.SRGBColorSpace);
-        // rgb는 제곱근으로 눌러 8비트에서 어두운 색이 뭉개지지 않게 합니다. a는 금속성입니다.
-        const TINT = [Math.sqrt(LINEAR.r), Math.sqrt(LINEAR.g), Math.sqrt(LINEAR.b), F.Metallic];
-        GROUPS[NAME === 'Flame' ? 'flame' : 'world'].add(readMesh(NODE.mesh), scene.world(NODE), 0, TINT);
-    }
-    return Object.fromEntries(Object.entries(GROUPS).map(([name, batch]) => [name, store(batch)]));
-}
-
-function exportLight(scene, node) {
-    const POSITION = new THREE.Vector3().setFromMatrixPosition(scene.world(node));
-    const FORWARD = new THREE.Vector3(0, 0, 1).transformDirection(scene.world(node));
-    const LOCAL = new THREE.Vector3().setFromMatrixPosition(node.local);
-    return {
-        name: node.name,
-        point: field(node.light, 'm_Type') === '2',
-        color: numbers(field(node.light, 'm_Color')).slice(0, 3),
-        intensity: Number(field(node.light, 'm_Intensity')),
-        range: Number(field(node.light, 'm_Range')),
-        position: [POSITION.x, POSITION.y, -POSITION.z],
-        local: [LOCAL.x, LOCAL.y, -LOCAL.z],
-        forward: [FORWARD.x, FORWARD.y, -FORWARD.z],
-    };
-}
-
 function main() {
-    const MATERIAL_NAMES = guids('.mat');
-    const TEXTURE_NAMES = guids('.asset');
-    const readMesh = readMeshes();
-    const SCENE = readScene();
-    const RESULT = { rigs: {}, statics: {}, materials: {}, lights: [] };
-    for (const [ROOT_NAME, KEY] of Object.entries(RIGS)) {
-        const RIG = exportRig(SCENE, readMesh, MATERIAL_NAMES, ROOT_NAME);
-        RESULT.rigs[KEY] = RIG;
-        for (const { material: NAME } of RIG.meshes) {
-            RESULT.materials[NAME] = describeMaterial(NAME, TEXTURE_NAMES);
-        }
-    }
-    RESULT.statics = exportStatics(SCENE, readMesh, MATERIAL_NAMES);
-    RESULT.lights = SCENE.nodes.filter((node) => node.light).map((node) => exportLight(SCENE, node));
+    const open = (name) => readScene(path.join(SOURCE, 'Scenes', `${name}.unity`), (guid) => MATERIAL_NAMES.get(guid));
+    exportArena(open('BossArena'));
+    exportVillage(open('Village'));
+    exportField(open('Intro'), open('Ending'));
 
     fs.mkdirSync(OUT, { recursive: true });
-    fs.writeFileSync(path.join(OUT, 'models.bin'), Buffer.concat(CHUNKS));
-    fs.writeFileSync(path.join(OUT, 'models.json'), `${JSON.stringify(RESULT)}\n`);
-    console.log(`models.bin ${(binaryLength / 1048576).toFixed(2)} MB`);
+    // 웹 서버가 이진 파일을 압축해 주지 않는 곳이 많아 미리 압축해 둡니다.
+    const gzip = (data) => zlib.gzipSync(data, { level: 9 });
+    const [MODELS, TABLE] = [gzip(Buffer.concat(CHUNKS)), gzip(JSON.stringify(RESULT))];
+    fs.writeFileSync(path.join(OUT, 'models.bin.gz'), MODELS);
+    fs.writeFileSync(path.join(OUT, 'models.json.gz'), TABLE);
+    const mega = (bytes) => `${(bytes / 1048576).toFixed(2)} MB`;
+    console.log(
+        `메시 ${RESULT.meshes.length}개, ${mega(binaryLength)}, 압축 ${mega(MODELS.length)} + ${mega(TABLE.length)}`,
+    );
+    const vertices = (parts) => parts.reduce((sum, [mesh]) => sum + RESULT.meshes[mesh].vertices, 0);
+    for (const [NAME, { parts: PARTS }] of Object.entries(RESULT.rigs)) {
+        console.log(`${NAME}: 부품 ${PARTS.length}, 정점 ${vertices(PARTS)}`);
+    }
+    for (const [NAME, { groups: GROUPS }] of Object.entries(RESULT.sets)) {
+        for (const [KEY, PARTS] of Object.entries(GROUPS ?? {})) {
+            console.log(`${NAME}.${KEY}: 물체 ${PARTS.length}, 정점 ${vertices(PARTS)}`);
+        }
+    }
     exportTextures();
 }
 

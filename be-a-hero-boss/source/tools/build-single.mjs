@@ -6,10 +6,10 @@ import { gzipSync } from 'node:zlib';
 import { build } from 'esbuild';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
-const OUT = path.join(ROOT, 'release', 'BE-A-HERO-보스전.html');
+const OUT = path.join(ROOT, 'release', 'BE-A-HERO.html');
 const RUNTIME = 'src/sim/runtime.js';
 const WORKER = 'vendor/gamekit/simulation-host-worker.js';
-const TYPES = { '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png' };
+const TYPES = { '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.aac': 'audio/aac' };
 
 async function bundle(entry, options = {}) {
     const RESULT = await build({
