@@ -47,7 +47,7 @@ export class HeroView {
         this.#hipHeading = this.#capeSway = this.#endedFor = 0;
     }
 
-    tick(view, dt) {
+    tick(view, dt, motion) {
         const { hero: HERO, status: STATUS } = view;
         placeInto(this.#position, HERO.x, HERO.y);
         const RIGHT = dt > 0 ? (this.#position.x - this.#previous.x) / dt : 0;
@@ -60,6 +60,11 @@ export class HeroView {
         }
         this.#heading = lerpAngle(this.#heading, headingOf(HERO.attack?.angle ?? HERO.angle), approach(28, dt));
         turn(0, this.#heading, 0, this.rig.root.quaternion);
+        if (motion && STATUS === 'fighting') {
+            motion.apply(this.rig);
+            this.#shine(HERO, STATUS, dt);
+            return;
+        }
 
         const MOVING = PACE * PACE > 0.2 && HERO.dodge <= 0;
         const STEP = HERO.walk * 1.35;

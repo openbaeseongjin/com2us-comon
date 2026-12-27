@@ -1,6 +1,7 @@
 // 보스전 화면입니다. 전투 상태는 읽기만 하고, 카메라와 효과를 맞춥니다.
 import * as THREE from 'three';
 import { BATTLE } from '../view/looks.js';
+import { BattleMotion } from '../view/battle-motion.js';
 import { approach, placeInto, turn } from '../view/space.js';
 
 const CAMERA = { fov: 54, pitch: 21, distance: 9.4, height: 1.45 };
@@ -64,12 +65,18 @@ export class BattleScene {
     }
 
     enter() {
+        this.motion = new BattleMotion(this.stage.motion);
         this.stage.dress(BATTLE, ['arena', 'hero', 'boss']);
         this.stage.effects.cinematic = false;
         this.stage.hero.rig.unarmed = false;
         this.stage.hero.wearCloak(0);
         this.stage.hero.silhouette.visible = true;
         this.stage.setLens(CAMERA.fov);
+    }
+
+    exit() {
+        this.motion.dispose();
+        this.motion = null;
     }
 
     reset(view) {
@@ -95,8 +102,9 @@ export class BattleScene {
     update(view, dt, actionDt, aim) {
         const { camera: VIEW, time: TIME, hero: HERO, boss: BOSS, effects: EFFECTS } = this.stage;
         TIME.value += dt;
-        HERO.view.tick(view, actionDt);
-        BOSS.view.tick(view, actionDt);
+        this.motion.update(view, dt, actionDt);
+        HERO.view.tick(view, actionDt, this.motion.hero);
+        BOSS.view.tick(view, actionDt, this.motion.boss);
         const delta = this.targetYaw - this.yaw;
         const clamp = THREE.MathUtils.clamp;
         const maxStep = Math.min(dt * (this.recenter ? 3.55 : 5.8), this.recenter ? 0.095 : 0.125);

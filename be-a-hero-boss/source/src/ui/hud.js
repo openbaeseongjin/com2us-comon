@@ -1,6 +1,6 @@
 // 보스전의 체력·기력·예고 글자와 멈춤·결과 화면입니다.
 import { clock } from '../records.js';
-import { BOSS_ATTACKS, PARRY, SMASH } from '../sim/core.js';
+import { BOSS_ATTACKS, PARRY, REACTION, SMASH } from '../sim/core.js';
 import { RESULT_DELAY_MS } from '../sim/runtime.js';
 import { Parts, toScreen } from './parts.js';
 
@@ -24,7 +24,17 @@ function cueOf({ boss, hero }) {
             timing: boss.state === 'windup' ? 1 - boss.timer / boss.duration : 0,
         };
     }
+    if (hero.reaction) {
+        return { text: '', timing: 0 };
+    }
     if (boss.state === 'recovery') {
+        if (boss.reaction === REACTION.knock || boss.reaction === REACTION.rise) {
+            return {
+                text: boss.reaction === REACTION.knock ? '파수꾼이 넘어졌습니다' : '파수꾼이 일어납니다',
+                color: COLORS.open,
+                timing: boss.timer / boss.duration,
+            };
+        }
         return {
             text: boss.parried ? '패링 성공 · 보스 경직' : '빈틈 · 공격할 기회입니다',
             color: COLORS.open,
@@ -36,6 +46,9 @@ function cueOf({ boss, hero }) {
 }
 
 function parryStateOf(hero) {
+    if (hero.reaction) {
+        return ['자세 회복', false];
+    }
     if (hero.parryFlash > 0) {
         return ['패링 성공', true];
     }
@@ -53,6 +66,9 @@ function parryStateOf(hero) {
 
 const AIR_SKILLS = ['내려찍기', '관통 베기', '공중 연격'];
 function comboHint(hero, touch, variant) {
+    if (hero.reaction === REACTION.knock || hero.reaction === REACTION.rise) {
+        return hero.reaction === REACTION.knock ? '넘어짐 · 피해 면역' : '일어서는 중 · 피해 면역';
+    }
     if (hero.tired > 0) {
         return '기력 부족';
     }
@@ -140,6 +156,7 @@ export class Hud {
 
         this.#set('heroName', 'text', name);
         this.#bar('heroHp', HERO.hp / HERO.maxHp);
+        this.#set('heroHpValue', 'text', `${HERO.hp} / ${HERO.maxHp}`);
         this.#bar('stamina', HERO.stamina / 100);
         this.#set('stamina', '--color', HERO.stamina < LOW_STAMINA ? 'rgb(217 140 64)' : 'rgb(107 184 133)');
         const [PARRY_TEXT, READY] = parryStateOf(HERO);
@@ -178,7 +195,7 @@ export class Hud {
                 title: '이름 하나가 무덤에 새겨졌다',
                 body: [
                     name,
-                    `사인 ${this.deathCause}`,
+                    `마지막 일격 · ${this.deathCause}   피격 ${view.hitsTaken}회`,
                     `도전 시간 ${clock(view.time)}`,
                     `남은 보스 체력 ${Math.ceil((view.boss.hp / view.boss.maxHp) * 100)}%`,
                 ].join('   ·   '),

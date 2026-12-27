@@ -34,9 +34,11 @@ async function loadCompressed(url) {
 }
 
 export async function loadAssets() {
-    const [BINARY, JSON_BYTES, ...TEXTURES] = await Promise.all([
+    const [BINARY, JSON_BYTES, KNIGHT, WARDEN, ...TEXTURES] = await Promise.all([
         loadCompressed(fileUrl('assets/models.bin.gz')),
         loadCompressed(fileUrl('assets/models.json.gz')),
+        loadCompressed(fileUrl('assets/knight.json.gz')),
+        loadCompressed(fileUrl('assets/warden.json.gz')),
         ...SURFACES.flatMap((name) => [
             loadTexture(fileUrl(`assets/${name}Detail.png`)),
             loadTexture(fileUrl(`assets/${name}Slope.png`)),
@@ -45,7 +47,10 @@ export async function loadAssets() {
     const MAPS = Object.fromEntries(
         SURFACES.map((name, i) => [name, { detail: TEXTURES[i * 2], slope: TEXTURES[i * 2 + 1] }]),
     );
-    return new Assets(JSON.parse(new TextDecoder().decode(JSON_BYTES)), BINARY, MAPS);
+    const parse = (bytes) => JSON.parse(new TextDecoder().decode(bytes));
+    const assets = new Assets(parse(JSON_BYTES), BINARY, MAPS);
+    assets.motion = { hero: parse(KNIGHT).models, boss: parse(WARDEN).models };
+    return assets;
 }
 
 /**

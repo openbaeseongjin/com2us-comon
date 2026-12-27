@@ -22,6 +22,7 @@ const HEAVY_RELEASES = new Set(['smash', 'wave']);
 
 const TEXT_COLORS = {
     damage: 'rgb(255 219 148)',
+    hurt: 'rgb(255 145 133)',
     evade: 'rgb(178 255 219)',
     parry: 'rgb(255 240 153)',
     phase: 'rgb(255 168 107)',
@@ -123,6 +124,9 @@ export class Effects {
                 this.#flashAt(CONTACT, [1, 0.7, 0.4], event.heavy ? 7 : 3);
             },
             hurt: () => {
+                if (!this.cinematic) {
+                    this.#text(above(AT, 1.95), `−${event.damage}`, TEXT_COLORS.hurt, 0.7, 42);
+                }
                 this.#sparks(above(AT, 1), 34, 7, [1, 0.25, 0.16]);
                 this.#flashAt(above(AT, 1), [1, 0.2, 0.12], 10);
             },

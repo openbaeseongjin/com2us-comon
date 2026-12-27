@@ -36,6 +36,7 @@ export class Stage {
      * @param {{ seed: number }} options 연출 난수의 씨앗
      */
     constructor(canvas, assets, { seed }) {
+        this.motion = assets.motion;
         this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
         this.renderer.shadowMap.enabled = true;
         this.renderer.shadowMap.type = THREE.PCFShadowMap;

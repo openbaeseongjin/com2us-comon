@@ -131,6 +131,8 @@ export function createSimulationRuntime(io, { manual = false } = {}) {
                 hitStopMs = HIT_STOP_MS.parry;
             } else if (EVENT.type === 'hurt') {
                 lastHurt = EVENT.source;
+                nextAttack = null;
+                hitStopMs = Math.max(hitStopMs, HIT_STOP_MS.heavy);
             } else if (EVENT.type === 'death') {
                 setState('dead');
                 ended = result({ won: false });
@@ -226,6 +228,12 @@ export function createSimulationRuntime(io, { manual = false } = {}) {
         },
         input({ value }) {
             if (state !== 'playing') {
+                return;
+            }
+            if (battle.hero.reaction) {
+                nextAttack = null;
+                input = { ...value };
+                clearPresses();
                 return;
             }
             const KEPT = Object.fromEntries(PRESSES.map((name) => [name, Boolean(input[name] || value[name])]));
