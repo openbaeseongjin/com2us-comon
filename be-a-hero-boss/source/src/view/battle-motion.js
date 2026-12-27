@@ -43,6 +43,7 @@ class MotionBody {
     #previousX;
     #previousY;
     #moving = false;
+    #impact = 0;
     #lead = new THREE.Vector3();
     #inverse = new THREE.Quaternion();
     action = '';
@@ -74,6 +75,12 @@ class MotionBody {
         } else {
             this.select(this, body, this.#moving);
         }
+    }
+
+    // 이동은 전투 월드가 처리한다. 여기서는 맞은 쪽 어깨와 팔이 뒤늦게 따라오는 회전만 더한다.
+    strike(side, strength) {
+        this.#impact = strength;
+        this.side = side;
     }
 
     drive(id, duration = 0, time = 0) {
@@ -123,7 +130,33 @@ class MotionBody {
             g.previous.copy(g.center);
             g.center.add(this.#lead);
         }
-        driveMotionRig(bodies, this.goals, model.drive);
+        const loose = id === 'knock' ? THREE.MathUtils.clamp(1 - this.#cursor / 460, 0, 1) : 0;
+        const drive = model.drive;
+        driveMotionRig(
+            bodies,
+            this.goals,
+            loose
+                ? {
+                      ...drive,
+                      damping: (drive.damping ?? 0.6) * (1 - 0.85 * loose),
+                      angularBlend: (drive.angularBlend ?? 0.65) * (1 - 0.91 * loose),
+                  }
+                : drive,
+        );
+        if (this.#impact) {
+            for (const [i, part] of this.rig.entries()) {
+                const weight = part.name === 'Torso' ? 1 : part.name.startsWith('Arm ') ? 0.65 : 0;
+                if (!weight) {
+                    continue;
+                }
+                const body = bodies[i];
+                const speed = weight * this.#impact;
+                const v = body.angvel();
+                body.setAngvel({ x: v.x + speed, y: v.y + speed * this.side, z: v.z + speed * this.side * 0.55 }, true);
+                body.applyImpulse({ x: 0, y: 0, z: speed * 0.32 * body.mass() }, true);
+            }
+            this.#impact = 0;
+        }
     }
 
     apply(rig) {
@@ -156,6 +189,15 @@ export class BattleMotion {
         );
         this.hero = new MotionBody(this.#world, hero, selectHero);
         this.boss = new MotionBody(this.#world, boss, selectBoss);
+    }
+
+    hit(event, view) {
+        const heroHit = event.type === 'hurt';
+        const target = heroHit ? view.hero : view.boss;
+        const attacker = heroHit ? view.boss : view.hero;
+        const direction = Math.atan2(attacker.y - target.y, attacker.x - target.x);
+        const side = Math.sin(direction - target.angle) >= 0 ? 1 : -1;
+        (heroHit ? this.hero : this.boss).strike(side, event.poiseBreak ? 11 : event.heavy ? 5 : 3);
     }
 
     update(view, dt, actionDt) {

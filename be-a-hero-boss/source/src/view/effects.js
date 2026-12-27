@@ -31,12 +31,102 @@ const TEXT_COLORS = {
 const above = (point, height) => point.clone().setY(point.y + height);
 const along = (point, direction, distance) => point.clone().addScaledVector(direction, distance);
 
+// HeroBlade의 로컬 +Y축에서 날밑과 끝을 읽는다. 판정 부채꼴과 시각 궤적은 별개다.
+const TRAIL_SECONDS = 0.095;
+const SLASH = paintColor(0.65, 1, 0.88);
+const SMASH_TRAIL = paintColor(1, 0.71, 0.27);
+const AIR_TRAIL = paintColor(0.3, 1, 0.92);
+const EDGE = paintColor(1, 1, 0.94);
+
+class BladeTrail {
+    #history = Array.from({ length: 8 }, () => ({
+        base: new THREE.Vector3(),
+        tip: new THREE.Vector3(),
+        edge: new THREE.Vector3(),
+        age: 0,
+    }));
+    #count = 0;
+    #move;
+    #time;
+    #side = new THREE.Vector3();
+
+    reset() {
+        this.#count = 0;
+    }
+
+    draw(paint, hero, blade, camera, dt) {
+        const { attack, air, reach, chain } = hero;
+        const spec = attack?.heavy ? SMASH[reach] : ATTACKS.light;
+        const swinging = attack && attack.time >= spec.start - 0.035 && attack.time <= spec.end + 0.065;
+        const airborne = air === 2 || air === 3 || air === 4 || air === 6;
+        if (!swinging && !airborne) {
+            this.reset();
+            return;
+        }
+        const move = airborne ? 'air' + air : attack.heavy ? 'smash' + reach : 'light' + chain;
+        if (move !== this.#move || attack?.time < this.#time || dt > TRAIL_SECONDS) {
+            this.reset();
+        }
+        this.#move = move;
+        this.#time = attack?.time;
+        const color = airborne ? AIR_TRAIL : attack.heavy ? SMASH_TRAIL : SLASH;
+        const samples = this.#history;
+        const sample = samples.pop();
+        sample.base.set(0, 0.15, 0).applyMatrix4(blade);
+        sample.tip.set(0, 1.21, 0).applyMatrix4(blade);
+        sample.age = 0;
+        // 순간 이동을 가로질러 긴 면이 남지 않게 한다.
+        if (this.#count && sample.base.distanceToSquared(samples[0].base) > 4) {
+            this.reset();
+        }
+        // 찌르기처럼 날과 이동 방향이 나란한 경우에도 검끝은 얇게 보인다.
+        this.#side.setFromMatrixColumn(camera.matrixWorld, 0);
+        sample.edge.copy(sample.tip).addScaledVector(this.#side, 0.026);
+        samples.unshift(sample);
+        this.#count = Math.min(this.#count + 1, samples.length);
+        const clear = withAlpha(color, 0);
+        let alpha = 1;
+        for (let i = 1; i < this.#count; i++) {
+            const a = samples[i - 1],
+                b = samples[i];
+            b.age += dt;
+            const fade = clamp01(1 - b.age / TRAIL_SECONDS);
+            paint.quad(
+                a.base,
+                a.tip,
+                b.tip,
+                b.base,
+                clear,
+                withAlpha(color, alpha * 0.52),
+                withAlpha(color, fade * 0.52),
+                clear,
+            );
+            paint.quad(
+                a.tip,
+                a.edge,
+                b.edge,
+                b.tip,
+                withAlpha(EDGE, alpha * 0.84),
+                withAlpha(EDGE, alpha * 0.84),
+                withAlpha(EDGE, fade * 0.84),
+                withAlpha(EDGE, fade * 0.84),
+            );
+            if (fade === 0) {
+                this.#count = i;
+                break;
+            }
+            alpha = fade;
+        }
+    }
+}
+
 export class Effects {
     texts = [];
     /** 영상 장면에서는 조작 표시와 예고를 그리지 않습니다. */
     cinematic = false;
     #flash = 0;
     #random;
+    #blade = new BladeTrail();
 
     /** @param {THREE.Scene} scene @param {THREE.PointLight} light 타격 순간 켜지는 조명 */
     constructor(scene, light, random) {
@@ -48,6 +138,7 @@ export class Effects {
     }
 
     reset() {
+        this.#blade.reset();
         this.texts.length = 0;
         this.particles.clear(['sparks', 'dust']);
         this.#flash = 0;
@@ -119,7 +210,16 @@ export class Effects {
             hit: () => {
                 const TOWARD = place(hero.x, hero.y).sub(AT).normalize();
                 const CONTACT = along(AT, TOWARD, 0.75).setY(1.35);
-                this.#sparks(CONTACT, event.heavy ? 32 : 16, event.heavy ? 8.5 : 6, [1, 0.74, 0.36]);
+                this.#sparks(
+                    CONTACT,
+                    event.poiseBreak ? 60 : event.heavy ? 32 : 16,
+                    event.poiseBreak ? 12 : event.heavy ? 8.5 : 6,
+                    [1, 0.74, 0.36],
+                );
+                if (event.poiseBreak) {
+                    this.#dust(AT, 30, 0.85, 3, 1);
+                    this.#text(above(AT, 2.3), '강인도 붕괴', TEXT_COLORS.parry, 0.85, 38);
+                }
                 this.#text(above(AT, 3.3), String(event.damage), TEXT_COLORS.damage, 0.65, event.heavy ? 46 : 32);
                 this.#flashAt(CONTACT, [1, 0.7, 0.4], event.heavy ? 7 : 3);
             },
@@ -165,8 +265,9 @@ export class Effects {
     /**
      * @param {THREE.Vector3 | null} aim 마우스가 가리키는 땅. 터치에서는 없습니다.
      * @param {number} airDt 느린 장면에서도 제 속도로 흐르는 공기의 시간(초)
+     * @param {THREE.Matrix4} [blade] 화면에 그린 용사의 무기 관절 변환
      */
-    tick(view, dt, aim, camera, airDt = dt) {
+    tick(view, dt, aim, camera, airDt = dt, blade) {
         this.#flash = Math.max(0, this.#flash - dt * Math.max(30, this.#flash * 7));
         this.light.intensity = this.#flash * LIGHT_SCALE;
         for (const TEXT of this.texts) {
@@ -189,12 +290,6 @@ export class Effects {
                 if (h.air === 2) {
                     this.paint.circle(p, 3.31, 3.4, cyan);
                 }
-                if (h.air === 3 || h.air === 4 || h.air === 6) {
-                    const f = directionOf(h.angle),
-                        src = above(p, h.z + 1);
-                    this.paint.line(along(src, f, -3.3), along(src, f, 1.4), 0.32, withAlpha(cyan, 0), cyan);
-                    this.paint.arc(src, 0.55, 2.35, 0, TAU, withAlpha(cyan, 0), withAlpha(cyan, 0.54));
-                }
             }
             if (h.landing > 0 && h.air === 0) {
                 const r = (0.33 - h.landing) * 10.6;
@@ -207,8 +302,14 @@ export class Effects {
             }
             this.#impact(view.boss);
         }
-        if (view.status === 'fighting' && view.hero.attack) {
-            this.#heroTrail(view.hero);
+        if (this.cinematic) {
+            if (view.status === 'fighting' && view.hero.attack) {
+                this.#introSlash(view.hero);
+            }
+        } else if (view.status === 'fighting' && blade && dt > 0) {
+            this.#blade.draw(this.paint, view.hero, blade, camera, dt);
+        } else {
+            this.#blade.reset();
         }
         this.paint.end();
     }
@@ -255,10 +356,10 @@ export class Effects {
         }
     }
 
-    #heroTrail(hero) {
+    #introSlash(hero) {
         const { paint: PAINT } = this;
-        const { time: TIME, heavy: HEAVY, angle: ANGLE } = hero.attack;
-        const WEAPON = HEAVY ? SMASH[hero.reach] : ATTACKS.light;
+        const { time: TIME, angle: ANGLE } = hero.attack;
+        const WEAPON = ATTACKS.light;
         const LINGER = 0.06;
         if (TIME < WEAPON.start || TIME > WEAPON.end + LINGER) {
             return;
@@ -269,48 +370,9 @@ export class Effects {
         const LEAD = FIRST - 2 * WEAPON.halfAngle * PROGRESS;
         const TAIL = Math.min(FIRST, LEAD + 1.35);
         const RADIUS = metres(WEAPON.radius);
-        const CORE = HEAVY ? paintColor(1, 0.76, 0.38, 0.8 * FADE) : paintColor(0.72, 1, 0.9, 0.62 * FADE);
+        const CORE = paintColor(0.72, 1, 0.9, 0.62 * FADE);
         const CLEAR = withAlpha(CORE, 0);
         const CENTER = place(hero.x, hero.y, 1.05 + hero.z);
-        if (HEAVY) {
-            const i = hero.reach,
-                dir = directionOf(ANGLE),
-                shine = paintColor(1, 0.97, 0.76, FADE);
-            if (i === 0 || i === 3) {
-                const blade = (q) => {
-                    const a = (i === 3 ? q : 1 - q) * 1.74 - 0.43;
-                    return above(along(CENTER, dir, RADIUS * Math.cos(a)), RADIUS * Math.sin(a));
-                };
-                for (let k = 0; k < 10; k++) {
-                    const a = blade(Math.max(0, PROGRESS - k * 0.047)),
-                        b = blade(Math.max(0, PROGRESS - (k + 1) * 0.047));
-                    PAINT.line(a, b, 0.16, withAlpha(CORE, (1 - k / 10) * FADE));
-                }
-                PAINT.line(CENTER, blade(PROGRESS), 0.09, CLEAR, shine);
-                return;
-            }
-            if (i === 1 || i === 5) {
-                const tip = along(CENTER, dir, RADIUS);
-                const side = directionOf(ANGLE + Math.PI / 2);
-                for (const s of [-1, 1]) {
-                    PAINT.line(
-                        along(along(CENTER, dir, i === 1 ? -0.2 : -3.2), side, 0.49 * s),
-                        tip,
-                        0.21,
-                        CLEAR,
-                        CORE,
-                    );
-                }
-                PAINT.line(along(CENTER, dir, -1), tip, 0.083, CLEAR, shine);
-                return;
-            }
-            const start = ANGLE + (i === 6 ? -1 : 1) * WEAPON.halfAngle;
-            const head = start + (i === 6 ? 1 : -1) * 2 * WEAPON.halfAngle * PROGRESS;
-            const tail = head + (i === 6 ? -1 : 1) * Math.min(2.75, PROGRESS * 7);
-            PAINT.arc(CENTER, RADIUS * 0.31, RADIUS, tail, head, CLEAR, CORE, 0);
-            PAINT.arc(CENTER, RADIUS * 0.965, RADIUS, tail, head, shine, shine, 0);
-            return;
-        }
         PAINT.arc(CENTER, RADIUS * 0.35, RADIUS * 0.97, TAIL, LEAD, CLEAR, CORE, 0);
         PAINT.arc(CENTER, RADIUS * 0.93, RADIUS, TAIL, LEAD, paintColor(1, 1, 0.94, FADE), undefined, 0);
         // 땅에는 실제로 닿는 부채꼴을 그립니다.

@@ -143,6 +143,8 @@ export class Hud {
         this.#set('phase', 'text', PHASES[BOSS.phase - 1]);
         this.#set('phase', 'color', BOSS.phase === 3 ? COLORS.red : 'var(--gold)');
         this.#bar('bossHp', HEALTH);
+        this.#bar('poise', BOSS.poise / BOSS.maxPoise);
+        this.#set('poiseLabel', 'text', BOSS.poise ? `강인도 ${BOSS.poise}` : '강인도 붕괴');
         this.#set('bossPercent', 'text', `${(HEALTH * 100).toFixed(1)}%`);
         this.#set('time', 'text', clock(view.time));
 

@@ -30,6 +30,7 @@ export class HeroView {
     #position = place(0, 0);
     #writer = new PoseWriter();
     #heading = 0;
+    #wantedHeading = 0;
     #hipHeading = 0;
     #capeSway = 0;
     #endedFor = 0;
@@ -43,7 +44,7 @@ export class HeroView {
     reset({ hero }) {
         this.rig.reset();
         placeInto(this.#previous, hero.x, hero.y);
-        this.#heading = headingOf(hero.angle);
+        this.#heading = this.#wantedHeading = headingOf(hero.angle);
         this.#hipHeading = this.#capeSway = this.#endedFor = 0;
     }
 
@@ -58,7 +59,23 @@ export class HeroView {
         if (STATUS === 'fighting') {
             this.rig.root.position.y += HERO.z;
         }
-        this.#heading = lerpAngle(this.#heading, headingOf(HERO.attack?.angle ?? HERO.angle), approach(28, dt));
+        // 전투의 조준 각도는 카메라를 따른다. 달릴 때는 보간된 실제 이동을 보고, 정지하면 마지막 방향을 유지한다.
+        const freeMove =
+            motion &&
+            STATUS === 'fighting' &&
+            !HERO.attack &&
+            !HERO.reaction &&
+            !HERO.dodge &&
+            !HERO.parry &&
+            !HERO.parryRecovery &&
+            !HERO.parryFlash &&
+            HERO.air <= 1;
+        if (!freeMove) {
+            this.#wantedHeading = headingOf(HERO.attack?.angle ?? HERO.angle);
+        } else if (PACE * PACE > 0.2) {
+            this.#wantedHeading = (Math.atan2(RIGHT, AHEAD) * 180) / Math.PI;
+        }
+        this.#heading = lerpAngle(this.#heading, this.#wantedHeading, approach(28, dt));
         turn(0, this.#heading, 0, this.rig.root.quaternion);
         if (motion && STATUS === 'fighting') {
             motion.apply(this.rig);

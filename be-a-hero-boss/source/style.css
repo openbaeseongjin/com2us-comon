@@ -102,6 +102,21 @@ body.playing:not(.touch) #stage {
     transform: translateX(-50%);
 }
 
+.poise {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--gold);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.poise .bar {
+    --color: var(--gold);
+    width: min(12vw, 160px);
+    height: max(4px, calc(8 * var(--u)));
+}
+
 .boss strong {
     font-size: calc(32 * var(--u));
 }
