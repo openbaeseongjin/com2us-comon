@@ -95,7 +95,7 @@ export class BattleMode {
             return;
         }
         for (const ITEM of event.events) {
-            this.scene.handle(ITEM, event);
+            this.scene.handle(ITEM, event, this.view);
             this.game.sound.handle(ITEM);
             if (ITEM.type === 'hurt') {
                 this.hud.hurt();

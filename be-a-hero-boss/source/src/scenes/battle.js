@@ -94,7 +94,10 @@ export class BattleScene {
         return placeInto(this.#wanted, hero.x, hero.y, CAMERA.height + Math.max(0, (hero.z || 0) - 0.75) * 0.13);
     }
 
-    handle(event, at) {
+    handle(event, at, view) {
+        if (view && (event.type === 'hit' || event.type === 'hurt')) {
+            this.motion.hit(event, view);
+        }
         this.stage.effects.handle(event, at);
     }
 
@@ -141,7 +144,7 @@ export class BattleScene {
         if (this.hint) {
             this.#showDirection(view, VIEW);
         }
-        EFFECTS.tick(view, actionDt, aim, VIEW);
+        EFFECTS.tick(view, actionDt, aim, VIEW, actionDt, HERO.rig.joints.weapon.matrixWorld);
     }
 
     #showDirection(view, camera) {

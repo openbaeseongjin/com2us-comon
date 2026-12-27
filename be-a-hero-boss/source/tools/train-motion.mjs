@@ -5,7 +5,8 @@ import * as three from 'three';
 import rapier from '@dimforge/rapier3d-compat';
 import { trainMotionController, tuneMotionDrive } from '../vendor/gamekit/motion-training.js';
 import { createMotionActor, createMotionController } from '../vendor/gamekit/motion-matching.js';
-import { combatClips, makeSkeleton } from './motion/teacher.mjs';
+import { combatClips } from './motion/attacks.mjs';
+import { makeSkeleton } from './motion/teacher.mjs';
 
 const hz = 60;
 const load = async (name) => JSON.parse(gunzipSync(await readFile(new URL(name, import.meta.url))));
@@ -71,7 +72,7 @@ for (const name of ['knight', 'warden']) {
     const source = boss ? rigs.boss : rigs.hero;
     const { rig, convert } = makeSkeleton(source, boss, references.idle.frames[0]);
     const models = {};
-    for (const [id, clip] of Object.entries({ ...references, ...combatClips(source, boss) })) {
+    for (const [id, clip] of Object.entries({ ...references, ...combatClips(source, boss, references) })) {
         const frames = clip.frames.map((frame, k) => {
             // 발바닥 고정과 공중 자세가 전환될 때 허리 높이의 불연속을 완화한다.
             if (id === 'land' || id === 'takeoff') {

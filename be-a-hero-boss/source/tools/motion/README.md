@@ -15,7 +15,20 @@
 
 각 동작의 `seconds`는 재생 시간이고 `frames`는 60Hz로 표본화한 자세 배열입니다. 한 자세에는 루트 위치와 용사 관절 순서의 로컬 회전 쿼터니언 16개가 들어 있습니다. 학습할 때는 캐릭터마다 뼈 길이와 캡슐 위치를 다시 계산합니다. 수평 이동과 도약 높이는 게임이 담당하므로 자세에 합산하지 않습니다.
 
-전투 고유 기술은 `teacher.mjs`에서 게임의 자세 계산 코드로 생성합니다. 용사는 평타 4개, 지상 스매시 7개, 공중기 3개와 패링을 학습합니다. 올려베기 뒤의 추가타는 공중 내려찍기를 씁니다. 파수꾼은 5개 패턴 각각의 준비·발동·회복 동작과 패링당한 뒤의 경직을 학습합니다.
+## 검술과 파수꾼 패턴
+
+[Kay Lousberg의 KayKit Adventurers 1.0](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/tree/672074b73ba276876a19e8816ecdc5241817ab47)에서 [CC0](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/blob/672074b73ba276876a19e8816ecdc5241817ab47/LICENSE.txt)로 배포한 [Knight.glb](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/blob/672074b73ba276876a19e8816ecdc5241817ab47/addons/kaykit_character_pack_adventures/Characters/gltf/Knight.glb)의 관절과 검을 쥐는 지점의 회전을 `kaykit.json.gz`에 담았습니다. 이 파일이 있어 일반 학습에는 다운로드가 필요 없습니다. 다시 추출할 때는 원본을 `artifacts/Knight.glb`에 두고 `node tools/motion/import-kaykit.mjs artifacts/Knight.glb`를 실행합니다.
+
+[attacks.mjs](attacks.mjs)에서 공격 판정 시간에 맞춰 각 동작의 구간을 지정합니다. 양손 동작은 두 팔 길이에 맞게 손잡이를 잡을 위치를 계산합니다. 용사의 패링은 앞서 소개한 KinemIQ의 검 방어 자세를 사용합니다.
+
+| 기술                              | 외부 동작 활용                                      |
+| --------------------------------- | --------------------------------------------------- |
+| 평타와 내려베기, 찌르기           | 한손 수평·대각 베기, 찌르기, 내려베기               |
+| 회전·역회전, 풀스윙               | 양손 회전의 정방향·역방향, 큰 회전 베기             |
+| 관통, 올려베기와 추가타           | 양손 찌르기, 양손 내려베기의 역방향과 공중 내려찍기 |
+| 공중기                            | 양손 내려베기·횡베기, 한손 대각 베기                |
+| 파수꾼의 전방 베기·돌진·잿불 낙인 | 양손 횡베기·찌르기·내려찍기                         |
+| 파수꾼의 충격파·십자 베기·경직    | 주문 시전 역방향, 양손 회전 베기, 피격 반응         |
 
 ## 결과 확인
 

@@ -14,7 +14,8 @@ const module = undefined;
   const BOSS_HEALTH = 7200;
   const REACTION = Object.freeze({ none: 0, hit: 1, knock: 2, rise: 3 });
   const REACTION_SECONDS = Object.freeze([0, 0.3, 0.85, 1]);
-  const BOSS_KNOCK_COOLDOWN = 5;
+  const HERO_POISE = 20;
+  const BOSS_POISE = 100;
   // name, time, contact, end, range, arc, effort, damage, displacement
   const SMASH = [
     ['내려베기', 0.52, 0.17, 0.31, 108, 0.9, 16, 62, 36],
@@ -92,6 +93,8 @@ const module = undefined;
       nextEvent: 0,
       hero: {
         ...reactionState(),
+        poise: HERO_POISE,
+        maxPoise: HERO_POISE,
         z: 0,
         vz: 0,
         air: 0,
@@ -133,7 +136,8 @@ const module = undefined;
       },
       boss: {
         ...reactionState(),
-        knockCooldown: 0,
+        poise: BOSS_POISE,
+        maxPoise: BOSS_POISE,
         z: 0,
         x: 560,
         y: 300,
@@ -184,13 +188,23 @@ const module = undefined;
     if (body.reactionTime + 1e-8 < REACTION_SECONDS[body.reaction]) return;
     if (body.reaction === REACTION.knock && body.z > 0) return;
     const next = body.reaction === REACTION.knock ? REACTION.rise : REACTION.none;
+    if (body.reaction === REACTION.rise) body.poise = body.maxPoise;
     Object.assign(body, reactionState(), { reaction: next });
   }
 
-  function hurtHero(battle, damage, source) {
+  // 체력에서 실제로 빠진 만큼만 누적한다. 넘어진 동안의 추가타는 다음 붕괴에 이월하지 않는다.
+  function breakPoise(body, damage) {
+    if (body.reaction >= REACTION.knock) return false;
+    body.poise = Math.max(0, body.poise - damage);
+    return body.poise === 0 && body.hp > 0;
+  }
+
+  function hurtHero(battle, amount, source) {
     const hero = battle.hero;
     if (battle.status !== 'fighting' || hero.invulnerable > 0 || hero.reaction) return false;
-    hero.hp = Math.max(0, hero.hp - damage);
+    const damage = Math.min(hero.hp, amount);
+    hero.hp -= damage;
+    const knock = breakPoise(hero, damage);
     hero.hurt = 0.25;
     clearCombo(hero);
     hero.attack = null;
@@ -198,14 +212,13 @@ const module = undefined;
     hero.dodgeBuffer = hero.parryBuffer = hero.parryRecovery = hero.landing = 0;
     battle.hitsTaken++;
     if (hero.hp > 0) {
-      const knock = source === 'rush' || source === 'smash' || hero.z > 0;
       const boss = battle.boss;
       const angle = source === 'rush' ? boss.angle : Math.atan2(hero.y - boss.y, hero.x - boss.x);
-      recoil(hero, boss, angle, knock ? 7.5 : 2.8, knock ? 7.2 : 0);
+      recoil(hero, boss, angle, knock ? 9.8 : 2.8, knock ? 10.5 : 0);
       // 기상 후에도 첫 입력을 받을 시간을 남긴다.
       hero.invulnerable = knock ? REACTION_SECONDS[REACTION.knock] + REACTION_SECONDS[REACTION.rise] + 0.25 : 0.7;
     }
-    emit(battle, 'hurt', hero.x, hero.y, { damage, source, reaction: hero.reaction });
+    emit(battle, 'hurt', hero.x, hero.y, { damage, source, reaction: hero.reaction, poiseBreak: knock });
     if (hero.hp === 0) {
       battle.status = 'dead';
       hero.z = 0;
@@ -501,22 +514,22 @@ const module = undefined;
     boss.hp -= damage;
     boss.hurt = battle.hero.air ? 0.21 : 0.16;
     battle.damageDealt += damage;
-    // 공격 준비나 타격 중에는 예고한 궤적을 보장한다. 빈틈에 넣은 마무리만 넘어뜨린다.
-    if (boss.hp && boss.reaction < REACTION.knock && (boss.state === 'idle' || boss.state === 'recovery')) {
+    const knock = breakPoise(boss, damage);
+    // 강인도가 남은 공격은 이어 간다. 붕괴한 순간에는 예고와 활성 판정, 후속타를 모두 취소한다.
+    if (boss.hp && (knock || (!boss.reaction && !boss.parried && (boss.state === 'idle' || boss.state === 'recovery')))) {
       const hero = battle.hero;
-      const knock = !boss.knockCooldown && (move === 4 || hero.air === 2);
-      if (knock || (!boss.reaction && !boss.parried)) {
-        const angle = Math.atan2(boss.y - hero.y, boss.x - hero.x);
-        recoil(boss, hero, angle, knock ? 5.8 : heavy ? 1.75 : 0.85, knock ? 6.1 : 0);
-        if (knock) {
-          boss.knockCooldown = BOSS_KNOCK_COOLDOWN;
-          boss.parried = false;
-          boss.state = 'recovery';
-          boss.timer = boss.duration = REACTION_SECONDS[REACTION.knock] + REACTION_SECONDS[REACTION.rise];
-        }
+      const angle = Math.atan2(boss.y - hero.y, boss.x - hero.x);
+      recoil(boss, hero, angle, knock ? 7.8 : heavy ? 1.75 : 0.85, knock ? 8.8 : 0);
+      if (knock) {
+        boss.parried = false;
+        boss.combo = boss.waveRadius = 0;
+        boss.attackHit = true;
+        boss.state = 'recovery';
+        boss.timer = boss.duration = REACTION_SECONDS[REACTION.knock] + REACTION_SECONDS[REACTION.rise];
+        battle.events = battle.events.filter((event) => event.type !== 'warning' && event.type !== 'release');
       }
     }
-    emit(battle, 'hit', boss.x, boss.y, { damage, heavy, move, reaction: boss.reaction });
+    emit(battle, 'hit', boss.x, boss.y, { damage, heavy, move, reaction: boss.reaction, poiseBreak: knock });
     if (!boss.hp) {
       Object.assign(boss, reactionState(), { z: 0 });
       battle.status = 'won';
@@ -606,7 +619,6 @@ const module = undefined;
     const boss = battle.boss,
       hero = battle.hero;
     boss.hurt = Math.max(0, boss.hurt - dt);
-    boss.knockCooldown = Math.max(0, boss.knockCooldown - dt);
     advanceReaction(boss, dt);
     const nextPhase = boss.hp <= boss.maxHp * 0.3 ? 3 : boss.hp <= boss.maxHp * 0.7 ? 2 : 1;
     if (boss.phase !== nextPhase) {
@@ -734,7 +746,7 @@ const module = undefined;
     updateBoss(battle, dt);
     physics.advance(battle, dt);
     resolveHero(battle);
-    if (previous && battle.status === 'fighting') resolveBoss(battle, previous);
+    if (previous && boss.state === 'active' && battle.status === 'fighting') resolveBoss(battle, previous);
     return battle;
   }
 
@@ -797,7 +809,8 @@ const module = undefined;
       b.z,
       a?.duration ?? 0,
       p.reaction, p.reactionTime, p.pushX, p.pushY, p.pushZ,
-      b.reaction, b.reactionTime, b.pushX, b.pushY, b.pushZ, b.knockCooldown,
+      b.reaction, b.reactionTime, b.pushX, b.pushY, b.pushZ,
+      p.poise, p.maxPoise, b.poise, b.maxPoise,
     ];
   }
 
@@ -848,10 +861,11 @@ const module = undefined;
       [p.z, p.vz, p.air, p.landing, p.chain, p.reach, p.follow, p.tired, p.chainTime, b.z] = frame.slice(40, 50);
       if (p.attack) p.attack.duration = frame[50];
     }
-    if (frame.length >= 62) {
+    if (frame.length >= 61) {
       [p.reaction, p.reactionTime, p.pushX, p.pushY, p.pushZ,
-        b.reaction, b.reactionTime, b.pushX, b.pushY, b.pushZ, b.knockCooldown] = frame.slice(51, 62);
+        b.reaction, b.reactionTime, b.pushX, b.pushY, b.pushZ] = frame.slice(51, 61);
     }
+    if (frame.length >= 65) [p.poise, p.maxPoise, b.poise, b.maxPoise] = frame.slice(61, 65);
     battle.status = b.hp <= 0 ? 'won' : p.hp <= 0 ? 'dead' : 'fighting';
     return battle;
   }
