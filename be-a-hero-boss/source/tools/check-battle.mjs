@@ -63,6 +63,7 @@ function parseInput(parts) {
         heavyPressed: Boolean(BITS & 8),
         parryPressed: Boolean(BITS & 16),
         dodge: Boolean(BITS & 32),
+        jump: Boolean(BITS & 128),
     };
     return BITS & 64 ? { ...VALUE, aimX: AIM_X, aimY: AIM_Y } : VALUE;
 }

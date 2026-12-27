@@ -12,6 +12,8 @@ const KEPT = new Set([
     'src/sim/core.js',
     'src/sim/frame.js',
     'src/sim/runtime.js',
+    'src/sim/physics.js',
+    'vendor/rapier.js',
     'vendor/gamekit/simloop.js',
     'vendor/gamekit/simulation-host-worker.js',
 ]);
@@ -29,6 +31,7 @@ for (const NAME of SOURCES) {
 const RELEASE = await buildBrowserRelease({
     outDir: OUT,
     build,
+    external: ['vendor/rapier.js'],
     loader: await readFile(path.join(ROOT, 'vendor/gamekit/browser-loader.js'), 'utf8'),
 });
 // 묶음에 들어간 원본 파일은 배포에서 뺍니다.

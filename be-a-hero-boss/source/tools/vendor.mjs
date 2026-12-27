@@ -78,3 +78,13 @@ async function vendorThree() {
 
 await vendorGameKit();
 await vendorThree();
+// Worker와 메인 스레드가 같은 ESM을 읽는다. compat에는 WASM이 포함된다.
+await build({
+    entryPoints: [path.join(ROOT, 'node_modules/@dimforge/rapier3d-compat/dist/rapier.mjs')],
+    outfile: path.join(ROOT, 'vendor/rapier.js'),
+    bundle: true,
+    minify: true,
+    format: 'esm',
+    target: 'es2022',
+    legalComments: 'inline',
+});

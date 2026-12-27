@@ -1,7 +1,7 @@
 // 전투 이벤트의 불티·섬광·떠오르는 글자와, 매 프레임 그리는 예고·궤적입니다.
 // 예고 모양은 전투 규칙(core.js)의 판정 크기를 그대로 씁니다.
 import * as THREE from 'three';
-import { ATTACKS, BOSS_ATTACKS, PARRY } from '../sim/core.js';
+import { SMASH, ATTACKS, BOSS_ATTACKS, PARRY } from '../sim/core.js';
 import { LIGHT_SCALE } from './lights.js';
 import { Paint, directionOf, paintColor, withAlpha } from './paint.js';
 import { Particles } from './particles.js';
@@ -107,6 +107,14 @@ export class Effects {
     handle(event, { hero, boss }) {
         const AT = place(event.x, event.y);
         const HANDLERS = {
+            jump: () => this.#dust(AT, 14, 0.45, 2, 0.7),
+            land: () => this.#dust(AT, 18, 0.5, 2, 0.7),
+            impact: () => {
+                this.#sparks(above(AT, 0.2), 54, 10, [0.36, 0.95, 1]);
+                this.#flashAt(above(AT, 0.55), [0.55, 0.85, 1], 15);
+                this.#dust(AT, 35, 1, 3, 1);
+            },
+            airClear: () => this.#text(above(AT, 3.3), '뛰어넘기', TEXT_COLORS.evade, 0.62),
             hit: () => {
                 const TOWARD = place(hero.x, hero.y).sub(AT).normalize();
                 const CONTACT = along(AT, TOWARD, 0.75).setY(1.35);
@@ -168,6 +176,26 @@ export class Effects {
         this.paint.begin();
         if (view.status !== 'dead' && !this.cinematic) {
             this.#heroMarker(view.hero, aim);
+            const h = view.hero,
+                p = place(h.x, h.y, 0.08),
+                cyan = paintColor(0.3, 1, 0.92);
+            if (h.air) {
+                this.paint.circle(p, 0.42, 0.5, cyan);
+                this.paint.line(p, above(p, h.z), 0.035, withAlpha(cyan, 0.55));
+                if (h.air === 2) {
+                    this.paint.circle(p, 3.31, 3.4, cyan);
+                }
+                if (h.air === 3 || h.air === 4 || h.air === 6) {
+                    const f = directionOf(h.angle),
+                        src = above(p, h.z + 1);
+                    this.paint.line(along(src, f, -3.3), along(src, f, 1.4), 0.32, withAlpha(cyan, 0), cyan);
+                    this.paint.arc(src, 0.55, 2.35, 0, TAU, withAlpha(cyan, 0), withAlpha(cyan, 0.54));
+                }
+            }
+            if (h.landing > 0 && h.air === 0) {
+                const r = (0.33 - h.landing) * 10.6;
+                this.paint.circle(p, Math.max(0, r - 0.14), r, withAlpha(cyan, h.landing * 3));
+            }
         }
         if (view.status !== 'won') {
             if (!this.cinematic) {
@@ -226,7 +254,7 @@ export class Effects {
     #heroTrail(hero) {
         const { paint: PAINT } = this;
         const { time: TIME, heavy: HEAVY, angle: ANGLE } = hero.attack;
-        const WEAPON = HEAVY ? ATTACKS.heavy : ATTACKS.light;
+        const WEAPON = HEAVY ? SMASH[hero.reach] : ATTACKS.light;
         const LINGER = 0.06;
         if (TIME < WEAPON.start || TIME > WEAPON.end + LINGER) {
             return;
@@ -239,7 +267,46 @@ export class Effects {
         const RADIUS = metres(WEAPON.radius);
         const CORE = HEAVY ? paintColor(1, 0.76, 0.38, 0.8 * FADE) : paintColor(0.72, 1, 0.9, 0.62 * FADE);
         const CLEAR = withAlpha(CORE, 0);
-        const CENTER = place(hero.x, hero.y, 1.05);
+        const CENTER = place(hero.x, hero.y, 1.05 + hero.z);
+        if (HEAVY) {
+            const i = hero.reach,
+                dir = directionOf(ANGLE),
+                shine = paintColor(1, 0.97, 0.76, FADE);
+            if (i === 0 || i === 3) {
+                const blade = (q) => {
+                    const a = (i === 3 ? q : 1 - q) * 1.74 - 0.43;
+                    return above(along(CENTER, dir, RADIUS * Math.cos(a)), RADIUS * Math.sin(a));
+                };
+                for (let k = 0; k < 10; k++) {
+                    const a = blade(Math.max(0, PROGRESS - k * 0.047)),
+                        b = blade(Math.max(0, PROGRESS - (k + 1) * 0.047));
+                    PAINT.line(a, b, 0.16, withAlpha(CORE, (1 - k / 10) * FADE));
+                }
+                PAINT.line(CENTER, blade(PROGRESS), 0.09, CLEAR, shine);
+                return;
+            }
+            if (i === 1 || i === 5) {
+                const tip = along(CENTER, dir, RADIUS);
+                const side = directionOf(ANGLE + Math.PI / 2);
+                for (const s of [-1, 1]) {
+                    PAINT.line(
+                        along(along(CENTER, dir, i === 1 ? -0.2 : -3.2), side, 0.49 * s),
+                        tip,
+                        0.21,
+                        CLEAR,
+                        CORE,
+                    );
+                }
+                PAINT.line(along(CENTER, dir, -1), tip, 0.083, CLEAR, shine);
+                return;
+            }
+            const start = ANGLE + (i === 6 ? -1 : 1) * WEAPON.halfAngle;
+            const head = start + (i === 6 ? 1 : -1) * 2 * WEAPON.halfAngle * PROGRESS;
+            const tail = head + (i === 6 ? -1 : 1) * Math.min(2.75, PROGRESS * 7);
+            PAINT.arc(CENTER, RADIUS * 0.31, RADIUS, tail, head, CLEAR, CORE, 0);
+            PAINT.arc(CENTER, RADIUS * 0.965, RADIUS, tail, head, shine, shine, 0);
+            return;
+        }
         PAINT.arc(CENTER, RADIUS * 0.35, RADIUS * 0.97, TAIL, LEAD, CLEAR, CORE, 0);
         PAINT.arc(CENTER, RADIUS * 0.93, RADIUS, TAIL, LEAD, paintColor(1, 1, 0.94, FADE), undefined, 0);
         // 땅에는 실제로 닿는 부채꼴을 그립니다.

@@ -1,7 +1,7 @@
 // 시뮬레이션과 화면이 주고받는 고정 길이 표본의 형식입니다. 두 쪽이 이 파일 하나만 봅니다.
 import { PATTERNS } from './core.js';
 
-export const TICK_RATE = 120;
+export const TICK_RATE = 20;
 export const STEP_SECONDS = 1 / TICK_RATE;
 export const STEP_MS = 1000 / TICK_RATE;
 
@@ -11,9 +11,19 @@ const BOSS_STATES = ['idle', 'windup', 'active', 'recovery'];
 
 /** 부드러운 표시를 위해 최근 몇 틱의 위치를 함께 보냅니다. */
 export const TRAIL_TICKS = 5;
-const TRAIL_FIELDS = 5;
+const TRAIL_FIELDS = 14;
+export const TRAIL_SIZE = TRAIL_TICKS * TRAIL_FIELDS;
 
 const HERO_FIELDS = [
+    'z',
+    'vz',
+    'air',
+    'landing',
+    'chain',
+    'reach',
+    'follow',
+    'tired',
+    'chainTime',
     'x',
     'y',
     'hp',
@@ -32,6 +42,7 @@ const HERO_FIELDS = [
     'walk',
 ];
 const BOSS_FIELDS = [
+    'z',
     'x',
     'y',
     'hp',
@@ -49,7 +60,7 @@ const BOSS_FIELDS = [
     'hurt',
 ];
 const HEADER = 6;
-const FRAME_LENGTH = HEADER + 5 + HERO_FIELDS.length + 4 + BOSS_FIELDS.length + 3 + TRAIL_TICKS * TRAIL_FIELDS;
+const FRAME_LENGTH = HEADER + 5 + HERO_FIELDS.length + 4 + BOSS_FIELDS.length + 3 + TRAIL_SIZE;
 export const FRAME_BYTES = FRAME_LENGTH * Float64Array.BYTES_PER_ELEMENT;
 
 export function writeFrame(bytes, { sequence, timeMs, state, stateTimeMs, hitStopMs, battle, trail }) {
@@ -103,7 +114,7 @@ export function createView() {
         damageDealt: 0,
         hero: { attack: null },
         boss: {},
-        trail: new Float64Array(TRAIL_TICKS * TRAIL_FIELDS),
+        trail: new Float64Array(TRAIL_SIZE),
     };
 }
 
@@ -140,7 +151,25 @@ export function readFrame(bytes, view) {
 /** 한 틱의 위치를 기록합니다. 가장 오래된 틱이 앞에 옵니다. */
 export function pushTrail(trail, timeMs, { hero, boss }) {
     trail.copyWithin(0, TRAIL_FIELDS);
-    trail.set([timeMs, hero.x, hero.y, boss.x, boss.y], trail.length - TRAIL_FIELDS);
+    trail.set(
+        [
+            timeMs,
+            hero.x,
+            hero.y,
+            boss.x,
+            boss.y,
+            hero.z,
+            boss.z,
+            hero.walk,
+            hero.attack?.time ?? -1,
+            boss.timer,
+            boss.waveRadius,
+            BOSS_STATES.indexOf(boss.state),
+            PATTERNS.indexOf(boss.pattern),
+            hero.dodge,
+        ],
+        trail.length - TRAIL_FIELDS,
+    );
 }
 
 export function fillTrail(trail, timeMs, battle) {
@@ -164,4 +193,23 @@ export function applyTrail(view, timeMs) {
     HERO.y = mix(2);
     BOSS.x = mix(3);
     BOSS.y = mix(4);
+    HERO.z = mix(5);
+    BOSS.z = mix(6);
+    HERO.walk = mix(7);
+    // 새 동작으로 넘어갈 때 이전 동작의 시간을 섞지 않는다.
+    if (HERO.attack && T[from + 8] >= 0 && T[TO + 8] >= T[from + 8] && T[TO + 8] <= HERO.attack.time) {
+        HERO.attack.time = mix(8);
+    }
+    if (
+        T[from + 11] === T[TO + 11] &&
+        T[TO + 11] === BOSS_STATES.indexOf(BOSS.state) &&
+        T[from + 12] === T[TO + 12] &&
+        T[TO + 12] === PATTERNS.indexOf(BOSS.pattern)
+    ) {
+        BOSS.timer = mix(9);
+        BOSS.waveRadius = mix(10);
+    }
+    if (HERO.dodge > 0 && T[from + 13] >= T[TO + 13]) {
+        HERO.dodge = mix(13);
+    }
 }

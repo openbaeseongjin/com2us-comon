@@ -1,4 +1,4 @@
-import { ATTACKS } from '../sim/core.js';
+import { ATTACKS, SMASH } from '../sim/core.js';
 import { PoseWriter } from './rig.js';
 import {
     approach,
@@ -55,6 +55,9 @@ export class HeroView {
         const PACE = Math.hypot(RIGHT, AHEAD);
         this.#previous.copy(this.#position);
         this.rig.root.position.copy(this.#position);
+        if (STATUS === 'fighting') {
+            this.rig.root.position.y += HERO.z;
+        }
         this.#heading = lerpAngle(this.#heading, headingOf(HERO.attack?.angle ?? HERO.angle), approach(28, dt));
         turn(0, this.#heading, 0, this.rig.root.quaternion);
 
@@ -79,21 +82,99 @@ export class HeroView {
         this.#stand(view.time, MOVING, STEP, stride);
         if (STATUS === 'dead') {
             this.#fall();
+        } else if (STATUS === 'won') {
+            this.#writer.set('armR', -168, 8).set('weapon', 176).set('head', -14).set('torso', -5);
+            this.#writer.speed = 5;
+        } else if (HERO.air) {
+            this.#airborne(HERO);
         } else if (HERO.dodge > 0) {
             this.#roll(1 - HERO.dodge / DODGE_SECONDS);
         } else if (HERO.parry > 0 || HERO.parryFlash > 0) {
             this.#guard(HERO.parryFlash > 0 ? 1 : 0.4);
         } else if (HERO.attack) {
-            this.#swing(HERO.attack, stride);
+            this.#swing(HERO.attack, stride, HERO.reach);
+            this.#combo(HERO);
         } else if (HERO.parryRecovery > 0) {
             this.#writer.set('armR', -52, 28).set('torso', 14, 12);
-        }
-        if (STATUS === 'won') {
-            this.#writer.set('armR', -168, 8).set('weapon', 176).set('head', -14).set('torso', -5);
-            this.#writer.speed = 5;
+        } else if (HERO.landing > 0) {
+            this.#writer
+                .offset(0, -0.24, 0)
+                .set('body', 24)
+                .set('torso', 26)
+                .set('legR', -42)
+                .set('legL', 38)
+                .set('armR', -44)
+                .set('weapon', 156);
+            this.#writer.speed = 45;
         }
         this.rig.apply(this.#writer, dt);
         this.#shine(HERO, STATUS, dt);
+    }
+
+    #airborne(HERO) {
+        const slam = HERO.air === 2,
+            cut = HERO.air === 3,
+            rising = HERO.vz > 0;
+        this.#writer
+            .offset(0, 0, 0)
+            .set('body', slam ? 47 : cut ? 49 : rising ? 14 : 3)
+            .set('torso', slam ? 25 : 8, cut ? -64 : HERO.air === 4 ? 56 : -16)
+            .set('legR', slam ? 18 : -58, 7, 14)
+            .set('legL', cut ? 60 : 40, -8, -14)
+            .set('armL', cut ? 18 : -40, 16, -56)
+            .set('armR', slam ? -43 : cut ? -88 : -155, cut ? 72 : -8, 20)
+            .set('weapon', slam ? 160 : cut ? 168 : 125)
+            .set('cape', 73);
+        this.#writer.speed = 46;
+    }
+
+    #combo(HERO) {
+        const p = HERO.attack.time / HERO.attack.duration;
+        const w = this.#writer;
+        if (!HERO.attack.heavy) {
+            if (HERO.chain === 2) {
+                w.set('armR', -90, 68 - 156 * p, 28).set('torso', 12, 37 - 95 * p);
+            }
+            if (HERO.chain === 3) {
+                w.set('body', 12)
+                    .set('armR', -42 - 88 * Math.sin(p * 3), 30, -12)
+                    .set('torso', 17, -32 + 71 * p);
+            }
+            if (HERO.chain === 4) {
+                w.set('body', -4 + 17 * p)
+                    .set('armR', -151 + 118 * p, -21, 8)
+                    .set('torso', 8, 22 - 60 * p);
+            }
+        } else {
+            const i = HERO.reach,
+                skill = SMASH[i],
+                f = smooth(clamp01((HERO.attack.time - skill.start + 0.05) / (skill.end - skill.start + 0.05)));
+            if (i === 1 || i === 5) {
+                w.set('body', i === 1 ? 21 : 36)
+                    .set('torso', 16, -43)
+                    .set('armR', -93, 5, i === 5 ? 66 : 4)
+                    .set('weapon', i === 1 ? 105 : 156)
+                    .set('armL', 42, -45, -47)
+                    .set('legL', -43);
+            }
+            if (i === 0 || i === 3) {
+                const q = i === 3 ? 1 - f : f;
+                w.set('body', -16 + 45 * q)
+                    .set('armR', -174 + 147 * q, 8, 14)
+                    .set('armL', -146 + 131 * q, -9, -12)
+                    .set('weapon', 151)
+                    .set('legR', -28);
+            }
+            if (i === 2 || i === 6 || i === 4) {
+                const dir = i === 6 ? -1 : 1;
+                turn(0, this.#heading + dir * (i === 4 ? -62 + 137 * f : 360 * f), 0, this.rig.root.quaternion);
+                w.set('body', i === 4 ? 5 + 22 * f : 15)
+                    .set('torso', 13, dir * (43 - 80 * f))
+                    .set('armR', -85, dir * 60, 29)
+                    .set('weapon', 175)
+                    .set('cape', 51);
+            }
+        }
     }
 
     #stand(time, moving, step, stride) {
@@ -156,8 +237,8 @@ export class HeroView {
         this.#writer.speed = 60;
     }
 
-    #swing({ heavy, time, duration }, stride) {
-        const WEAPON = heavy ? ATTACKS.heavy : ATTACKS.light;
+    #swing({ heavy, time, duration }, stride, move) {
+        const WEAPON = heavy ? SMASH[move] : ATTACKS.light;
         const REACH = heavy ? 125 : 88;
         let swing;
         if (time < WEAPON.start) {

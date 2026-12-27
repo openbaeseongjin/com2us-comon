@@ -12,20 +12,48 @@ const module = undefined;
   const PATTERNS = ['cleave', 'rush', 'wave', 'smash', 'cross'];
   const CHALLENGE_REVISION = 3;
   const BOSS_HEALTH = 7200;
+  // name, time, contact, end, range, arc, effort, damage, displacement
+  const SMASH = [
+    ['내려베기', 0.52, 0.17, 0.31, 108, 0.9, 16, 62, 36],
+    ['전진 찌르기', 0.42, 0.085, 0.27, 121, 0.55, 16, 66, 92],
+    ['회전 베기', 0.55, 0.12, 0.43, 136, Math.PI, 22, 88, 42],
+    ['올려베기', 0.395, 0.105, 0.3, 117, 1.18, 21, 81, 64],
+    ['대검 풀스윙', 0.94, 0.405, 0.72, 166, 2.56, 36, 224, 81],
+    ['관통 베기', 0.475, 0.045, 0.305, 90, 1.16, 19, 108, 182],
+    ['역회전 베기', 0.61, 0.11, 0.465, 152, Math.PI, 21, 116, 58],
+  ].map(([name, duration, start, end, radius, halfAngle, cost, damage, step]) => ({
+    name,
+    duration,
+    start,
+    end,
+    radius,
+    halfAngle,
+    cost,
+    damage,
+    step,
+  }));
   const ATTACKS = Object.freeze({
-    light: Object.freeze({ duration: 0.31, start: 0.07, end: 0.23, recovery: 0.4, radius: 83, halfAngle: 0.95, cost: 13, damage: 20 }),
-    heavy: Object.freeze({ duration: 0.64, start: 0.28, end: 0.47, recovery: 0.8, radius: 102, halfAngle: 1.1, cost: 27, damage: 43 }),
+    light: Object.freeze({ duration: 0.31, start: 0.07, end: 0.23, radius: 83, halfAngle: 0.95, cost: 0, damage: 20, step: 25 }),
+    heavy: SMASH[0],
   });
   const PARRY = Object.freeze({ window: 0.16, recovery: 0.42, cooldown: 0.72, cost: 20, stagger: 1.35 });
   const BOSS_ATTACKS = Object.freeze({
-    cleave: Object.freeze({ windup: 0.86, active: 0.18, radius: 153, halfAngle: 1.22, damage: 110, recovery: 0.92, parryable: true }),
+    cleave: Object.freeze({
+      windup: 0.86,
+      active: 0.18,
+      radius: 153,
+      halfAngle: 1.22,
+      damage: 110,
+      recovery: 0.92,
+      parryable: true,
+    }),
     rush: Object.freeze({ windup: 1.05, radius: 43, speed: 820, damage: 125, recovery: 1.0, parryable: true }),
     wave: Object.freeze({ windup: 1.18, active: 1.65, speed: 400, radius: 10, damage: 115, recovery: 1.04, parryable: false }),
     smash: Object.freeze({ windup: 0.9, active: 0.16, radius: 100, damage: 120, recovery: 0.95, parryable: false }),
     cross: Object.freeze({ windup: 1.0, active: 0.18, length: 285, radius: 29, damage: 120, recovery: 1.0, parryable: false }),
   });
   const BOSS_PHASES = [
-    { sequence: ['rush', 'cleave', 'smash', 'wave', 'cross'], windup: 1, idle: 0.9, recovery: 1 },
+    { sequence: ['wave', 'cleave', 'smash', 'rush', 'wave', 'cross'], windup: 1, idle: 0.9, recovery: 1 },
     { sequence: ['cleave', 'wave', 'rush', 'smash', 'cross', 'rush'], windup: 0.9, idle: 0.58, recovery: 0.85 },
     { sequence: ['smash', 'cross', 'cleave', 'rush', 'wave', 'cross'], windup: 0.81, idle: 0.4, recovery: 0.73 },
   ];
@@ -35,31 +63,92 @@ const module = undefined;
   const angleDelta = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 
   function clampToArena(body) {
-    const dx = body.x - ARENA.x, dy = body.y - ARENA.y;
+    const dx = body.x - ARENA.x,
+      dy = body.y - ARENA.y;
     const length = Math.hypot(dx, dy);
     const limit = ARENA.radius - body.radius;
     if (length > limit) {
-      body.x = ARENA.x + dx / length * limit;
-      body.y = ARENA.y + dy / length * limit;
+      body.x = ARENA.x + (dx / length) * limit;
+      body.y = ARENA.y + (dy / length) * limit;
     }
   }
 
   function createBattle() {
     return {
-      status: 'fighting', revision: CHALLENGE_REVISION, time: 0, hitsTaken: 0, parries: 0, damageDealt: 0, nextEvent: 0,
+      status: 'fighting',
+      variant: 1,
+      revision: CHALLENGE_REVISION,
+      time: 0,
+      hitsTaken: 0,
+      parries: 0,
+      damageDealt: 0,
+      nextEvent: 0,
       hero: {
-        x: 560, y: 588, radius: 12, hp: 100, maxHp: 100, stamina: 100,
-        angle: -Math.PI / 2, attack: null, recovery: 0, regenDelay: 0,
-        dodge: 0, dodgeCooldown: 0, dodgeX: 0, dodgeY: -1,
-        parry: 0, parryRecovery: 0, parryCooldown: 0, parryBuffer: 0, parryFlash: 0,
-        invulnerable: 0, hurt: 0, walk: 0, attackBuffer: null, dodgeBuffer: 0,
+        z: 0,
+        vz: 0,
+        air: 0,
+        landing: 0,
+        chain: 0,
+        reach: 0,
+        follow: 0,
+        gravity: 30,
+        moveTime: 0,
+        hitAir: false,
+        tired: 0,
+        chainTime: 0,
+        vx: 0,
+        vy: 0,
+        x: 560,
+        y: 588,
+        radius: 12,
+        hp: 100,
+        maxHp: 100,
+        stamina: 100,
+        angle: -Math.PI / 2,
+        attack: null,
+        recovery: 0,
+        regenDelay: 0,
+        dodge: 0,
+        dodgeCooldown: 0,
+        dodgeX: 0,
+        dodgeY: -1,
+        parry: 0,
+        parryRecovery: 0,
+        parryCooldown: 0,
+        parryBuffer: 0,
+        parryFlash: 0,
+        invulnerable: 0,
+        hurt: 0,
+        walk: 0,
+        attackBuffer: null,
+        dodgeBuffer: 0,
       },
       boss: {
-        x: 560, y: 300, radius: 33, hp: BOSS_HEALTH, maxHp: BOSS_HEALTH,
-        angle: Math.PI / 2, state: 'idle', timer: 1.9, duration: 1.9,
-        pattern: 'cleave', turn: 0, enraged: false, phase: 1, combo: 0, attackHit: false, evaded: false, parried: false,
-        originX: 560, originY: 300, targetX: 560, targetY: 588,
-        rushDistance: 0, waveRadius: 0, hurt: 0,
+        z: 0,
+        x: 560,
+        y: 300,
+        radius: 33,
+        hp: BOSS_HEALTH,
+        maxHp: BOSS_HEALTH,
+        angle: Math.PI / 2,
+        state: 'idle',
+        timer: 1.9,
+        duration: 1.9,
+        pattern: 'cleave',
+        turn: 0,
+        enraged: false,
+        phase: 1,
+        combo: 0,
+        attackHit: false,
+        evaded: false,
+        parried: false,
+        originX: 560,
+        originY: 300,
+        targetX: 560,
+        targetY: 588,
+        rushDistance: 0,
+        waveRadius: 0,
+        hurt: 0,
       },
       events: [],
     };
@@ -81,6 +170,7 @@ const module = undefined;
       battle.status = 'dead';
       hero.attack = null;
       hero.parry = 0;
+      hero.air = hero.z = hero.vz = 0;
       emit(battle, 'death', hero.x, hero.y);
     }
     return true;
@@ -93,46 +183,38 @@ const module = undefined;
     const delta = angleDelta(Math.atan2(target.y - origin.y, target.x - origin.x), angle);
     if (Math.abs(delta) <= halfAngle) return true;
     const edge = angle + Math.sign(delta) * halfAngle;
-    return segmentDistance(target, origin, {
-      x: origin.x + Math.cos(edge) * radius,
-      y: origin.y + Math.sin(edge) * radius,
-    }) <= target.radius;
+    return (
+      segmentDistance(target, origin, {
+        x: origin.x + Math.cos(edge) * radius,
+        y: origin.y + Math.sin(edge) * radius,
+      }) <= target.radius
+    );
   }
 
   function segmentDistance(point, start, end) {
-    const dx = end.x - start.x, dy = end.y - start.y;
+    const dx = end.x - start.x,
+      dy = end.y - start.y;
     const lengthSquared = dx * dx + dy * dy;
     const t = lengthSquared ? clamp(((point.x - start.x) * dx + (point.y - start.y) * dy) / lengthSquared, 0, 1) : 0;
     return Math.hypot(point.x - start.x - t * dx, point.y - start.y - t * dy);
   }
 
-  function separateHero(battle) {
-    const { hero, boss } = battle;
-    if (hero.dodge > 0 || distance(hero, boss) >= hero.radius + boss.radius) return;
-    const minimum = hero.radius + boss.radius;
-    const angle = distance(hero, boss) > 0.001 ? Math.atan2(hero.y - boss.y, hero.x - boss.x) : hero.angle + Math.PI;
-    // When the boss is near a wall, find the nearest free point around its body.
-    for (let i = 0; i <= 12; i++) {
-      const offset = Math.ceil(i / 2) * Math.PI / 6 * (i % 2 ? 1 : -1);
-      const x = boss.x + Math.cos(angle + offset) * minimum;
-      const y = boss.y + Math.sin(angle + offset) * minimum;
-      if (Math.hypot(x - ARENA.x, y - ARENA.y) <= ARENA.radius - hero.radius) {
-        hero.x = x;
-        hero.y = y;
-        return;
-      }
-    }
-  }
-
   function beginBossAttack(battle, chained = false) {
-    const boss = battle.boss, hero = battle.hero;
+    const boss = battle.boss,
+      hero = battle.hero;
     const phase = BOSS_PHASES[boss.phase - 1];
     if (!chained) {
       boss.pattern = phase.sequence[boss.turn % phase.sequence.length];
       if (boss.pattern === 'cleave' && distance(boss, hero) > 190) boss.pattern = 'rush';
       boss.turn++;
-      boss.combo = boss.phase === 1 ? 0 : boss.pattern === 'smash' ? boss.phase - 1 :
-        boss.phase === 3 && (boss.pattern === 'cleave' || boss.pattern === 'rush') ? 1 : 0;
+      boss.combo =
+        boss.phase === 1
+          ? 0
+          : boss.pattern === 'smash'
+            ? boss.phase - 1
+            : boss.phase === 3 && (boss.pattern === 'cleave' || boss.pattern === 'rush')
+              ? 1
+              : 0;
     }
     boss.state = 'windup';
     boss.duration = BOSS_ATTACKS[boss.pattern].windup * phase.windup;
@@ -151,9 +233,19 @@ const module = undefined;
     boss.attackHit = false;
     boss.evaded = false;
     boss.parried = false;
-    emit(battle, 'warning', boss.x, boss.y, { pattern: boss.pattern, combo: boss.combo, parryable: BOSS_ATTACKS[boss.pattern].parryable });
+    emit(battle, 'warning', boss.x, boss.y, {
+      pattern: boss.pattern,
+      combo: boss.combo,
+      parryable: BOSS_ATTACKS[boss.pattern].parryable,
+    });
   }
 
+  function clearCombo(hero) {
+    hero.chain = hero.follow = hero.chainTime = 0;
+  }
+
+  // Air states shared with HeroView: jump (1), slam (2), dash (3),
+  // launcher (4), follow-up window (5), slash (6). Height uses metres.
   function updateHero(battle, input, dt) {
     const hero = battle.hero;
     hero.invulnerable = Math.max(0, hero.invulnerable - dt);
@@ -166,26 +258,105 @@ const module = undefined;
     hero.parryFlash = Math.max(0, hero.parryFlash - dt);
     hero.regenDelay = Math.max(0, hero.regenDelay - dt);
     if (hero.regenDelay === 0) hero.stamina = Math.min(100, hero.stamina + 29 * dt);
-    const rawX = Number(input.moveX) || 0, rawY = Number(input.moveY) || 0;
+    const rawX = Number(input.moveX) || 0,
+      rawY = Number(input.moveY) || 0;
     const length = Math.hypot(rawX, rawY);
-    const mx = length ? rawX / length : 0, my = length ? rawY / length : 0;
-    const aimAngle = Number.isFinite(input.aimX) && Number.isFinite(input.aimY) ?
-      Math.atan2(input.aimY - hero.y, input.aimX - hero.x) : hero.angle;
+    const mx = length ? rawX / length : 0,
+      my = length ? rawY / length : 0;
+    const aimAngle =
+      Number.isFinite(input.aimX) && Number.isFinite(input.aimY)
+        ? Math.atan2(input.aimY - hero.y, input.aimX - hero.x)
+        : hero.angle;
     if (!hero.attack && hero.dodge <= 0) hero.angle = aimAngle;
+    hero.landing = Math.max(0, hero.landing - dt);
+    hero.tired = Math.max(0, hero.tired - dt);
+    hero.chainTime = Math.max(0, hero.chainTime - dt);
+    if (!hero.chainTime) clearCombo(hero);
+    const pressed = !!(input.attackPressed || input.heavyPressed);
+    const retreat = hero.attack && mx * Math.cos(hero.attack.angle) + my * Math.sin(hero.attack.angle) < -0.25;
+    if (retreat && !hero.attack.heavy) hero.attack.brake = true;
+    if (
+      input.jump &&
+      !hero.air &&
+      hero.z <= 0 &&
+      !hero.dodge &&
+      !hero.attack?.heavy &&
+      hero.recovery < 0.32 &&
+      hero.stamina >= 12
+    ) {
+      clearCombo(hero);
+      hero.attack = null;
+      hero.parry = 0;
+      hero.parryBuffer = 0;
+      hero.dodgeBuffer = 0;
+      hero.stamina -= 12;
+      hero.regenDelay = 0.22;
+      hero.vz = 13.2;
+      hero.air = 1;
+      hero.vx = mx * 250;
+      hero.vy = my * 250;
+      hero.moveTime = 0;
+      emit(battle, 'jump', hero.x, hero.y);
+    }
+    if (hero.air) {
+      hero.moveTime += dt;
+      if (hero.air === 1 || hero.air === 5) {
+        hero.angle = aimAngle;
+        hero.vx += (mx * 245 - hero.vx) * dt * 5;
+        hero.vy += (my * 245 - hero.vy) * dt * 5;
+        const extra = hero.follow === 7;
+        if (pressed && (!extra || input.heavyPressed)) {
+          if (extra && hero.stamina < 21) hero.tired = 0.45;
+          else {
+            if (extra) {
+              hero.stamina -= 21;
+              hero.regenDelay = 0.38;
+              hero.follow = 0;
+              hero.reach = 7;
+            }
+            const kind = hero.air === 5 ? 2 : input.heavyPressed ? (battle.variant || 1) + 1 : 6;
+            hero.air = kind;
+            hero.moveTime = 0;
+            hero.angle = aimAngle;
+            const vx = Math.cos(aimAngle),
+              vy = Math.sin(aimAngle);
+            if (kind === 2) {
+              hero.vz = -Math.max(8, hero.z * 6);
+              hero.vx = vx * 160;
+              hero.vy = vy * 160;
+            } else if (kind === 3) {
+              hero.vz = 2.4;
+              hero.vx = vx * 800;
+              hero.vy = vy * 800;
+            } else {
+              hero.vz = kind === 4 ? 4.9 : 1.8;
+              hero.vx = vx * 245;
+              hero.vy = vy * 245;
+            }
+            hero.hitAir = false;
+            emit(battle, 'swing', hero.x, hero.y, { heavy: kind !== 6 });
+          }
+        }
+      }
+      if (hero.air === 3 && hero.moveTime > 0.27) {
+        const decay = Math.exp(-19.5 * dt);
+        hero.vx *= decay;
+        hero.vy *= decay;
+      }
+      hero.x += hero.vx * dt;
+      hero.y += hero.vy * dt;
+      clampToArena(hero);
+      hero.gravity = hero.air === 3 && hero.moveTime < 0.24 ? 6 : 30;
+      return;
+    }
     hero.dodgeBuffer = Math.max(0, hero.dodgeBuffer - dt);
     if (input.dodge) hero.dodgeBuffer = 0.15;
     hero.parryBuffer = Math.max(0, hero.parryBuffer - dt);
     if (input.parryPressed) hero.parryBuffer = 0.1;
-    if (hero.attackBuffer) {
-      hero.attackBuffer.time -= dt;
-      if (hero.attackBuffer.time <= 0) hero.attackBuffer = null;
-    }
-    if (input.attackPressed || input.heavyPressed) {
-      hero.attackBuffer = { heavy: Boolean(input.heavyPressed), time: 0.16 };
-    }
-    const committed = hero.attack?.heavy && hero.attack.time < ATTACKS.heavy.start;
+    const committed = hero.attack?.heavy && (hero.reach === 3 || hero.attack.time < SMASH[hero.reach].end);
     const canDefend = !committed && hero.dodge <= 0 && hero.parryRecovery <= 0;
     if (hero.dodgeBuffer > 0 && canDefend && hero.dodgeCooldown <= 0 && hero.stamina >= 30) {
+      clearCombo(hero);
       hero.dodge = 0.22;
       hero.dodgeCooldown = 0.48;
       hero.invulnerable = Math.max(hero.invulnerable, 0.27);
@@ -195,12 +366,18 @@ const module = undefined;
       hero.stamina -= 30;
       hero.regenDelay = 0.35;
       hero.attack = null;
-      hero.attackBuffer = null;
       hero.dodgeBuffer = 0;
       hero.parryBuffer = 0;
       hero.recovery = Math.max(hero.recovery, 0.15);
       emit(battle, 'dodge', hero.x, hero.y);
-    } else if (hero.parryBuffer > 0 && canDefend && hero.parryCooldown <= 0 && hero.invulnerable <= 0 && hero.stamina >= PARRY.cost) {
+    } else if (
+      hero.parryBuffer > 0 &&
+      canDefend &&
+      hero.parryCooldown <= 0 &&
+      hero.invulnerable <= 0 &&
+      hero.stamina >= PARRY.cost
+    ) {
+      clearCombo(hero);
       hero.parry = PARRY.window;
       hero.parryRecovery = PARRY.recovery;
       hero.parryCooldown = PARRY.cooldown;
@@ -209,7 +386,6 @@ const module = undefined;
       hero.regenDelay = 0.35;
       hero.angle = aimAngle;
       hero.attack = null;
-      hero.attackBuffer = null;
       hero.dodgeBuffer = 0;
       emit(battle, 'parry', hero.x, hero.y);
     }
@@ -219,43 +395,135 @@ const module = undefined;
       hero.y += hero.dodgeY * 600 * duration;
       hero.dodge = Math.max(0, hero.dodge - dt);
     } else {
-      const speed = hero.parryRecovery > 0 ? 95 : hero.attack ? (hero.attack.heavy ? 90 : 135) : 205;
+      const speed = hero.attack?.brake ? 205 : hero.parryRecovery > 0 ? 95 : hero.attack ? (hero.attack.heavy ? 90 : 135) : 205;
       hero.x += mx * speed * dt;
       hero.y += my * speed * dt;
       if (length) hero.walk += dt * 11;
-      const heavy = hero.attackBuffer ? hero.attackBuffer.heavy : Boolean(input.heavy);
-      const weapon = heavy ? ATTACKS.heavy : ATTACKS.light;
-      const attackRequested = hero.attackBuffer || input.attack || input.heavy;
-      if (attackRequested && !hero.attack && hero.parryRecovery === 0 && hero.recovery === 0 && hero.stamina >= weapon.cost) {
-        hero.angle = aimAngle;
-        hero.attack = { time: 0, duration: weapon.duration, heavy, angle: hero.angle, hit: false };
-        hero.attackBuffer = null;
-        hero.stamina -= weapon.cost;
-        hero.regenDelay = 0.38;
-        hero.recovery = weapon.recovery;
-        emit(battle, 'swing', hero.x, hero.y, { heavy });
+      // The runtime owns the single short-lived input slot.
+      const a = hero.attack;
+      // 연계가 열리는 시각에 가장 가까운 틱을 쓴다. 160ms를 200ms까지 미루지 않는다.
+      const linkTime = a ? a.time + dt / 2 : 0;
+      const link =
+        a &&
+        (a.heavy
+          ? hero.follow && input.heavyPressed && linkTime >= SMASH[hero.reach].end - 0.045
+          : linkTime >= (a.hit ? 0.115 : 0.16));
+      if (
+        pressed &&
+        !input.jump &&
+        !input.dodge &&
+        !input.parryPressed &&
+        hero.parryRecovery === 0 &&
+        ((!a && hero.recovery === 0) || link)
+      ) {
+        const heavy = !!input.heavyPressed;
+        const index = heavy ? hero.follow || hero.chain : 0;
+        const weapon = heavy ? SMASH[index] : ATTACKS.light;
+        if (hero.stamina < weapon.cost) {
+          hero.tired = 0.5;
+        } else {
+          hero.angle = aimAngle;
+          hero.chain = heavy ? 0 : (hero.chain % 4) + 1;
+          hero.follow = heavy && [1, 2].includes(index) ? index + 4 : 0;
+          hero.chainTime = weapon.duration + 0.72;
+          hero.reach = index;
+          hero.attack = { time: 0, duration: weapon.duration, heavy, angle: aimAngle, hit: false };
+          hero.stamina -= weapon.cost;
+          if (heavy) hero.regenDelay = 0.44;
+          hero.recovery = weapon.duration;
+          emit(battle, 'swing', hero.x, hero.y, { heavy });
+        }
       }
     }
     clampToArena(hero);
-    separateHero(battle);
     if (hero.attack) {
       const attack = hero.attack;
-      const weapon = attack.heavy ? ATTACKS.heavy : ATTACKS.light;
+      const weapon = attack.heavy ? SMASH[hero.reach] : ATTACKS.light;
+      const curve = (t) => {
+        const p = clamp((t - weapon.start * 0.36) / (weapon.end - weapon.start * 0.36), 0, 1);
+        return p * p * (3 - 2 * p);
+      };
+      const prev = curve(attack.time);
       attack.time += dt;
-      if (!attack.hit && attack.time >= weapon.start && attack.time <= weapon.end &&
-          sectorHits(hero, battle.boss, weapon.radius, weapon.halfAngle, attack.angle)) {
+      const step = (attack.brake ? 0 : weapon.step) * (curve(attack.time) - prev);
+      hero.x += Math.cos(attack.angle) * step;
+      hero.y += Math.sin(attack.angle) * step;
+      clampToArena(hero);
+      if (attack.heavy && hero.reach === 3) hero.z = Math.max(0, (attack.time - 0.125) * 6.9);
+    }
+  }
+
+  function damageBoss(battle, amount, heavy, move) {
+    const boss = battle.boss;
+    const damage = Math.min(amount, boss.hp);
+    boss.hp -= damage;
+    boss.hurt = battle.hero.air ? 0.21 : 0.16;
+    battle.damageDealt += damage;
+    emit(battle, 'hit', boss.x, boss.y, { damage, heavy, move });
+    if (!boss.hp) {
+      battle.status = 'won';
+      emit(battle, 'victory', boss.x, boss.y);
+    }
+  }
+
+  function resolveHero(battle) {
+    const { hero, boss } = battle;
+    if (hero.air) {
+      const land = hero.z === 0;
+      if (hero.air === 4 && hero.moveTime > 0.12) {
+        hero.air = 5;
+        hero.moveTime = 0;
+      }
+      const slam = land && hero.air === 2;
+      const slicing = (hero.air === 3 || hero.air === 4 || hero.air === 6) && hero.moveTime < 0.29;
+      if (slam) emit(battle, 'impact', hero.x, hero.y);
+      if (
+        (slam || slicing) &&
+        !hero.hitAir &&
+        distance(hero, boss) < (slam ? 136 : 110) &&
+        hero.z <= boss.z + 3.55 &&
+        hero.z + 1.65 >= boss.z
+      ) {
+        hero.hitAir = true;
+        const damage = slam ? 122 : hero.air === 3 ? 95 : hero.air === 6 ? 35 : 52;
+        damageBoss(battle, damage, true, -1);
+      }
+      if (land) {
+        clearCombo(hero);
+        hero.landing = slam ? 0.32 : 0.14;
+        hero.recovery = slam ? 0.22 : 0.06;
+        hero.air = hero.vz = 0;
+        emit(battle, 'land', hero.x, hero.y);
+      }
+      return;
+    }
+    if (hero.attack) {
+      const attack = hero.attack;
+      const weapon = attack.heavy ? SMASH[hero.reach] : ATTACKS.light;
+      if (
+        !attack.hit &&
+        attack.time >= weapon.start &&
+        attack.time <= weapon.end &&
+        boss.z < 1.5 + hero.z &&
+        sectorHits(hero, boss, weapon.radius, weapon.halfAngle, attack.angle)
+      ) {
         attack.hit = true;
-        const dealt = Math.min(weapon.damage, battle.boss.hp);
-        battle.boss.hp -= dealt;
-        battle.boss.hurt = 0.16;
-        battle.damageDealt += dealt;
-        emit(battle, 'hit', battle.boss.x, battle.boss.y, { damage: dealt, heavy: attack.heavy });
-        if (battle.boss.hp === 0) {
-          battle.status = 'won';
-          emit(battle, 'victory', battle.boss.x, battle.boss.y);
+        damageBoss(battle, weapon.damage, attack.heavy, attack.heavy ? hero.reach : -1);
+      }
+      if (attack.time >= attack.duration) {
+        hero.attack = null;
+        if (attack.heavy && hero.reach === 3) {
+          hero.air = 5;
+          hero.vz = 6;
+          hero.vx = 0;
+          hero.vy = 0;
+          hero.moveTime = 0;
+          hero.follow = 7;
+          hero.chainTime = 1;
+
+          emit(battle, 'jump', hero.x, hero.y);
         }
       }
-      if (attack.time >= attack.duration) hero.attack = null;
     }
   }
 
@@ -277,7 +545,8 @@ const module = undefined;
   }
 
   function updateBoss(battle, dt) {
-    const boss = battle.boss, hero = battle.hero;
+    const boss = battle.boss,
+      hero = battle.hero;
     boss.hurt = Math.max(0, boss.hurt - dt);
     const nextPhase = boss.hp <= boss.maxHp * 0.3 ? 3 : boss.hp <= boss.maxHp * 0.7 ? 2 : 1;
     if (boss.phase !== nextPhase) {
@@ -287,6 +556,13 @@ const module = undefined;
     boss.enraged = boss.phase > 1;
     const phase = BOSS_PHASES[boss.phase - 1];
     boss.timer = Math.max(0, boss.timer - dt);
+    if (boss.pattern === 'smash' && boss.state === 'windup') {
+      const f = clamp((1 - boss.timer / boss.duration - 0.16) / 0.84, 0, 1);
+      boss.z = 3.25 * 4 * f * (1 - f);
+      boss.x = boss.originX + (boss.targetX - boss.originX) * f;
+      boss.y = boss.originY + (boss.targetY - boss.originY) * f;
+      clampToArena(boss);
+    } else boss.z = 0;
     if (boss.state === 'idle') {
       const angle = Math.atan2(hero.y - boss.y, hero.x - boss.x);
       boss.angle = angle;
@@ -305,50 +581,12 @@ const module = undefined;
       emit(battle, 'release', boss.x, boss.y, { pattern: boss.pattern });
     } else if (boss.state === 'active') {
       const attack = BOSS_ATTACKS[boss.pattern];
-      let struck = false;
-      if (boss.pattern === 'cleave') {
-        struck = sectorHits(boss, hero, attack.radius, attack.halfAngle, boss.angle);
-      } else if (boss.pattern === 'rush') {
+      if (boss.pattern === 'rush') {
         const progress = 1 - boss.timer / boss.duration;
-        const old = { x: boss.x, y: boss.y };
         boss.x = boss.originX + (boss.targetX - boss.originX) * progress;
         boss.y = boss.originY + (boss.targetY - boss.originY) * progress;
-        // Sweep along the movement segment so a dash cannot tunnel through the hero.
-        struck = segmentDistance(hero, old, boss) <= attack.radius + hero.radius;
       } else if (boss.pattern === 'wave') {
-        const oldRadius = boss.waveRadius;
         boss.waveRadius = (boss.duration - boss.timer) * attack.speed;
-        const d = distance(boss, hero);
-        struck = d + hero.radius >= oldRadius - attack.radius && d - hero.radius <= boss.waveRadius + attack.radius;
-      } else if (boss.pattern === 'smash') {
-        struck = Math.hypot(hero.x - boss.targetX, hero.y - boss.targetY) <= attack.radius + hero.radius;
-      } else if (boss.pattern === 'cross') {
-        for (let i = 0; i < 2; i++) {
-          const angle = boss.angle + i * Math.PI / 2;
-          const dx = Math.cos(angle) * attack.length, dy = Math.sin(angle) * attack.length;
-          if (segmentDistance(hero, { x: boss.x - dx, y: boss.y - dy }, { x: boss.x + dx, y: boss.y + dy }) <= attack.radius + hero.radius) struck = true;
-        }
-      }
-      if (struck && !boss.attackHit) {
-        if (attack.parryable && hero.parry > 0) {
-          parryBoss(battle);
-          return;
-        }
-        boss.attackHit = hurtHero(battle, attack.damage, boss.pattern);
-        if (!boss.attackHit && !boss.evaded && hero.dodgeCooldown > 0 && hero.invulnerable > 0) {
-          boss.evaded = true;
-          emit(battle, 'evade', hero.x, hero.y, { pattern: boss.pattern });
-        }
-      }
-      if (boss.timer === 0) {
-        if (boss.combo > 0) {
-          boss.combo--;
-          beginBossAttack(battle, true);
-        } else {
-          boss.state = 'recovery';
-          boss.duration = attack.recovery * phase.recovery;
-          boss.timer = boss.duration;
-        }
       }
     } else if (boss.state === 'recovery' && boss.timer === 0) {
       boss.state = 'idle';
@@ -358,55 +596,211 @@ const module = undefined;
     }
   }
 
-  function stepBattle(battle, input = {}, dt = 1 / 120) {
+  // Contact tests use the resolved positions of both bodies, including their height.
+  function resolveBoss(battle, previous) {
+    const { boss, hero } = battle;
+    const phase = BOSS_PHASES[boss.phase - 1];
+    const attack = BOSS_ATTACKS[boss.pattern];
+    let struck = false;
+    if (boss.pattern === 'cleave') {
+      struck = sectorHits(boss, hero, attack.radius, attack.halfAngle, boss.angle);
+    } else if (boss.pattern === 'rush') {
+      // Sweep in hero-relative space to include the movement of both bodies.
+      const old = { x: hero.x + previous.dx, y: hero.y + previous.dy };
+      struck = segmentDistance(hero, old, boss) <= attack.radius + hero.radius;
+    } else if (boss.pattern === 'wave') {
+      const width = hero.radius + attack.radius;
+      const oldGap = Math.hypot(previous.dx, previous.dy) - previous.waveRadius;
+      const gap = distance(boss, hero) - boss.waveRadius;
+      struck = Math.max(oldGap, gap) >= -width && Math.min(oldGap, gap) <= width;
+    } else if (boss.pattern === 'smash') {
+      struck = Math.hypot(hero.x - boss.targetX, hero.y - boss.targetY) <= attack.radius + hero.radius;
+    } else if (boss.pattern === 'cross') {
+      for (let i = 0; i < 2; i++) {
+        const angle = boss.angle + (i * Math.PI) / 2;
+        const dx = Math.cos(angle) * attack.length,
+          dy = Math.sin(angle) * attack.length;
+        if (
+          segmentDistance(hero, { x: boss.x - dx, y: boss.y - dy }, { x: boss.x + dx, y: boss.y + dy }) <=
+          attack.radius + hero.radius
+        )
+          struck = true;
+      }
+    }
+    const top = { wave: 0.57, cross: 0.85, cleave: 1.45, rush: 2.6, smash: 5 }[boss.pattern];
+    if (struck && hero.z > top && !boss.evaded) {
+      boss.evaded = true;
+      emit(battle, 'airClear', hero.x, hero.y);
+    }
+    if (struck && hero.z <= top && !boss.attackHit) {
+      if (attack.parryable && hero.parry > 0) {
+        parryBoss(battle);
+        return;
+      }
+      boss.attackHit = hurtHero(battle, attack.damage, boss.pattern);
+      if (!boss.attackHit && !boss.evaded && hero.dodgeCooldown > 0 && hero.invulnerable > 0) {
+        boss.evaded = true;
+        emit(battle, 'evade', hero.x, hero.y, { pattern: boss.pattern });
+      }
+    }
+    if (boss.timer === 0) {
+      if (boss.combo > 0) {
+        boss.combo--;
+        beginBossAttack(battle, true);
+      } else {
+        boss.state = 'recovery';
+        boss.duration = attack.recovery * phase.recovery;
+        boss.timer = boss.duration;
+      }
+    }
+  }
+
+  function stepBattle(battle, input, dt, physics) {
     battle.events = [];
     if (battle.status !== 'fighting') return battle;
-    dt = clamp(Number.isFinite(dt) ? dt : 0, 0, 0.05);
+    const { hero, boss } = battle;
+    const previous =
+      boss.state === 'active'
+        ? {
+            dx: boss.x - hero.x,
+            dy: boss.y - hero.y,
+            waveRadius: boss.waveRadius,
+          }
+        : null;
     battle.time += dt;
+    physics.begin(battle);
     updateHero(battle, input, dt);
-    if (battle.status === 'fighting') {
-      updateBoss(battle, dt);
-      separateHero(battle);
-    }
+    updateBoss(battle, dt);
+    physics.advance(battle, dt);
+    resolveHero(battle);
+    if (previous && battle.status === 'fighting') resolveBoss(battle, previous);
     return battle;
   }
 
   // Compact visual snapshots keep the full run without saving executable code.
   function snapshot(battle) {
-    const p = battle.hero, b = battle.boss, a = p.attack;
-    const q = v => Math.round(v * 100) / 100;
-    return [q(battle.time), q(p.x), q(p.y), q(p.angle), p.hp, q(p.stamina), q(p.dodge), q(p.hurt),
-      a ? q(a.time) : -1, a ? Number(a.heavy) : 0, a ? q(a.angle) : 0,
-      q(b.x), q(b.y), b.hp, q(b.angle), ['idle','windup','active','recovery'].indexOf(b.state),
-      PATTERNS.indexOf(b.pattern), q(b.timer), q(b.duration), q(b.originX), q(b.originY),
-      q(b.targetX), q(b.targetY), q(b.waveRadius), Number(b.enraged), q(b.hurt), battle.hitsTaken,
-      b.phase, b.combo, b.maxHp, q(p.invulnerable), q(p.dodgeX), q(p.dodgeY),
-      q(p.parry), q(p.parryRecovery), q(p.parryCooldown), q(p.parryFlash), Number(b.parried), battle.parries, battle.revision];
+    const p = battle.hero,
+      b = battle.boss,
+      a = p.attack;
+    const q = (v) => Math.round(v * 100) / 100;
+    return [
+      q(battle.time),
+      q(p.x),
+      q(p.y),
+      q(p.angle),
+      p.hp,
+      q(p.stamina),
+      q(p.dodge),
+      q(p.hurt),
+      a ? q(a.time) : -1,
+      a ? Number(a.heavy) : 0,
+      a ? q(a.angle) : 0,
+      q(b.x),
+      q(b.y),
+      b.hp,
+      q(b.angle),
+      ['idle', 'windup', 'active', 'recovery'].indexOf(b.state),
+      PATTERNS.indexOf(b.pattern),
+      q(b.timer),
+      q(b.duration),
+      q(b.originX),
+      q(b.originY),
+      q(b.targetX),
+      q(b.targetY),
+      q(b.waveRadius),
+      Number(b.enraged),
+      q(b.hurt),
+      battle.hitsTaken,
+      b.phase,
+      b.combo,
+      b.maxHp,
+      q(p.invulnerable),
+      q(p.dodgeX),
+      q(p.dodgeY),
+      q(p.parry),
+      q(p.parryRecovery),
+      q(p.parryCooldown),
+      q(p.parryFlash),
+      Number(b.parried),
+      battle.parries,
+      battle.revision,
+      p.z,
+      p.vz,
+      p.air,
+      p.landing,
+      p.chain,
+      p.reach,
+      p.follow,
+      p.tired,
+      p.chainTime,
+      b.z,
+      a?.duration ?? 0,
+    ];
   }
 
   function fromSnapshot(frame) {
-    const battle = createBattle(), p = battle.hero, b = battle.boss;
-    battle.time=frame[0]; p.x=frame[1]; p.y=frame[2]; p.angle=frame[3]; p.hp=frame[4]; p.stamina=frame[5];
-    p.dodge=frame[6]; p.hurt=frame[7];
-    p.attack=frame[8]>=0 ? {time:frame[8],heavy:Boolean(frame[9]),angle:frame[10],duration:frame[9]?0.64:0.31} : null;
-    b.x=frame[11]; b.y=frame[12]; b.hp=frame[13]; b.angle=frame[14];
-    b.state=['idle','windup','active','recovery'][frame[15]];
-    b.pattern=PATTERNS[frame[16]]; b.timer=frame[17]; b.duration=frame[18];
-    b.originX=frame[19]; b.originY=frame[20]; b.targetX=frame[21]; b.targetY=frame[22];
-    b.waveRadius=frame[23]; b.enraged=Boolean(frame[24]); b.hurt=frame[25]; battle.hitsTaken=frame[26];
-    b.phase=frame[27] ?? (b.enraged ? 2 : 1); b.combo=frame[28] ?? 0; b.maxHp=frame[29] ?? 840;
-    p.invulnerable=frame[30] ?? p.dodge; p.dodgeX=frame[31] ?? Math.cos(p.angle); p.dodgeY=frame[32] ?? Math.sin(p.angle);
-    p.parry=frame[33] ?? 0; p.parryRecovery=frame[34] ?? 0; p.parryCooldown=frame[35] ?? 0; p.parryFlash=frame[36] ?? 0;
-    b.parried=Boolean(frame[37]); battle.parries=frame[38] ?? 0;
-    battle.revision=frame[39] ?? (Number.isFinite(frame[29]) ? 2 : 1);
-    battle.status=b.hp<=0?'won':p.hp<=0?'dead':'fighting';
+    const battle = createBattle(),
+      p = battle.hero,
+      b = battle.boss;
+    battle.time = frame[0];
+    p.x = frame[1];
+    p.y = frame[2];
+    p.angle = frame[3];
+    p.hp = frame[4];
+    p.stamina = frame[5];
+    p.dodge = frame[6];
+    p.hurt = frame[7];
+    p.attack =
+      frame[8] >= 0 ? { time: frame[8], heavy: Boolean(frame[9]), angle: frame[10], duration: frame[9] ? 0.64 : 0.31 } : null;
+    b.x = frame[11];
+    b.y = frame[12];
+    b.hp = frame[13];
+    b.angle = frame[14];
+    b.state = ['idle', 'windup', 'active', 'recovery'][frame[15]];
+    b.pattern = PATTERNS[frame[16]];
+    b.timer = frame[17];
+    b.duration = frame[18];
+    b.originX = frame[19];
+    b.originY = frame[20];
+    b.targetX = frame[21];
+    b.targetY = frame[22];
+    b.waveRadius = frame[23];
+    b.enraged = Boolean(frame[24]);
+    b.hurt = frame[25];
+    battle.hitsTaken = frame[26];
+    b.phase = frame[27] ?? (b.enraged ? 2 : 1);
+    b.combo = frame[28] ?? 0;
+    b.maxHp = frame[29] ?? 840;
+    p.invulnerable = frame[30] ?? p.dodge;
+    p.dodgeX = frame[31] ?? Math.cos(p.angle);
+    p.dodgeY = frame[32] ?? Math.sin(p.angle);
+    p.parry = frame[33] ?? 0;
+    p.parryRecovery = frame[34] ?? 0;
+    p.parryCooldown = frame[35] ?? 0;
+    p.parryFlash = frame[36] ?? 0;
+    b.parried = Boolean(frame[37]);
+    battle.parries = frame[38] ?? 0;
+    battle.revision = frame[39] ?? (Number.isFinite(frame[29]) ? 2 : 1);
+    if (frame.length >= 51) {
+      [p.z, p.vz, p.air, p.landing, p.chain, p.reach, p.follow, p.tired, p.chainTime, b.z] = frame.slice(40, 50);
+      if (p.attack) p.attack.duration = frame[50];
+    }
+    battle.status = b.hp <= 0 ? 'won' : p.hp <= 0 ? 'dead' : 'fighting';
     return battle;
   }
 
   // A balance revision is a new prototype challenge. A clear remains final
   // within that challenge, and its complete replay can be kept in the archive.
   function createProfile() {
-    return { version: 1, challengeVersion: CHALLENGE_REVISION, testRound: 1, nickname: '', graves: [], champion: null, archivedChampions: [] };
+    return {
+      version: 1,
+      challengeVersion: CHALLENGE_REVISION,
+      testRound: 1,
+      nickname: '',
+      graves: [],
+      champion: null,
+      archivedChampions: [],
+    };
   }
 
   function championRevision(champion, fallback) {
@@ -422,11 +816,18 @@ const module = undefined;
     const round = Number.isInteger(stored.testRound) && stored.testRound > 0 ? stored.testRound : 1;
     const revision = stored.challengeVersion ?? (stored.champion ? championRevision(stored.champion) : CHALLENGE_REVISION);
     const profile = {
-      ...createProfile(), ...stored, challengeVersion: revision, testRound: round,
+      ...createProfile(),
+      ...stored,
+      challengeVersion: revision,
+      testRound: round,
       archivedChampions: Array.isArray(stored.archivedChampions) ? stored.archivedChampions : [],
     };
     if (profile.champion) {
-      profile.champion = { ...profile.champion, challengeVersion: championRevision(profile.champion, revision), testRound: profile.champion.testRound ?? round };
+      profile.champion = {
+        ...profile.champion,
+        challengeVersion: championRevision(profile.champion, revision),
+        testRound: profile.champion.testRound ?? round,
+      };
       if (profile.champion.challengeVersion < CHALLENGE_REVISION) return archiveChampion(profile, CHALLENGE_REVISION);
     }
     if (profile.challengeVersion < CHALLENGE_REVISION) {
@@ -452,6 +853,40 @@ const module = undefined;
     };
   }
 
-  return { ARENA, PATTERNS, ATTACKS, PARRY, BOSS_ATTACKS, BOSS_HEALTH, CHALLENGE_REVISION, TAU, createBattle, stepBattle, hurtHero, sectorHits, clampToArena, snapshot, fromSnapshot, angleDelta, createProfile, prepareProfile, archiveChampion };
+  return {
+    ARENA,
+    PATTERNS,
+    BOSS_PHASES,
+    SMASH,
+    ATTACKS,
+    PARRY,
+    BOSS_ATTACKS,
+    BOSS_HEALTH,
+    CHALLENGE_REVISION,
+    TAU,
+    createBattle,
+    stepBattle,
+    hurtHero,
+    sectorHits,
+    clampToArena,
+    snapshot,
+    fromSnapshot,
+    angleDelta,
+    createProfile,
+    prepareProfile,
+    archiveChampion,
+  };
 });
-export const { ARENA, PATTERNS, ATTACKS, PARRY, BOSS_ATTACKS, BOSS_HEALTH, createBattle, stepBattle } = globalThis.Bearo;
+export const {
+  ARENA,
+  PATTERNS,
+  BOSS_PHASES,
+  SMASH,
+  ATTACKS,
+  PARRY,
+  BOSS_ATTACKS,
+  BOSS_HEALTH,
+  clampToArena,
+  createBattle,
+  stepBattle,
+} = globalThis.Bearo;

@@ -12,6 +12,7 @@ import { fitScreen } from './ui/fit.js';
 import { loadAssets } from './view/assets.js';
 import { Stage } from './view/stage.js';
 
+const FRAME_MS = 1000 / 60;
 const MAX_FRAME_SECONDS = 0.05;
 
 const canvas = document.querySelector('#stage');
@@ -48,7 +49,7 @@ export class Game {
             canvas,
             touchLayer: document.querySelector('#touch'),
             isFighting: () => BATTLE.fighting,
-            aimAt: (pointer) => BATTLE.aimAt(pointer)?.battle ?? null,
+            scene: BATTLE.scene,
             send: (input) => BATTLE.send(input),
             onCommand: (action) => (action === 'mute' ? this.toggleMute() : this.current?.command(action)),
             onGesture: () => sound.unlock(),
@@ -147,11 +148,17 @@ async function play() {
     GAME.go(RECORDS.data.introSeen ? 'village' : 'intro');
     gate.hidden = true;
     let lastMs = performance.now();
+    let nextMs = lastMs;
     requestAnimationFrame(function frame(nowMs) {
+        requestAnimationFrame(frame);
+        // 다음 표시 시각을 누적해 60 Hz 화면에서 반올림 오차로 프레임을 거르지 않습니다.
+        if (nowMs + 0.5 < nextMs) {
+            return;
+        }
+        nextMs += (1 + Math.floor((nowMs + 0.5 - nextMs) / FRAME_MS)) * FRAME_MS;
         const DT = Math.min(MAX_FRAME_SECONDS, Math.max(0, (nowMs - lastMs) / 1000));
         lastMs = nowMs;
         GAME.frame(DT);
-        requestAnimationFrame(frame);
     });
     globalThis.bearoStatus = () => GAME.status();
 }

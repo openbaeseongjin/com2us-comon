@@ -21,6 +21,12 @@
             <div data-part="flash" class="flash"></div>
             <div data-part="texts" class="texts"></div>
             <div data-part="fight" hidden>
+                <div id="bossDir" hidden></div>
+                <aside class="battle-actions">
+                    <strong data-part="combo"></strong>
+                    <button type="button" data-part="variant"></button>
+                    <span data-part="camera"></span>
+                </aside>
                 <section class="boss">
                     <div class="row"><strong>잿빛 파수꾼</strong><span data-part="phase"></span></div>
                     <div class="bar boss-bar" data-part="bossHp"></div>
@@ -125,9 +131,10 @@
                 <div class="stick"><div class="knob"></div></div>
             </div>
             <div class="pad attack" data-action="attack">베기</div>
-            <div class="pad heavy" data-action="heavy">강공격</div>
+            <div class="pad heavy" data-action="heavy">스매시</div>
             <div class="pad parry" data-action="parry">패링</div>
-            <div class="pad dodge" data-action="dodge">회피</div>
+            <div class="pad jump" data-action="jump">점프</div>
+            <div class="pad dodge" data-action="dodge">구르기</div>
             <div class="pad run" data-action="shift">달리기</div>
         </div>
         <button type="button" id="mute" class="tool">소리 끄기</button>

@@ -47,6 +47,7 @@ export class BossView {
         const MOVED = this.#position.distanceTo(this.#previous);
         this.#previous.copy(this.#position);
         this.rig.root.position.copy(this.#position);
+        this.rig.root.position.y += BOSS.z || 0;
         this.#heading = lerpAngle(this.#heading, headingOf(BOSS.angle), approach(9, dt));
 
         const WALKING = BOSS.state === 'idle' && MOVED > 0.0005;

@@ -1,22 +1,66 @@
 // 보스전 화면입니다. 전투 상태는 읽기만 하고, 카메라와 효과를 맞춥니다.
 import * as THREE from 'three';
 import { BATTLE } from '../view/looks.js';
-import { approach, placeInto, toBattle, turn } from '../view/space.js';
+import { approach, placeInto, turn } from '../view/space.js';
 
-const CAMERA = { fov: 40, pitch: 50, distance: 17.5, height: 0.7 };
-const FOLLOW = { towardBoss: 0.42, amount: 0.5, rate: 4.5 };
-const SHAKE_FADE = 0.75;
-const SHAKES = { hurt: 0.35, parrySuccess: 0.2, phase: 0.3 };
-
+const CAMERA = { fov: 54, pitch: 21, distance: 9.4, height: 1.45 };
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 export class BattleScene {
-    #shake = 0;
     #focus = new THREE.Vector3();
     #wanted = new THREE.Vector3();
     #tilt = turn(CAMERA.pitch);
-
+    #ahead = new THREE.Vector3();
+    #offset = new THREE.Vector3();
+    #marker = new THREE.Vector3();
+    targetYaw = 0;
+    targetPitch = CAMERA.pitch;
+    recenter = false;
+    sensitivity = 1;
     /** @param {import('../view/stage.js').Stage} stage */
     constructor(stage) {
         this.stage = stage;
+        this.hint = globalThis.document?.querySelector('#bossDir');
+        this.yaw = 0;
+        this.pitch = CAMERA.pitch;
+        this.distance = CAMERA.distance;
+        this.zoom = CAMERA.distance;
+    }
+
+    stopTurn() {
+        this.targetYaw = this.yaw;
+        this.targetPitch = this.pitch;
+        this.recenter = false;
+    }
+
+    rotate(dx, dy) {
+        if (!Number.isFinite(dx) || !Number.isFinite(dy) || (!dx && !dy)) {
+            return;
+        }
+        // 포인터 잠금과 해제로 인한 좌표 급변을 회전으로 처리하지 않습니다.
+        if (Math.abs(dx) > 170 || Math.abs(dy) > 145) {
+            return;
+        }
+        if (this.recenter) {
+            this.stopTurn();
+        }
+        const clamp = THREE.MathUtils.clamp;
+        const horizontal = clamp(dx, -55, 55) * 0.00225 * this.sensitivity;
+        const vertical = clamp(dy, -40, 40) * 0.076 * this.sensitivity;
+        this.targetYaw = this.yaw + clamp(this.targetYaw - this.yaw + horizontal, -0.235, 0.235);
+        this.targetPitch = clamp(this.pitch + clamp(this.targetPitch - this.pitch + vertical, -7, 7), 7, 56);
+    }
+
+    faceBoss(view) {
+        this.targetYaw = this.yaw + wrap(Math.atan2(view.boss.x - view.hero.x, view.hero.y - view.boss.y) - this.yaw);
+        this.targetPitch = CAMERA.pitch;
+        this.recenter = true;
+    }
+    relative(input) {
+        const sin = Math.sin(this.yaw),
+            cos = Math.cos(this.yaw);
+        const x = input.moveX || 0,
+            y = input.moveY || 0;
+        return { ...input, moveX: x * cos - y * sin, moveY: x * sin + y * cos, heading: this.yaw };
     }
 
     enter() {
@@ -33,33 +77,18 @@ export class BattleScene {
         HERO.view.reset(view);
         BOSS.view.reset(view);
         EFFECTS.reset();
-        this.#shake = 0;
+        this.targetYaw = this.yaw = 0;
+        this.targetPitch = this.pitch = CAMERA.pitch;
+        this.recenter = false;
         this.#focus.copy(this.#aimFocus(view));
     }
 
-    #aimFocus({ hero, boss }) {
-        const BOSS_AT = placeInto(new THREE.Vector3(), boss.x, boss.y);
-        placeInto(this.#wanted, hero.x, hero.y).lerp(BOSS_AT, FOLLOW.towardBoss).multiplyScalar(FOLLOW.amount);
-        this.#wanted.y += CAMERA.height;
-        return this.#wanted;
+    #aimFocus({ hero }) {
+        return placeInto(this.#wanted, hero.x, hero.y, CAMERA.height + Math.max(0, (hero.z || 0) - 0.75) * 0.13);
     }
 
     handle(event, at) {
         this.stage.effects.handle(event, at);
-        const HEAVY = event.pattern === 'smash' || event.pattern === 'wave';
-        const STRENGTH = { ...SHAKES, hit: event.heavy ? 0.16 : 0.08, release: HEAVY ? 0.24 : 0.14 }[event.type];
-        this.#shake = Math.max(this.#shake, STRENGTH ?? 0);
-    }
-
-    /** 화면 좌표(-1~1)가 가리키는 땅의 전투 좌표. 땅에 닿지 않으면 null입니다. */
-    pointAt(x, y) {
-        const { camera: CAMERA_NOW } = this.stage;
-        const POINT = new THREE.Vector3(x, y, 0.5).unproject(CAMERA_NOW).sub(CAMERA_NOW.position);
-        if (POINT.y > -1e-4) {
-            return null;
-        }
-        POINT.multiplyScalar(-CAMERA_NOW.position.y / POINT.y).add(CAMERA_NOW.position);
-        return { ground: POINT, battle: toBattle(POINT) };
     }
 
     /** @param {number} dt 화면 시간(초) @param {number} actionDt 타격 정지로 느려진 캐릭터 시간(초) */
@@ -68,16 +97,63 @@ export class BattleScene {
         TIME.value += dt;
         HERO.view.tick(view, actionDt);
         BOSS.view.tick(view, actionDt);
-        this.#shake = Math.max(0, this.#shake - dt * SHAKE_FADE);
-        this.#focus.lerp(this.#aimFocus(view), approach(FOLLOW.rate, dt));
-        const OFFSET = new THREE.Vector3(
-            Math.sin(TIME.value * 70) * this.#shake,
-            Math.cos(TIME.value * 110) * this.#shake,
-            CAMERA.distance,
-        );
+        const delta = this.targetYaw - this.yaw;
+        const clamp = THREE.MathUtils.clamp;
+        const maxStep = Math.min(dt * (this.recenter ? 3.55 : 5.8), this.recenter ? 0.095 : 0.125);
+        this.yaw += clamp(delta * approach(this.recenter ? 8 : 44, dt), -maxStep, maxStep);
+        const vStep = Math.min(175 * dt, 4.2);
+        this.pitch += clamp((this.targetPitch - this.pitch) * approach(this.recenter ? 8 : 32, dt), -vStep, vStep);
+        if (this.recenter && Math.abs(delta) < 0.006 && Math.abs(this.targetPitch - this.pitch) < 0.3) {
+            this.recenter = false;
+        }
+        if (!this.recenter && dt > 0) {
+            this.targetYaw = this.yaw + clamp(this.targetYaw - this.yaw, -0.058, 0.058);
+            this.targetPitch = this.pitch + clamp(this.targetPitch - this.pitch, -2, 2);
+        }
+        turn(this.pitch, (this.yaw * 180) / Math.PI, 0, this.#tilt);
+        this.distance += (this.zoom - this.distance) * approach(9, dt);
+        const target = this.#aimFocus(view);
+        const oldY = this.#focus.y;
+        this.#focus.lerp(target, approach(12.5, dt));
+        this.#focus.y = oldY + (target.y - oldY) * approach(5, dt);
+        const offset = this.#offset.subVectors(this.#focus, target);
+        const y = offset.y;
+        offset.setY(0).clampLength(0, 1.18).setY(y);
+        this.#focus.copy(target).add(offset);
         VIEW.quaternion.copy(this.#tilt);
-        VIEW.position.copy(OFFSET.applyQuaternion(this.#tilt)).add(this.#focus);
+        VIEW.position.set(0, 0, this.distance).applyQuaternion(this.#tilt).add(this.#focus);
+        const ahead = this.#ahead.set(Math.sin(this.yaw), 0, -Math.cos(this.yaw));
+        VIEW.position.addScaledVector(ahead, 1.35);
+        const near = Math.max(0.2, this.distance - 4.65);
+        if (Math.abs(VIEW.near - near) > 0.001) {
+            VIEW.near = near;
+            VIEW.updateProjectionMatrix();
+        }
         VIEW.updateMatrixWorld();
+        if (this.hint) {
+            this.#showDirection(view, VIEW);
+        }
         EFFECTS.tick(view, actionDt, aim, VIEW);
+    }
+
+    #showDirection(view, camera) {
+        const mark = placeInto(this.#marker, view.boss.x, view.boss.y, 1.5 + view.boss.z).project(camera);
+        const dx = view.boss.x - view.hero.x,
+            dy = view.boss.y - view.hero.y;
+        const bearing = wrap(Math.atan2(dx, -dy) - this.yaw);
+        const hint = this.hint;
+        const away =
+            mark.z > 1 || mark.z < -1 || Math.abs(mark.x) > 1.02 || Math.abs(mark.y) > 1.02 || Math.abs(bearing) > 2.0;
+        hint.hidden = !away || view.state !== 'playing';
+        if (away) {
+            const side = bearing > 0 ? 'right' : 'left';
+            if (hint.dataset.side !== side) {
+                hint.dataset.side = side;
+            }
+            const text = side === 'right' ? 'V  파수꾼  ›' : '‹  파수꾼  V';
+            if (hint.textContent !== text) {
+                hint.textContent = text;
+            }
+        }
     }
 }
