@@ -5,7 +5,7 @@ import path from 'node:path';
 import { build } from 'esbuild';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
-const VERSION = '0.73.0';
+const VERSION = '0.82.0';
 const BASE = `https://cdn.jsdelivr.net/gh/byh-playground/bloom-gamekit@${VERSION}/`;
 const MODULES = [
     'three-kit',
@@ -16,6 +16,8 @@ const MODULES = [
     'audio',
     'save',
     'debug-tools',
+    'motion-matching',
+    'motion-training',
 ];
 const TOOLS = ['browser-loader.js', 'browser-build.mjs'];
 

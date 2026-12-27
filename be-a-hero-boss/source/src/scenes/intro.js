@@ -29,6 +29,8 @@ const above = (point, height) => point.clone().setY(point.y + height);
 function recordDefeat(killer) {
     const FIGHT = createBattle();
     const { hero, boss } = FIGHT;
+    // 무덤으로 이어지는 오프닝의 마지막 일격만 재연한다.
+    hero.hp = 1;
     boss.turn = BOSS_PHASES[0].sequence.indexOf(killer);
     boss.timer = boss.duration = 0.65;
     const PHYSICS = createPhysics();

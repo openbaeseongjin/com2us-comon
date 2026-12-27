@@ -64,6 +64,7 @@ export class BattleMode {
 
     exit() {
         this.#active = false;
+        this.scene.exit();
         this.game.controls.leaveBattle();
         this.hud.shown = false;
         this.host.send({ type: 'leave' });

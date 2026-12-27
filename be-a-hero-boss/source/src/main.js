@@ -95,8 +95,10 @@ export class Game {
 
     /** 문제를 살필 때 콘솔에서 읽는 값입니다. */
     status() {
+        const motion = this.battle.scene.motion;
         return {
             mode: this.#name,
+            motion: motion && { hero: motion.hero.action, boss: motion.boss.action },
             simulation: this.battle.host.mode,
             draws: this.stage.stats.snapshot(),
             droppedPaint: this.stage.effects.paint.dropped,

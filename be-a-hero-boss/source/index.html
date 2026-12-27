@@ -5,7 +5,7 @@
         <title>BE A HERO · 오직 하나의 용사</title>
         <meta
             name="claude:search"
-            content="3D 액션 게임입니다. 잿빛 마을에서 이름을 정하고, 정원에서 거대한 기사 '잿빛 파수꾼'과 싸웁니다. 노란 공격은 패링하고 붉은 공격은 굴러 피합니다. 쓰러지면 마을 묘지에 무덤이 생기고, 이기면 왕좌까지 걸어가 동상이 세워집니다. 키보드·마우스와 터치로 조작합니다."
+            content="3D 액션 게임입니다. 잿빛 마을에서 이름을 정하고, 정원에서 거대한 기사 '잿빛 파수꾼'과 싸웁니다. 노란 공격은 패링하고 붉은 공격은 피하세요. 체력이 0이 되면 마을 묘지에 무덤이 생기고, 이기면 왕좌까지 걸어가 동상이 세워집니다. 키보드·마우스와 터치로 조작합니다."
         />
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
         <link rel="icon" href="data:," />
@@ -41,7 +41,9 @@
                     <div class="box">
                         <div class="gauge">
                             <span>체력</span>
-                            <div class="bar hero-hp" data-part="heroHp"></div>
+                            <div class="bar hero-hp" data-part="heroHp">
+                                <span class="hp-value" data-part="heroHpValue"></span>
+                            </div>
                         </div>
                         <div class="gauge">
                             <span>기력</span>

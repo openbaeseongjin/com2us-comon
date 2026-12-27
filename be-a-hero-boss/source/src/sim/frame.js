@@ -15,6 +15,8 @@ const TRAIL_FIELDS = 14;
 export const TRAIL_SIZE = TRAIL_TICKS * TRAIL_FIELDS;
 
 const HERO_FIELDS = [
+    'reaction',
+    'reactionTime',
     'z',
     'vz',
     'air',
@@ -42,6 +44,8 @@ const HERO_FIELDS = [
     'walk',
 ];
 const BOSS_FIELDS = [
+    'reaction',
+    'reactionTime',
     'z',
     'x',
     'y',

@@ -165,6 +165,21 @@ body.playing:not(.touch) #stage {
 
 .hero-hp {
     --color: rgb(191 77 61);
+    height: max(16px, calc(24 * var(--u)));
+}
+
+.hp-value {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    font-size: max(12px, calc(19 * var(--u)));
+    line-height: 1;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: white;
+    text-shadow: 0 1px 2px black;
+    white-space: nowrap;
 }
 
 #bossDir {
@@ -884,8 +899,16 @@ body.touch .gauge {
     height: 18px;
 }
 
-body.touch .gauge .bar {
+body.touch .gauge [data-part='stamina'] {
     height: 8px;
+}
+
+body.touch .hero-hp {
+    height: 15px;
+}
+
+body.touch .hp-value {
+    font-size: 12px;
 }
 
 body.touch .boss {

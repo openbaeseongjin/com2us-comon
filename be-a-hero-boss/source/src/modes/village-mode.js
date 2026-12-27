@@ -149,7 +149,7 @@ export class VillageMode {
             this.#open({
                 eyebrow: 'THE FIRST GUARDIAN',
                 title: '잊힌 자의 정원',
-                body: '잿빛 파수꾼이 기다리고 있습니다.\n사망하면 이번 생의 전투 상태를 잃습니다.\n기본 용사 · 한 번의 피격으로 사망 · 3단계 보스',
+                body: '잿빛 파수꾼이 기다리고 있습니다.\n돌진과 잿불 낙인은 두 배의 피해를 줍니다.\n체력이 0이 되면 묘지에 이름이 남습니다.',
                 actions: [
                     { label: '파수꾼에게 도전 (Enter)', code: 'Enter', run: () => this.#leave('battle') },
                     { label: '마을에 남기 (Esc)', code: 'Escape', run: () => this.ui.close() },

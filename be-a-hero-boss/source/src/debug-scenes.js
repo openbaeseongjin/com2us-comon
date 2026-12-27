@@ -113,7 +113,10 @@ async function boss({
             HUD.placeTexts(STAGE.effects.texts, STAGE.camera);
         },
         state: () => ({ view: VIEW, draws: STAGE.stats.snapshot() }),
-        dispose: () => RUNTIME.close(),
+        dispose() {
+            SCENE.exit();
+            RUNTIME.close();
+        },
     };
 }
 

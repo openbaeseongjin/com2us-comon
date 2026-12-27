@@ -12,6 +12,9 @@ const module = undefined;
   const PATTERNS = ['cleave', 'rush', 'wave', 'smash', 'cross'];
   const CHALLENGE_REVISION = 3;
   const BOSS_HEALTH = 7200;
+  const REACTION = Object.freeze({ none: 0, hit: 1, knock: 2, rise: 3 });
+  const REACTION_SECONDS = Object.freeze([0, 0.3, 0.85, 1]);
+  const BOSS_KNOCK_COOLDOWN = 5;
   // name, time, contact, end, range, arc, effort, damage, displacement
   const SMASH = [
     ['내려베기', 0.52, 0.17, 0.31, 108, 0.9, 16, 62, 36],
@@ -43,14 +46,14 @@ const module = undefined;
       active: 0.18,
       radius: 153,
       halfAngle: 1.22,
-      damage: 110,
+      damage: 20,
       recovery: 0.92,
       parryable: true,
     }),
-    rush: Object.freeze({ windup: 1.05, radius: 43, speed: 820, damage: 125, recovery: 1.0, parryable: true }),
-    wave: Object.freeze({ windup: 1.18, active: 1.65, speed: 400, radius: 10, damage: 115, recovery: 1.04, parryable: false }),
-    smash: Object.freeze({ windup: 0.9, active: 0.16, radius: 100, damage: 120, recovery: 0.95, parryable: false }),
-    cross: Object.freeze({ windup: 1.0, active: 0.18, length: 285, radius: 29, damage: 120, recovery: 1.0, parryable: false }),
+    rush: Object.freeze({ windup: 1.05, radius: 43, speed: 820, damage: 40, recovery: 1.0, parryable: true }),
+    wave: Object.freeze({ windup: 1.18, active: 1.65, speed: 400, radius: 10, damage: 20, recovery: 1.04, parryable: false }),
+    smash: Object.freeze({ windup: 0.9, active: 0.16, radius: 100, damage: 40, recovery: 0.95, parryable: false }),
+    cross: Object.freeze({ windup: 1.0, active: 0.18, length: 285, radius: 29, damage: 20, recovery: 1.0, parryable: false }),
   });
   const BOSS_PHASES = [
     { sequence: ['wave', 'cleave', 'smash', 'rush', 'wave', 'cross'], windup: 1, idle: 0.9, recovery: 1 },
@@ -73,6 +76,10 @@ const module = undefined;
     }
   }
 
+  function reactionState() {
+    return { reaction: REACTION.none, reactionTime: 0, pushX: 0, pushY: 0, pushZ: 0 };
+  }
+
   function createBattle() {
     return {
       status: 'fighting',
@@ -84,6 +91,7 @@ const module = undefined;
       damageDealt: 0,
       nextEvent: 0,
       hero: {
+        ...reactionState(),
         z: 0,
         vz: 0,
         air: 0,
@@ -124,6 +132,8 @@ const module = undefined;
         dodgeBuffer: 0,
       },
       boss: {
+        ...reactionState(),
+        knockCooldown: 0,
         z: 0,
         x: 560,
         y: 300,
@@ -158,19 +168,47 @@ const module = undefined;
     battle.events.push({ id: battle.nextEvent++, type, x, y, ...extra });
   }
 
+  // 초기 속도는 m/s. 실제 위치와 착지는 물리 월드에서 계산한다.
+  function recoil(target, attacker, angle, speed, lift) {
+    target.reaction = lift ? REACTION.knock : REACTION.hit;
+    target.reactionTime = 0;
+    target.pushX = Math.cos(angle) * speed;
+    target.pushY = Math.sin(angle) * speed;
+    target.pushZ = lift;
+    target.angle = Math.atan2(attacker.y - target.y, attacker.x - target.x);
+  }
+
+  function advanceReaction(body, dt) {
+    if (!body.reaction) return;
+    body.reactionTime += dt;
+    if (body.reactionTime + 1e-8 < REACTION_SECONDS[body.reaction]) return;
+    if (body.reaction === REACTION.knock && body.z > 0) return;
+    const next = body.reaction === REACTION.knock ? REACTION.rise : REACTION.none;
+    Object.assign(body, reactionState(), { reaction: next });
+  }
+
   function hurtHero(battle, damage, source) {
     const hero = battle.hero;
-    if (battle.status !== 'fighting' || hero.invulnerable > 0) return false;
+    if (battle.status !== 'fighting' || hero.invulnerable > 0 || hero.reaction) return false;
     hero.hp = Math.max(0, hero.hp - damage);
-    hero.invulnerable = 0.85;
     hero.hurt = 0.25;
+    clearCombo(hero);
+    hero.attack = null;
+    hero.air = hero.vz = hero.parry = hero.parryFlash = hero.recovery = 0;
+    hero.dodgeBuffer = hero.parryBuffer = hero.parryRecovery = hero.landing = 0;
     battle.hitsTaken++;
-    emit(battle, 'hurt', hero.x, hero.y, { damage, source });
+    if (hero.hp > 0) {
+      const knock = source === 'rush' || source === 'smash' || hero.z > 0;
+      const boss = battle.boss;
+      const angle = source === 'rush' ? boss.angle : Math.atan2(hero.y - boss.y, hero.x - boss.x);
+      recoil(hero, boss, angle, knock ? 7.5 : 2.8, knock ? 7.2 : 0);
+      // 기상 후에도 첫 입력을 받을 시간을 남긴다.
+      hero.invulnerable = knock ? REACTION_SECONDS[REACTION.knock] + REACTION_SECONDS[REACTION.rise] + 0.25 : 0.7;
+    }
+    emit(battle, 'hurt', hero.x, hero.y, { damage, source, reaction: hero.reaction });
     if (hero.hp === 0) {
       battle.status = 'dead';
-      hero.attack = null;
-      hero.parry = 0;
-      hero.air = hero.z = hero.vz = 0;
+      hero.z = 0;
       emit(battle, 'death', hero.x, hero.y);
     }
     return true;
@@ -216,6 +254,8 @@ const module = undefined;
               ? 1
               : 0;
     }
+    // 가벼운 경직은 다음 예고의 시작을 지연시키지 않는다.
+    if (boss.reaction === REACTION.hit) Object.assign(boss, reactionState());
     boss.state = 'windup';
     boss.duration = BOSS_ATTACKS[boss.pattern].windup * phase.windup;
     // Follow-up attacks get their own fixed warning and target.
@@ -258,6 +298,8 @@ const module = undefined;
     hero.parryFlash = Math.max(0, hero.parryFlash - dt);
     hero.regenDelay = Math.max(0, hero.regenDelay - dt);
     if (hero.regenDelay === 0) hero.stamina = Math.min(100, hero.stamina + 29 * dt);
+    advanceReaction(hero, dt);
+    if (hero.reaction) return;
     const rawX = Number(input.moveX) || 0,
       rawY = Number(input.moveY) || 0;
     const length = Math.hypot(rawX, rawY);
@@ -459,8 +501,24 @@ const module = undefined;
     boss.hp -= damage;
     boss.hurt = battle.hero.air ? 0.21 : 0.16;
     battle.damageDealt += damage;
-    emit(battle, 'hit', boss.x, boss.y, { damage, heavy, move });
+    // 공격 준비나 타격 중에는 예고한 궤적을 보장한다. 빈틈에 넣은 마무리만 넘어뜨린다.
+    if (boss.hp && boss.reaction < REACTION.knock && (boss.state === 'idle' || boss.state === 'recovery')) {
+      const hero = battle.hero;
+      const knock = !boss.knockCooldown && (move === 4 || hero.air === 2);
+      if (knock || (!boss.reaction && !boss.parried)) {
+        const angle = Math.atan2(boss.y - hero.y, boss.x - hero.x);
+        recoil(boss, hero, angle, knock ? 5.8 : heavy ? 1.75 : 0.85, knock ? 6.1 : 0);
+        if (knock) {
+          boss.knockCooldown = BOSS_KNOCK_COOLDOWN;
+          boss.parried = false;
+          boss.state = 'recovery';
+          boss.timer = boss.duration = REACTION_SECONDS[REACTION.knock] + REACTION_SECONDS[REACTION.rise];
+        }
+      }
+    }
+    emit(battle, 'hit', boss.x, boss.y, { damage, heavy, move, reaction: boss.reaction });
     if (!boss.hp) {
+      Object.assign(boss, reactionState(), { z: 0 });
       battle.status = 'won';
       emit(battle, 'victory', boss.x, boss.y);
     }
@@ -548,6 +606,8 @@ const module = undefined;
     const boss = battle.boss,
       hero = battle.hero;
     boss.hurt = Math.max(0, boss.hurt - dt);
+    boss.knockCooldown = Math.max(0, boss.knockCooldown - dt);
+    advanceReaction(boss, dt);
     const nextPhase = boss.hp <= boss.maxHp * 0.3 ? 3 : boss.hp <= boss.maxHp * 0.7 ? 2 : 1;
     if (boss.phase !== nextPhase) {
       boss.phase = nextPhase;
@@ -556,6 +616,7 @@ const module = undefined;
     boss.enraged = boss.phase > 1;
     const phase = BOSS_PHASES[boss.phase - 1];
     boss.timer = Math.max(0, boss.timer - dt);
+    if (boss.reaction >= REACTION.knock) return;
     if (boss.pattern === 'smash' && boss.state === 'windup') {
       const f = clamp((1 - boss.timer / boss.duration - 0.16) / 0.84, 0, 1);
       boss.z = 3.25 * 4 * f * (1 - f);
@@ -566,7 +627,7 @@ const module = undefined;
     if (boss.state === 'idle') {
       const angle = Math.atan2(hero.y - boss.y, hero.x - boss.x);
       boss.angle = angle;
-      if (distance(boss, hero) > 88) {
+      if (!boss.reaction && distance(boss, hero) > 88) {
         const speed = [55, 76, 97][boss.phase - 1];
         boss.x += Math.cos(angle) * speed * dt;
         boss.y += Math.sin(angle) * speed * dt;
@@ -638,7 +699,7 @@ const module = undefined;
         return;
       }
       boss.attackHit = hurtHero(battle, attack.damage, boss.pattern);
-      if (!boss.attackHit && !boss.evaded && hero.dodgeCooldown > 0 && hero.invulnerable > 0) {
+      if (!boss.attackHit && !boss.evaded && !hero.reaction && hero.dodgeCooldown > 0 && hero.invulnerable > 0) {
         boss.evaded = true;
         emit(battle, 'evade', hero.x, hero.y, { pattern: boss.pattern });
       }
@@ -735,6 +796,8 @@ const module = undefined;
       p.chainTime,
       b.z,
       a?.duration ?? 0,
+      p.reaction, p.reactionTime, p.pushX, p.pushY, p.pushZ,
+      b.reaction, b.reactionTime, b.pushX, b.pushY, b.pushZ, b.knockCooldown,
     ];
   }
 
@@ -784,6 +847,10 @@ const module = undefined;
     if (frame.length >= 51) {
       [p.z, p.vz, p.air, p.landing, p.chain, p.reach, p.follow, p.tired, p.chainTime, b.z] = frame.slice(40, 50);
       if (p.attack) p.attack.duration = frame[50];
+    }
+    if (frame.length >= 62) {
+      [p.reaction, p.reactionTime, p.pushX, p.pushY, p.pushZ,
+        b.reaction, b.reactionTime, b.pushX, b.pushY, b.pushZ, b.knockCooldown] = frame.slice(51, 62);
     }
     battle.status = b.hp <= 0 ? 'won' : p.hp <= 0 ? 'dead' : 'fighting';
     return battle;
@@ -855,6 +922,8 @@ const module = undefined;
 
   return {
     ARENA,
+    REACTION,
+    REACTION_SECONDS,
     PATTERNS,
     BOSS_PHASES,
     SMASH,
@@ -879,6 +948,8 @@ const module = undefined;
 });
 export const {
   ARENA,
+  REACTION,
+  REACTION_SECONDS,
   PATTERNS,
   BOSS_PHASES,
   SMASH,

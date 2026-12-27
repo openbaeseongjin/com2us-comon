@@ -121,10 +121,14 @@ export class CharacterRig {
             adjust(J);
             this.root.updateMatrixWorld(true);
         }
+        this.writeBones();
+    }
+
+    writeBones() {
         this.nodes.forEach((node, i) => {
             const BONE = this.bones[i];
             BONE.matrix.copy(node.matrixWorld);
-            if (this.unarmed && node === J.weapon) {
+            if (this.unarmed && node === this.joints.weapon) {
                 BONE.matrix.scale(NOTHING);
             }
             BONE.matrixWorldNeedsUpdate = true;

@@ -7,12 +7,17 @@ import { createBattle } from '../src/sim/core.js';
 import { FRAME_BYTES, STEP_MS, TICK_RATE, applyTrail, createView, readFrame } from '../src/sim/frame.js';
 import { createSimulationRuntime } from '../src/sim/runtime.js';
 import { Assets } from '../src/view/assets.js';
+import { BattleMotion } from '../src/view/battle-motion.js';
 import { createHero, Materials } from '../src/view/cast.js';
 import { metres, place } from '../src/view/space.js';
 import { channels, landmarks, loadReferences } from './motion/landmarks.mjs';
 
 const load = async (type) => gunzipSync(await readFile(new URL(`../assets/models.${type}.gz`, import.meta.url)));
 const models = JSON.parse(await load('json'));
+const controllers = {
+    hero: JSON.parse(gunzipSync(await readFile(new URL('../assets/knight.json.gz', import.meta.url)))).models,
+    boss: JSON.parse(gunzipSync(await readFile(new URL('../assets/warden.json.gz', import.meta.url)))).models,
+};
 const assets = new Assets(models, await load('bin'), {});
 const source = models.rigs.hero;
 const joints = source.joints.map((joint) => joint.name);
@@ -64,6 +69,7 @@ function sample(rig, origin, target, previous) {
 }
 
 function capture({ id, keys, variant }, distance) {
+    const motion = new BattleMotion(controllers);
     const actor = createHero(assets, new Materials(assets, { value: 0 }));
     const bytes = new Uint8Array(FRAME_BYTES);
     const view = createView();
@@ -99,7 +105,7 @@ function capture({ id, keys, variant }, distance) {
         });
         readFrame(bytes, view);
         actor.view.reset(view);
-        actor.view.tick(view, 0);
+        actor.view.tick(view, 0, motion.hero);
         const read = landmarks(actor.rig.joints);
         const origin = actor.rig.root.position.clone();
         const target = place(view.boss.x, view.boss.y);
@@ -121,8 +127,12 @@ function capture({ id, keys, variant }, distance) {
             const elapsed = (phase * 1000) / sampleHz;
             applyTrail(view, view.timeMs + elapsed - STEP_MS * 1.2);
             const slow = Math.min(1 / sampleHz, Math.max(0, view.hitStopMs - elapsed) / 1000);
-            actor.view.tick(view, frame ? 1 / sampleHz - slow * 0.9 : 0);
-            const pose = sample(actor.rig, origin, target, frames.at(-1));
+            const dt = frame ? 1 / sampleHz : 0;
+            const actionDt = dt - slow * 0.9;
+            motion.update(view, dt, actionDt);
+            actor.view.tick(view, actionDt, motion.hero);
+            const pose = sample(actor.rig, origin, place(view.boss.x, view.boss.y), frames.at(-1));
+            pose.motion = motion.hero.action;
             pose.landmarks = read();
             frames.push(pose);
         }
@@ -153,6 +163,7 @@ function capture({ id, keys, variant }, distance) {
             frames,
         };
     } finally {
+        motion.dispose();
         runtime.close();
     }
 }

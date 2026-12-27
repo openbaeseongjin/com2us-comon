@@ -41,7 +41,7 @@ export class BossView {
         this.#walk = this.#endedFor = 0;
     }
 
-    tick(view, dt) {
+    tick(view, dt, motion) {
         const { boss: BOSS, status: STATUS } = view;
         placeInto(this.#position, BOSS.x, BOSS.y);
         const MOVED = this.#position.distanceTo(this.#previous);
@@ -55,6 +55,12 @@ export class BossView {
             this.#walk += MOVED * 2.1;
         }
         const PROGRESS = clamp01(1 - BOSS.timer / BOSS.duration);
+        if (motion && STATUS === 'fighting') {
+            turn(0, this.#heading, 0, this.rig.root.quaternion);
+            motion.apply(this.rig);
+            this.#shine(view, PROGRESS, dt);
+            return;
+        }
         this.#stand(view.time, WALKING);
         let spin = 0;
         if (STATUS === 'won') {
