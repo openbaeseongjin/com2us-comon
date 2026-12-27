@@ -42,7 +42,10 @@ class MotionBody {
     #lastTime = 0;
     #previousX;
     #previousY;
-    #moving = false;
+    #movingFor = 0;
+    #blend = 0;
+    #cape = -0.28;
+    alpha = 0;
     #impact = 0;
     #lead = new THREE.Vector3();
     #inverse = new THREE.Quaternion();
@@ -58,23 +61,35 @@ class MotionBody {
             center: new THREE.Vector3(),
             rotation: new THREE.Quaternion(),
             previous: new THREE.Vector3(),
+            from: new THREE.Vector3(),
+            facing: new THREE.Quaternion(),
+            displayed: new THREE.Quaternion(),
         }));
     }
 
     step(body, rate, first) {
         this.rate = rate;
-        // 한 화면에서 여러 스텝을 따라잡을 때 같은 위치를 정지로 오인하지 않는다.
+        // 같은 위치가 잠깐 반복되어도 걷기 주기를 처음부터 다시 시작하지 않는다.
+        this.#movingFor = Math.max(0, this.#movingFor - DT);
         if (first) {
-            this.#moving =
-                this.#previousX !== undefined && Math.hypot(body.x - this.#previousX, body.y - this.#previousY) > 0.01;
+            if (
+                this.#previousX !== undefined &&
+                Math.hypot(body.x - this.#previousX, body.y - this.#previousY) > 0.12
+            ) {
+                this.#movingFor = STEP_SECONDS + 2 * DT;
+            }
             this.#previousX = body.x;
             this.#previousY = body.y;
         }
         if (body.reaction) {
             this.drive(REACTIONS[body.reaction], REACTION_SECONDS[body.reaction], body.reactionTime);
         } else {
-            this.select(this, body, this.#moving);
+            this.select(this, body, this.#movingFor > 0);
         }
+        if (this.action !== 'run') {
+            this.#movingFor = 0;
+        }
+        this.#cape += ((this.action === 'run' ? -0.74 : -0.28) - this.#cape) * 0.21;
     }
 
     // 이동은 전투 월드가 처리한다. 여기서는 맞은 쪽 어깨와 팔이 뒤늦게 따라오는 회전만 더한다.
@@ -96,6 +111,15 @@ class MotionBody {
         const restart = id !== this.action || time + 0.02 < this.#lastTime || (loop && this.#cursor >= this.#duration);
         this.#lastTime = time;
         if (restart) {
+            // 동작 전환 때만 직전 목표를 이어 받는다. 다음 공격과 피격은 지연시키지 않는다.
+            this.#blend =
+                this.action && id !== this.action && (id === 'idle' || id === 'run' || id.endsWith('-windup')) ? 1 : 0;
+            if (this.#blend) {
+                for (const g of this.goals) {
+                    g.from.copy(g.previous);
+                    g.facing.copy(g.rotation);
+                }
+            }
             this.action = id;
             this.#duration = controller.start(GOAL).durationMs;
             this.#cursor = 0;
@@ -120,9 +144,11 @@ class MotionBody {
         const desired = Math.min(this.#duration, Math.max(time * scale, this.#cursor + DT * this.rate * scale));
         const { pose } = controller.step(Math.max(0.001, desired - this.#cursor), this.actual);
         this.#cursor = desired;
+        this.#blend = Math.max(0, this.#blend - DT / 0.15);
+        const weight = THREE.MathUtils.smoothstep(this.#blend, 0, 1);
         for (const [i, g] of this.goals.entries()) {
-            g.center.fromArray(pose, 7 * i);
-            g.rotation.fromArray(pose, 7 * i + 3);
+            g.center.fromArray(pose, 7 * i).lerp(g.from, weight);
+            g.rotation.fromArray(pose, 7 * i + 3).slerp(g.facing, weight);
             this.#lead
                 .subVectors(g.center, g.previous)
                 .multiplyScalar(restart ? 0 : (model.drive.leadMs || 0) / (DT * 1000))
@@ -163,16 +189,20 @@ class MotionBody {
         // 부모의 월드 회전을 제거해 스킨의 로컬 회전을 얻는다. 위치는 뼈 길이를 유지한다.
         const { bodies } = this.physical;
         const { body, cape } = rig.joints;
-        body.position.copy(bodies[0].translation());
+        // actual은 마지막 물리 스텝 직전의 값이다. 화면 주기가 어긋나도 두 표본 사이를 그린다.
+        body.position.fromArray(this.actual).lerp(bodies[0].translation(), this.alpha);
         body.position.y -= rig.hipHeight;
         body.quaternion.identity();
         for (const [i, { parent, j }] of this.rig.entries()) {
-            const q = rig.nodes[j].quaternion.copy(bodies[i].rotation());
+            const rotation = this.goals[i].displayed
+                .fromArray(this.actual, 7 * i + 3)
+                .slerp(this.#inverse.copy(bodies[i].rotation()), this.alpha);
+            const q = rig.nodes[j].quaternion.copy(rotation);
             if (parent >= 0 && rig.nodes[j].parent !== body) {
-                q.premultiply(this.#inverse.copy(bodies[parent].rotation()).invert());
+                q.premultiply(this.#inverse.copy(this.goals[parent].displayed).invert());
             }
         }
-        cape.rotation.x = this.action === 'run' ? -0.74 : -0.28;
+        cape.rotation.x = this.#cape;
         rig.root.updateMatrixWorld(true);
         rig.writeBones();
     }
@@ -214,6 +244,7 @@ export class BattleMotion {
             this.#world.step();
             this.#pending -= DT;
         }
+        this.hero.alpha = this.boss.alpha = Math.max(0, this.#pending / DT);
     }
 
     dispose() {

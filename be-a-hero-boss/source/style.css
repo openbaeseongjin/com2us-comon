@@ -245,13 +245,25 @@ body:not(.playing) #bossDir,
 body.touch .battle-actions span {
     display: none;
 }
-body.touch .battle-actions button {
-    border: 1px solid var(--muted);
-    padding: 5px 12px;
-}
 body.touch .battle-actions {
     bottom: auto;
-    top: calc(234 * var(--u) + env(safe-area-inset-top));
+    top: calc(84px + env(safe-area-inset-top));
+    left: calc(10px + env(safe-area-inset-left));
+    transform: none;
+    width: 136px;
+    white-space: normal;
+    padding: 5px;
+    z-index: 1;
+}
+body.touch .battle-actions strong {
+    font-size: 12px;
+}
+body.touch .battle-actions button {
+    border: 1px solid var(--muted);
+    min-height: 32px;
+    font-size: 12px;
+    padding: 4px;
+    width: 100%;
 }
 @media (max-aspect-ratio: 4/3) {
     .battle-actions span,
@@ -266,7 +278,10 @@ body.touch .battle-actions {
 }
 @media (orientation: portrait) {
     body.touch .battle-actions {
-        top: calc(84px + 205 * var(--u) + env(safe-area-inset-top));
+        left: auto;
+        top: auto;
+        bottom: calc(198px + env(safe-area-inset-bottom));
+        right: calc(12px + env(safe-area-inset-right));
     }
 }
 
@@ -993,7 +1008,7 @@ body.touch #film .help {
     }
 
     body.touch .hero {
-        width: 150px;
+        width: min(150px, 40vw);
     }
 
     body.touch .boss {
