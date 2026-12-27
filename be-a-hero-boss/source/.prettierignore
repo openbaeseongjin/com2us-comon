@@ -5,3 +5,4 @@ src/sim/core.js
 package-lock.json
 gamekit.lock.json
 release
+artifacts
