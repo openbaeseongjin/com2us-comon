@@ -2,7 +2,8 @@
 import { createSave, localStorageAdapter } from '../vendor/gamekit/save.js';
 
 const KEY = 'bearo-html';
-const VERSION = 2;
+// 제품 버전과 별개로 저장 데이터 마이그레이션에만 사용한다.
+const SAVE_SCHEMA = 2;
 export const NAME_LIMIT = 16;
 const NAMELESS = '용사';
 const NOTICES = {
@@ -59,7 +60,7 @@ export class Records {
             const SAVE = createSave({
                 adapter: localStorageAdapter(),
                 key: KEY,
-                version: VERSION,
+                version: SAVE_SCHEMA,
                 create: createEmpty,
                 validate,
                 // 1판은 보스전만 있던 때의 기록입니다. 소리 설정만 이어 씁니다.

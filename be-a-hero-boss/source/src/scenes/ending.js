@@ -1,5 +1,6 @@
 // 승리한 뒤의 장면입니다. 쓰러진 파수꾼 뒤의 무덤들, 직접 걸어가는 길, 왕좌, 그리고 마을의 동상.
 import * as THREE from 'three';
+import { BOSS_AHEAD, SIT_FROM, WALK_START } from '../sim/navigation.js';
 import { createBattle } from '../sim/core.js';
 import { DAWN, MORNING } from '../view/looks.js';
 import { FULLY_SHOWN } from '../view/materials.js';
@@ -13,25 +14,17 @@ const REVEAL = { cut: 3.8, end: 8.5 };
 const CROWN = { seated: 7, named: 12.5, titled: 22, end: 28 };
 const RISE = { begin: 1.1, end: 4.2, base: 1.4, height: 3.6 };
 const NAME_SHOT = 5.6;
-const BOSS_AHEAD = -5;
-const BOSS_BODY = 1.45;
 const THRONE_AHEAD = 23.2;
 const SEAT_HEIGHT = 0.66;
-const SIT = { from: 19.6, side: 1.6 };
-const AISLE = 1.05;
-const WALK = { pace: 2.5, run: 4.4, back: -11, front: 22.1 };
 const GRAVES = Array.from({ length: 12 }, (_, i) => `grave${i}`);
 const SQUARE = place(560, 323);
 const THRONE = spot(0, SEAT_HEIGHT, THRONE_AHEAD);
 
-/** 왕좌는 넓은 계단 세 칸 위에 있습니다. */
-const heightAt = (ahead) =>
-    0.2 * ease((ahead - 20.85) / 0.3) + 0.24 * ease((ahead - 21.55) / 0.3) + 0.22 * ease((ahead - 22.1) / 0.3);
 const near = (center, right, up, ahead) => spot(right, up, ahead).add(center);
 const flash = (t, at) => Math.max(0, 1 - Math.abs(t - at) / 0.14) * 0.8;
 
 function lineFor(ahead) {
-    if (ahead < -2 || ahead >= SIT.from) {
+    if (ahead < -2 || ahead >= SIT_FROM) {
         return null;
     }
     if (ahead < 6) {
@@ -58,7 +51,8 @@ export class EndingScene {
     captionAge = 0;
 
     /** @param {import('../view/stage.js').Stage} stage */
-    constructor(stage) {
+    constructor(stage, walker) {
+        this.walker = walker;
         this.stage = stage;
         this.camera = new Camera(stage, { smoothness: 0.6, shakeScale: 0.4 });
     }
@@ -79,7 +73,7 @@ export class EndingScene {
         Object.assign(BOSS, { x: X, y: Y, angle: Math.PI / 2, hp: 0 });
         this.#battle.status = 'won';
         STAGE.boss.view.reset(this.#battle);
-        this.#at = { side: 0.35, ahead: -8.4, height: 0 };
+        this.#at = { ...WALK_START };
         this.#heading.identity();
         this.#inVillage = this.#landed = false;
         this.camera.shake = 0;
@@ -98,7 +92,7 @@ export class EndingScene {
     }
 
     get canSit() {
-        return this.part === 'walk' && this.#at.ahead > SIT.from && Math.abs(this.#at.side) < SIT.side;
+        return this.part === 'walk' && Boolean(this.#at.canSit);
     }
 
     get finished() {
@@ -169,7 +163,7 @@ export class EndingScene {
         if (this.part === 'reveal' && this.time >= REVEAL.end) {
             this.#start('walk');
         }
-        this.#battle.time += dt;
+        this.#battle.timeMs += dt * 1000;
         this.black = 0;
         if (this.part === 'reveal') {
             this.#reveal(dt);
@@ -192,32 +186,13 @@ export class EndingScene {
 
     #walk({ x, y, fast }, dt) {
         const { side: SIDE, ahead: AHEAD } = this.#at;
+        this.#at = this.walker.frame(dt, { x, y, fast }) ?? this.#at;
         if (x * x + y * y > 0.01) {
-            this.#step(new THREE.Vector3(x, 0, y).normalize(), (fast ? WALK.run : WALK.pace) * dt);
             this.#heading.slerp(turn(0, headingToward({ x, z: y }), 0, this.#wantedHeading), approach(10, dt));
         }
         const MOVED = Math.hypot(this.#at.side - SIDE, this.#at.ahead - AHEAD);
         const SPEED = dt > 0 ? MOVED / dt : 0;
         this.#pose(SPEED, fast, MOVED, dt);
-    }
-
-    #step(direction, distance) {
-        let side = this.#at.side + direction.x * distance;
-        let ahead = this.#at.ahead - direction.z * distance;
-        // 쓰러진 파수꾼은 돌아서 갑니다.
-        const APART = new THREE.Vector2(side, ahead - BOSS_AHEAD);
-        if (APART.length() < BOSS_BODY) {
-            APART.x = Math.abs(APART.x) < 0.05 ? 0.05 : APART.x;
-            APART.setLength(BOSS_BODY);
-            side = APART.x;
-            ahead = BOSS_AHEAD + APART.y;
-        }
-        ahead = Math.min(WALK.front, Math.max(WALK.back, ahead));
-        // 파수꾼 뒤로는 무덤이 좁혀 와 길만 남고, 계단에서 다시 넓어집니다.
-        const PATH = lerp(3.6, AISLE, ease((ahead + 3.9) / 2));
-        const HALF = lerp(PATH, 1.5, ease(ahead - 20.4));
-        side = Math.min(HALF, Math.max(-HALF, side));
-        this.#at = { side, ahead, height: heightAt(ahead) };
     }
 
     #placeHero() {

@@ -1,8 +1,9 @@
 // 오프닝 영상입니다. 게임의 배경, 인물, 전투 규칙으로 그 자리에서 연기합니다.
 // 장면이 바뀌는 시각은 음악(assets/intro.aac)과 맞춰져 있습니다.
 import * as THREE from 'three';
+import { deterministicMath as M } from '../../vendor/gamekit/deterministic.js';
 import { BOSS_PHASES, createBattle, stepBattle } from '../sim/core.js';
-import { STEP_SECONDS, TICK_RATE } from '../sim/frame.js';
+import { STEP_MS, TICK_TIME } from '../sim/frame.js';
 import { createPhysics } from '../sim/physics.js';
 import { DUSK, GARDEN, MARCH, MOURNING, SIEGE } from '../view/looks.js';
 import { headingToward } from '../view/npc-view.js';
@@ -18,7 +19,7 @@ const FACING_DOWN = Math.PI / 2;
 const FACING_UP = -Math.PI / 2;
 const STILL = ['village', 'empty', 'townsfolk'];
 const EMPTY_VILLAGE = ['village', 'empty'];
-const LAST_TICKS = Math.round(1.25 * TICK_RATE);
+const LAST_TICKS = TICK_TIME.ceilTicks(1250);
 const SMASH = { raise: 0.9, hit: 2.1, active: 0.2, hold: 0.36, end: 5 };
 const UP = new THREE.Vector3(0, 1, 0);
 
@@ -32,22 +33,28 @@ function recordDefeat(killer) {
     // 무덤으로 이어지는 오프닝의 마지막 일격만 재연한다.
     hero.hp = 1;
     boss.turn = BOSS_PHASES[0].sequence.indexOf(killer);
-    boss.timer = boss.duration = 0.65;
+    boss.timerMs = boss.durationMs = 650;
     const PHYSICS = createPhysics();
     const frames = [];
     try {
-        for (let tick = 0; tick < TICK_RATE * 6 && FIGHT.status === 'fighting'; tick++) {
-            const DISTANCE = Math.hypot(boss.x - hero.x, boss.y - hero.y);
+        let remainder = 0;
+        let attackClock = 0;
+        while (FIGHT.timeMs < 6000 && FIGHT.status === 'fighting') {
+            const dtMs = TICK_TIME.fires(remainder, 1);
+            remainder = TICK_TIME.every(remainder, 1);
+            const swing = TICK_TIME.fires(attackClock, 420) > 0;
+            attackClock = TICK_TIME.every(attackClock, 420);
+            const DISTANCE = M.hypot(boss.x - hero.x, boss.y - hero.y);
             const APPROACH = killer === 'rush' ? 195 : 75;
             const input = {
                 moveY: DISTANCE > APPROACH ? -1 : 0,
                 aimX: boss.x,
                 aimY: boss.y,
-                attackPressed: DISTANCE < 100 && tick % Math.round(0.42 * TICK_RATE) === 0,
+                attackPressed: DISTANCE < 100 && swing,
             };
-            stepBattle(FIGHT, input, STEP_SECONDS, PHYSICS);
+            stepBattle(FIGHT, input, dtMs, PHYSICS);
             frames.push({
-                time: FIGHT.time,
+                timeMs: FIGHT.timeMs,
                 status: FIGHT.status,
                 hero: { ...hero, attack: hero.attack && { ...hero.attack } },
                 boss: { ...boss },
@@ -356,13 +363,13 @@ export class IntroScene {
         if (t < RAISE) {
             Object.assign(boss, { state: 'idle', y: 384 + t * 14 });
         } else if (t < HIT) {
-            Object.assign(boss, { state: 'windup', duration: HIT - RAISE, timer: HIT - t });
+            Object.assign(boss, { state: 'windup', durationMs: (HIT - RAISE) * 1000, timerMs: (HIT - t) * 1000 });
         } else if (t < HIT + ACTIVE) {
-            Object.assign(boss, { state: 'active', duration: ACTIVE, timer: HIT + ACTIVE - t });
+            Object.assign(boss, { state: 'active', durationMs: ACTIVE * 1000, timerMs: (HIT + ACTIVE - t) * 1000 });
         } else {
             const TIMER = Math.max(0.01, END - t);
             const HELD = Math.min(t - HIT - ACTIVE, HOLD);
-            Object.assign(boss, { state: 'recovery', timer: TIMER, duration: TIMER + HELD });
+            Object.assign(boss, { state: 'recovery', timerMs: TIMER * 1000, durationMs: (TIMER + HELD) * 1000 });
         }
     }
 
@@ -372,7 +379,7 @@ export class IntroScene {
         // 첫 물리 계산 비용이 컷 전환을 멈추지 않도록 장면 구성 때 준비합니다.
         const clip = recordDefeat(killer);
         let tick;
-        let pending;
+        let pendingMs;
         let eye;
 
         const enter = () => {
@@ -383,18 +390,18 @@ export class IntroScene {
             const first = clip.frames[0];
             Object.assign(fight.hero, first.hero);
             Object.assign(fight.boss, first.boss);
-            fight.time = first.time;
+            fight.timeMs = first.timeMs;
             this.stage.hero.view.reset(fight);
             this.stage.boss.view.reset(fight);
-            tick = pending = 0;
+            tick = pendingMs = 0;
             eye = this.#openSide(fight, clip.grave, side);
         };
 
         const run = (dt) => {
             const { frames } = clip;
-            pending += dt * this.#slow;
-            while (pending >= STEP_SECONDS && tick + 1 < frames.length) {
-                pending -= STEP_SECONDS;
+            pendingMs += dt * 1000 * this.#slow;
+            while (pendingMs >= STEP_MS && tick + 1 < frames.length) {
+                pendingMs -= STEP_MS;
                 tick++;
                 for (const event of frames[tick].events) {
                     this.stage.effects.handle(event, frames[tick]);
@@ -406,8 +413,8 @@ export class IntroScene {
             }
             const current = frames[tick];
             const next = frames[tick + 1] ?? current;
-            const blend = clamp01(pending / STEP_SECONDS);
-            fight.time = current.time + pending;
+            const blend = clamp01(pendingMs / STEP_MS);
+            fight.timeMs = current.timeMs + pendingMs;
             fight.status = current.status;
             for (const name of ['hero', 'boss']) {
                 const body = Object.assign(fight[name], current[name]);
@@ -471,7 +478,7 @@ export class IntroScene {
 
         const ACTION_DT = dt * this.#slow;
         if (!this.#fighting) {
-            this.#battle.time += dt;
+            this.#battle.timeMs += dt * 1000;
         }
         for (const NAME of ['boss', 'hero']) {
             if (STAGE.isVisible(NAME)) {

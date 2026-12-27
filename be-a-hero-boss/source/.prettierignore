@@ -1,7 +1,13 @@
 dist
 vendor
 assets
-src/sim/core.js
+*.min.js
+*.min.css
+*.{gen,generated}.{js,mjs,json}
+*.glsl
+*.wgsl
+*.vert
+*.frag
 package-lock.json
 gamekit.lock.json
 release

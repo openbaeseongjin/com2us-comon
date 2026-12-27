@@ -2,63 +2,93 @@
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
-const VERSION = '0.82.0';
-const BASE = `https://cdn.jsdelivr.net/gh/byh-playground/bloom-gamekit@${VERSION}/`;
+const LOCK_PATH = path.join(ROOT, 'gamekit.lock.json');
 const MODULES = [
     'three-kit',
     'simulation-host',
     'simulation-host-worker',
     'simloop',
+    'deterministic',
     'input',
     'audio',
     'save',
     'debug-tools',
     'motion-matching',
     'motion-training',
+    'browser-loader',
 ];
-const TOOLS = ['browser-loader.js', 'browser-build.mjs'];
 
-async function download(file) {
-    const RESPONSE = await fetch(BASE + file);
+async function download(url) {
+    const RESPONSE = await fetch(url);
     if (!RESPONSE.ok) {
-        throw new Error(`${file}: HTTP ${RESPONSE.status}`);
+        throw new Error(`${url}: HTTP ${RESPONSE.status}`);
     }
     return Buffer.from(await RESPONSE.arrayBuffer());
 }
 
-async function vendorGameKit() {
-    const MANIFEST = JSON.parse(await download('manifest.json'));
-    const HASHES = new Map(
-        [...MANIFEST.modules, ...(MANIFEST.assets ?? [])].map((entry) => [entry.file, entry.sha256]),
-    );
-    const PINNED = JSON.parse(await readFile(path.join(ROOT, 'gamekit.lock.json'), 'utf8').catch(() => '{}'));
-    const DIRECTORY = path.join(ROOT, 'vendor/gamekit');
-    await mkdir(DIRECTORY, { recursive: true });
-    const LOCK = {
-        repository: 'byh-playground/bloom-gamekit',
-        version: VERSION,
-        tag: VERSION,
-        modules: {},
-        sha256: {},
-    };
-    for (const FILE of [...MODULES.map((name) => `${name}.js`), ...TOOLS]) {
-        const BYTES = await download(FILE);
-        const HASH = createHash('sha256').update(BYTES).digest('hex');
-        if (HASHES.get(FILE) !== HASH) {
-            throw new Error(`${FILE}: sha256이 배포 manifest와 다릅니다`);
-        }
-        if (PINNED.version === VERSION && PINNED.sha256[FILE] !== HASH) {
-            throw new Error(`${FILE}: sha256이 gamekit.lock.json과 다릅니다`);
-        }
-        await writeFile(path.join(DIRECTORY, FILE), BYTES);
-        LOCK.modules[FILE.replace(/\.m?js$/, '')] = BASE + FILE;
-        LOCK.sha256[FILE] = HASH;
+// 버전을 바꿀 때만 GameKit 저장소의 공식 생성기 경로를 받는다.
+async function generatePin([flag, version, tool, ...extra]) {
+    if (flag !== '--pin' || !version || !tool || extra.length) {
+        throw new Error('사용법: npm run vendor -- --pin <버전> <GameKit의 project/gamekit-pin.mjs>');
     }
-    await writeFile(path.join(ROOT, 'gamekit.lock.json'), `${JSON.stringify(LOCK, null, 4)}\n`);
-    console.log(`GameKit ${VERSION}: ${Object.keys(LOCK.sha256).length}개 파일, sha256 일치`);
+    const { lockFile } = await import(pathToFileURL(path.resolve(tool)).href);
+    const lock = lockFile(version, MODULES);
+    // 공식 생성기는 .js만 출력한다. 빌드 도구는 같은 태그의 .mjs로 배포된다.
+    lock.modules['browser-build'] = new URL('browser-build.mjs', lock.modules['browser-loader']).href;
+    lock.sha256 = {};
+    return lock;
+}
+
+async function vendorGameKit() {
+    const pinned = JSON.parse(await readFile(LOCK_PATH, 'utf8'));
+    const args = process.argv.slice(2);
+    const lock = args.length ? await generatePin(args) : pinned;
+    const { repository, version, tag, modules, sha256 } = lock;
+    if (repository !== 'byh-playground/bloom-gamekit' || !/^\d+\.\d+\.\d+$/u.test(version) || tag !== version) {
+        throw new Error('gamekit.lock.json의 저장소 또는 버전 태그가 잘못됐습니다');
+    }
+    const base = `https://cdn.jsdelivr.net/gh/${repository}@${tag}/`;
+    const files = [...MODULES.map((name) => `${name}.js`), 'browser-build.mjs'];
+    if (Object.keys(modules).length !== files.length || (!args.length && Object.keys(sha256).length !== files.length)) {
+        throw new Error('gamekit.lock.json의 모듈 또는 해시 수가 일치하지 않습니다');
+    }
+    for (const file of files) {
+        if (modules[file.replace(/\.m?js$/u, '')] !== base + file) {
+            throw new Error(`${file}: gamekit.lock.json의 URL이 버전 태그와 다릅니다`);
+        }
+    }
+    const manifest = JSON.parse(await download(base + 'manifest.json'));
+    const hashes = new Map(
+        [...manifest.modules, ...(manifest.assets ?? [])].map((entry) => [entry.file, entry.sha256]),
+    );
+    const verified = new Map();
+    for (const url of Object.values(modules)) {
+        const file = url.slice(base.length);
+        const bytes = await download(url);
+        const hash = createHash('sha256').update(bytes).digest('hex');
+        if (hashes.get(file) !== hash) {
+            throw new Error(`${file}: sha256이 배포 manifest와 다릅니다`);
+        }
+        const added = args.length && !Object.values(pinned.modules).includes(url);
+        if (!added && pinned.sha256[file] !== hash) {
+            throw new Error(`${file}: sha256이 gamekit.lock.json과 다릅니다`);
+        }
+        verified.set(file, bytes);
+        sha256[file] = hash;
+    }
+    const directory = path.join(ROOT, 'vendor/gamekit');
+    await mkdir(directory, { recursive: true });
+    for (const [file, bytes] of verified) {
+        await writeFile(path.join(directory, file), bytes);
+    }
+    if (args.length) {
+        await writeFile(LOCK_PATH, `${JSON.stringify(lock, null, 4)}\n`);
+    }
+    console.log(`GameKit ${version}: ${verified.size}개 파일, sha256 일치`);
 }
 
 async function vendorThree() {

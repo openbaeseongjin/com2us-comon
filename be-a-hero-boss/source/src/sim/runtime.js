@@ -1,28 +1,32 @@
 // 전투의 유일한 실행부입니다. Worker(기본)와 인라인 폴백이 같은 이 파일을 실행합니다.
 // 렌더·DOM·소리는 여기서 부르지 않고, 표본(io.publish)과 이벤트(io.emit)만 내보냅니다.
+import { deterministicMath } from '../../vendor/gamekit/deterministic.js';
 import { createDeadlineScheduler } from '../../vendor/gamekit/simloop.js';
+import { createWalkRuntime } from './navigation.js';
 import { createPhysics } from './physics.js';
 import { createBattle, stepBattle } from './core.js';
-import { STEP_MS, STEP_SECONDS, TRAIL_SIZE, fillTrail, pushTrail, writeFrame } from './frame.js';
+import { STEP_MS, TICK_TIME, TRAIL_SIZE, fillTrail, pushTrail, writeFrame } from './frame.js';
 
 /** 온전한 틱은 시뮬레이션을 멈추고, 남은 시간은 화면에만 반영한다. */
 const HIT_STOP_MS = { light: 32, heavy: 65, parry: 100 };
 /** 결과 화면이 나오기까지 걸리는 시간. 그 전에는 확인 입력을 받지 않습니다. */
 export const RESULT_DELAY_MS = { dead: 1100, won: 2200 };
 /** 밀린 시간을 한 번에 따라잡는 한도(100ms). 그보다 길게 멈추면 버립니다. */
-const MAX_CATCH_UP_TICKS = 2;
+const MAX_CATCH_UP_MS = 100;
 const PRESSES = ['attackPressed', 'heavyPressed', 'parryPressed', 'jump', 'dodge'];
 
 const epochNow = () => performance.timeOrigin + performance.now();
 
 export function createSimulationRuntime(io, { manual = false } = {}) {
     const physics = createPhysics();
+    const walking = createWalkRuntime(io);
     let battle = createBattle();
     let variant = 1;
     let state = 'title';
     let stateTimeMs = 0;
     let hitStopMs = 0;
     let sequence = 0;
+    let remainder = 0;
     let clockMs = epochNow();
     let input = {};
     // 공격 하나만 보관한다. 타격 정지 중에도 유효 시간이 흐른다.
@@ -40,7 +44,7 @@ export function createSimulationRuntime(io, { manual = false } = {}) {
 
     function publish() {
         io.publish((bytes) =>
-            writeFrame(bytes, { sequence, timeMs: clockMs, state, stateTimeMs, hitStopMs, battle, trail: TRAIL }),
+            writeFrame(bytes, { sequence, sampleTimeMs: clockMs, state, stateTimeMs, hitStopMs, battle, trail: TRAIL }),
         );
     }
 
@@ -52,6 +56,7 @@ export function createSimulationRuntime(io, { manual = false } = {}) {
 
     function start() {
         battle = createBattle();
+        remainder = 0;
         battle.variant = variant;
         input = {};
         hitStopMs = 0;
@@ -75,7 +80,7 @@ export function createSimulationRuntime(io, { manual = false } = {}) {
 
     function result(extra) {
         return {
-            timeMs: Math.round(battle.time * 1000),
+            timeMs: battle.timeMs,
             hitsTaken: battle.hitsTaken,
             parries: battle.parries,
             bossHealth: Math.ceil((battle.boss.hp / battle.boss.maxHp) * 100),
@@ -84,31 +89,31 @@ export function createSimulationRuntime(io, { manual = false } = {}) {
         };
     }
 
-    function step() {
+    function step(dtMs) {
         const AIM = input.aimBoss
             ? { aimX: battle.boss.x, aimY: battle.boss.y }
             : !Number.isFinite(input.heading)
               ? null
               : {
-                    aimX: battle.hero.x + Math.sin(input.heading || 0) * 300,
-                    aimY: battle.hero.y - Math.cos(input.heading || 0) * 300,
+                    aimX: battle.hero.x + deterministicMath.sin(input.heading) * 300,
+                    aimY: battle.hero.y - deterministicMath.cos(input.heading) * 300,
                 };
 
         const h = battle.hero;
-        const queued = nextAttack && clockMs <= nextAttack.until ? nextAttack : null;
+        const queued = nextAttack;
         nextAttack = null;
         if (queued) {
             input[queued.key] = true;
         }
         const previous = h.attack;
-        stepBattle(battle, AIM ? { ...input, ...AIM } : input, STEP_SECONDS, physics);
+        stepBattle(battle, AIM ? { ...input, ...AIM } : input, dtMs, physics);
         if (
             queued &&
             previous &&
             !moving(input) &&
-            !h.dodge &&
-            !h.parry &&
-            !h.tired &&
+            !h.dodgeMs &&
+            !h.parryMs &&
+            !h.tiredMs &&
             battle.status === 'fighting' &&
             !battle.events.some((e) => e.type === 'swing' || e.type === 'hurt')
         ) {
@@ -146,34 +151,41 @@ export function createSimulationRuntime(io, { manual = false } = {}) {
 
     function tick() {
         sequence++;
+        // 표본 시각은 보간용이다. 판정은 프레임 지연과 무관한 정수 ms로 진행한다.
+        const dtMs = TICK_TIME.fires(remainder, 1);
+        remainder = TICK_TIME.every(remainder, 1);
         clockMs += STEP_MS;
-        stateTimeMs += STEP_MS;
+        walking.tick(dtMs);
+        stateTimeMs += dtMs;
         if (state === 'playing') {
-            if (nextAttack && clockMs > nextAttack.until) {
-                nextAttack = null;
+            if (nextAttack) {
+                nextAttack.remaining = TICK_TIME.advance(nextAttack.remaining);
+                if (TICK_TIME.done(nextAttack.remaining)) {
+                    nextAttack = null;
+                }
             }
-            if (hitStopMs >= STEP_MS) {
-                hitStopMs = Math.max(0, hitStopMs - STEP_MS);
+            if (hitStopMs >= dtMs) {
+                hitStopMs = Math.max(0, hitStopMs - dtMs);
             } else {
                 hitStopMs = 0;
-                step();
+                step(dtMs);
             }
         } else {
-            hitStopMs = Math.max(0, hitStopMs - STEP_MS);
+            hitStopMs = Math.max(0, hitStopMs - dtMs);
         }
         pushTrail(TRAIL, clockMs, battle);
     }
 
     const SCHEDULER = createDeadlineScheduler({
         getIntervalMs: () => STEP_MS,
-        maxBacklogTicks: MAX_CATCH_UP_TICKS,
+        maxBacklogTicks: TICK_TIME.ceilTicks(MAX_CATCH_UP_MS),
         pulse(_timestampMs, { due }) {
             for (let i = 0; i < due; i++) {
                 tick();
             }
             // 타이머가 늦게 와도 표본 시각이 실제 시각에서 벗어나지 않게 맞춥니다.
             const DRIFT = epochNow() - clockMs;
-            if (Math.abs(DRIFT) > STEP_MS * 2) {
+            if (Math.abs(DRIFT) > MAX_CATCH_UP_MS) {
                 clockMs += DRIFT;
                 fillTrail(TRAIL, clockMs, battle);
             }
@@ -205,8 +217,8 @@ export function createSimulationRuntime(io, { manual = false } = {}) {
             start();
         } else if (state === 'paused') {
             // 멈추기 전에 예약된 공격·회피·패링이 다시 시작하자마자 나가지 않게 지웁니다.
-            battle.hero.dodgeBuffer = 0;
-            battle.hero.parryBuffer = 0;
+            battle.hero.dodgeBufferMs = 0;
+            battle.hero.parryBufferMs = 0;
             input = {};
             setState('playing');
         }
@@ -220,6 +232,7 @@ export function createSimulationRuntime(io, { manual = false } = {}) {
     }
 
     const COMMANDS = {
+        walk: walking.command,
         variant({ n }) {
             if ([1, 2, 3].includes(n)) {
                 variant = n;
@@ -246,11 +259,11 @@ export function createSimulationRuntime(io, { manual = false } = {}) {
             } else if (value.attackPressed || value.heavyPressed) {
                 const key = value.heavyPressed ? 'heavyPressed' : 'attackPressed';
                 if (moving(value)) {
-                    if (hitStopMs < STEP_MS) {
+                    if (hitStopMs < TICK_TIME.fires(remainder, 1)) {
                         KEPT[key] = true;
                     }
                 } else {
-                    nextAttack = { key, until: (manual ? clockMs : epochNow()) + bufferMs };
+                    nextAttack = { key, remaining: TICK_TIME.start(bufferMs) };
                 }
             } else if (moving(value) && moving(input)) {
                 for (const key of ['attackPressed', 'heavyPressed']) {

@@ -1,10 +1,11 @@
 // 마을의 이동, 충돌, 장소입니다. 좌표와 규칙은 원본 웹 게임의 village.js와 같습니다(단위 px, y는 아래).
 
+import { deterministicMath as M } from '../../vendor/gamekit/deterministic.js';
 const BOUNDS = { left: 48, right: 1072, top: 48, bottom: 714 };
 const PLAYER_RADIUS = 12;
 const GRAVE_RADIUS = 12;
 const SPEED = 220;
-const MAX_STEP_SECONDS = 0.05;
+
 export const GRAVE_SLOTS = 12;
 
 const rect = (x, y, w, h) => ({ x, y, w, h });
@@ -65,7 +66,7 @@ export const LANDMARKS = [
     { id: 'smith', x: 234, y: 283, radius: 65, action: '대장장이와 대화하기' },
 ];
 
-const START = { x: 560, y: 576 };
+export const START = { x: 560, y: 576 };
 /** 길을 막은 기둥이나 모서리를 옆으로 이만큼(px)까지 비켜 갑니다. */
 const SLIDE = { step: 4, most: 20, pace: 0.8 };
 
@@ -74,17 +75,15 @@ const length = (x, y) => Math.sqrt(x * x + y * y);
 const graveSlot = (i) => ({ x: 105 + (i % 4) * 48, y: 369 + Math.floor(i / 4) * 48 });
 
 export class Village {
-    time = 0;
+    timeMs = 0;
     x = START.x;
     y = START.y;
     angle = -Math.PI / 2;
     walk = 0;
 
-    /** @param {{ x?: number, y?: number, solidProps?: boolean }} options solidProps를 끄면 원본 웹 판과 같은 충돌입니다. */
-    constructor({ x = START.x, y = START.y, solidProps = true } = {}) {
+    constructor({ x = START.x, y = START.y } = {}) {
         this.x = x;
         this.y = y;
-        this.solidProps = solidProps;
     }
 
     #isWalkable(x, y, graves) {
@@ -99,7 +98,7 @@ export class Village {
                 return false;
             }
         }
-        if (this.solidProps && PROPS.some(([px, py, radius]) => length(x - px, y - py) < R + radius)) {
+        if (PROPS.some(([px, py, radius]) => length(x - px, y - py) < R + radius)) {
             return false;
         }
         for (let i = 0; i < Math.min(graves, GRAVE_SLOTS); i++) {
@@ -111,16 +110,17 @@ export class Village {
         return true;
     }
 
-    advance(moveX, moveY, seconds, graves) {
-        const DT = Math.max(0, Math.min(seconds, MAX_STEP_SECONDS));
-        this.time += DT;
+    advance(moveX, moveY, dtMs, graves) {
+        const DT = dtMs / 1000;
+        this.timeMs += dtMs;
         const LENGTH = length(moveX, moveY);
         if (LENGTH === 0) {
+            this.walk = 0;
             return;
         }
         const DX = (moveX / LENGTH) * SPEED * DT;
         const DY = (moveY / LENGTH) * SPEED * DT;
-        this.angle = Math.atan2(moveY, moveX);
+        this.angle = M.atan2(moveY, moveX);
         const [FROM_X, FROM_Y] = [this.x, this.y];
         if (this.#isWalkable(this.x + DX, this.y, graves)) {
             this.x += DX;
@@ -128,7 +128,7 @@ export class Village {
         if (this.#isWalkable(this.x, this.y + DY, graves)) {
             this.y += DY;
         }
-        if (this.solidProps && this.x === FROM_X && this.y === FROM_Y) {
+        if (this.x === FROM_X && this.y === FROM_Y) {
             this.#slide(DX, DY, graves);
         }
         this.walk += DT * 10;

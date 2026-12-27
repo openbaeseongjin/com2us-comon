@@ -4,7 +4,17 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { gunzipSync } from 'node:zlib';
 import { Line3, Vector3 } from 'three';
 import { createBattle } from '../src/sim/core.js';
-import { FRAME_BYTES, STEP_MS, TICK_RATE, applyTrail, createView, readFrame } from '../src/sim/frame.js';
+import {
+    FRAME_BYTES,
+    DISPLAY_DELAY_MS,
+    HIT_STOP_SPEED,
+    TICK_TIME,
+    TICK_RATE,
+    applyTrail,
+    createView,
+    readFrame,
+} from '../src/sim/frame.js';
+import { PHYSICS_HZ } from '../src/sim/physics.js';
 import { createSimulationRuntime } from '../src/sim/runtime.js';
 import { Assets } from '../src/view/assets.js';
 import { BattleMotion } from '../src/view/battle-motion.js';
@@ -30,7 +40,7 @@ const { min, max } = geometry.boundingBox;
 // 검날은 무기 로컬 +Y축 방향이다. 손잡이와 가드는 제외한다.
 const bladeAxis = new Line3(new Vector3(0, min.y, 0), new Vector3(0, max.y, 0));
 const radius = metres(createBattle().boss.radius);
-const sampleHz = 60;
+const sampleHz = PHYSICS_HZ;
 const framesPerTick = sampleHz / TICK_RATE;
 assert(Number.isInteger(framesPerTick));
 
@@ -99,8 +109,8 @@ function capture({ id, keys, variant }, distance) {
                 x: 560,
                 y: 588 - distance,
                 state: 'recovery',
-                duration: 10,
-                timer: 10,
+                durationMs: 10000,
+                timerMs: 10000,
             },
         });
         readFrame(bytes, view);
@@ -109,26 +119,30 @@ function capture({ id, keys, variant }, distance) {
         const read = landmarks(actor.rig.joints);
         const origin = actor.rig.root.position.clone();
         const target = place(view.boss.x, view.boss.y);
-        let next = 1;
+        let elapsed = 0;
+        let delayMs = 0;
         for (let frame = 0; frame <= 3 * sampleHz; frame++) {
             const phase = frame % framesPerTick;
             if (frame && phase === 0) {
                 tick++;
                 const key = keys[inputs.length];
-                if (key && tick === next) {
+                const ready = delayMs === 0 || TICK_TIME.fires(elapsed, delayMs) > 0;
+                if (delayMs > 0) {
+                    elapsed = TICK_TIME.every(elapsed, delayMs);
+                }
+                if (key && ready) {
                     inputs.push({ tick, key });
                     runtime.command({ type: 'input', value: { heading: 0, [actions[key]]: true } });
-                    const delay = key === 'J' ? 300 : key === 'L' || variant === 3 ? 250 : 500;
-                    next += Math.round(delay / STEP_MS);
+                    delayMs = key === 'J' ? 300 : key === 'L' || variant === 3 ? 250 : 500;
                 }
                 runtime.command({ type: 'advance', ticks: 1 });
             }
             readFrame(bytes, view);
-            const elapsed = (phase * 1000) / sampleHz;
-            applyTrail(view, view.timeMs + elapsed - STEP_MS * 1.2);
-            const slow = Math.min(1 / sampleHz, Math.max(0, view.hitStopMs - elapsed) / 1000);
+            const elapsedMs = (phase * 1000) / sampleHz;
+            applyTrail(view, view.sampleTimeMs + elapsedMs - DISPLAY_DELAY_MS);
+            const slow = Math.min(1 / sampleHz, Math.max(0, view.hitStopMs - elapsedMs) / 1000);
             const dt = frame ? 1 / sampleHz : 0;
-            const actionDt = dt - slow * 0.9;
+            const actionDt = dt - slow * (1 - HIT_STOP_SPEED);
             motion.update(view, dt, actionDt);
             actor.view.tick(view, actionDt, motion.hero);
             const pose = sample(actor.rig, origin, place(view.boss.x, view.boss.y), frames.at(-1));

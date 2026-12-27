@@ -40,6 +40,17 @@ export class Materials {
         this.time = time;
     }
 
+    // onBeforeCompile에서 넣은 공용 텍스처는 장면의 재질만 순회해서는 찾을 수 없습니다.
+    dispose() {
+        this.#grey.detail.dispose();
+        for (const pair of Object.values(this.maps)) {
+            for (const texture of Object.values(pair)) {
+                texture.dispose();
+                texture.image.close?.();
+            }
+        }
+    }
+
     /** @param {{ value: THREE.Color }} glow @param {{ value: number }} [reveal] */
     create(name, glow, reveal) {
         const VALUES = this.values[name];

@@ -7,6 +7,7 @@ const NAME_HEIGHT = 1.3;
 
 export class FilmUi {
     #names = [];
+    #listeners = new AbortController();
 
     /** @param {HTMLElement} root index.html의 #film */
     constructor(root) {
@@ -14,8 +15,16 @@ export class FilmUi {
         this.parts = new Parts(root);
         this.onSkip = () => {};
         this.onPrompt = () => {};
-        this.parts.elements.skip.addEventListener('click', () => this.onSkip());
-        this.parts.elements.prompt.addEventListener('click', () => this.onPrompt());
+        const { signal } = this.#listeners;
+        this.parts.elements.skip.addEventListener('click', () => this.onSkip(), { signal });
+        this.parts.elements.prompt.addEventListener('click', () => this.onPrompt(), { signal });
+    }
+
+    dispose() {
+        this.#listeners.abort();
+        this.shown = false;
+        this.parts.elements.names.replaceChildren();
+        this.#names.length = 0;
     }
 
     set shown(value) {

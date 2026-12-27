@@ -1,3 +1,4 @@
+import { deterministicMath as M } from '../vendor/gamekit/deterministic.js';
 // 키보드·마우스·터치를 하나의 전투 입력으로 모읍니다. 장치 이벤트 정리는 게임킷 input이 맡습니다.
 import { ActionState, createDOMInput } from '../vendor/gamekit/input.js';
 
@@ -70,7 +71,7 @@ function createStick(zone, base, knob) {
     function move(event) {
         const REACH = base.offsetWidth / 2;
         let [x, y] = [(event.clientX - center.x) / REACH, (event.clientY - center.y) / REACH];
-        const LENGTH = Math.hypot(x, y);
+        const LENGTH = M.hypot(x, y);
         if (LENGTH > 1) {
             x /= LENGTH;
             y /= LENGTH;

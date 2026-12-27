@@ -2,6 +2,7 @@
 import { installDebugHost } from '../vendor/gamekit/debug-tools.js';
 import { createControls } from './controls.js';
 import { DEBUG_SCENES } from './debug-scenes.js';
+import { WalkHost } from './modes/walk-host.js';
 import { BattleMode } from './modes/battle-mode.js';
 import { EndingMode, IntroMode } from './modes/film-modes.js';
 import { VillageMode } from './modes/village-mode.js';
@@ -12,8 +13,9 @@ import { fitScreen } from './ui/fit.js';
 import { loadAssets } from './view/assets.js';
 import { Stage } from './view/stage.js';
 
-const FRAME_MS = 1000 / 60;
-const MAX_FRAME_SECONDS = 0.05;
+const TARGET_FPS = 60;
+const FRAME_MS = 1000 / TARGET_FPS;
+const MAX_FRAME_MS = 50;
 
 const canvas = document.querySelector('#stage');
 const gate = document.querySelector('#gate');
@@ -38,6 +40,7 @@ export class Game {
         this.sound = sound;
         this.film = new FilmUi(document.querySelector('#film'));
         this.battle = new BattleMode(this);
+        this.walk = new WalkHost((message) => this.battle.host.send(message));
         this.modes = {
             battle: this.battle,
             village: new VillageMode(this),
@@ -98,6 +101,7 @@ export class Game {
         const motion = this.battle.scene.motion;
         return {
             mode: this.#name,
+            product: { ...document.querySelector('#product').dataset },
             motion: motion && { hero: motion.hero.action, boss: motion.boss.action },
             simulation: this.battle.host.mode,
             draws: this.stage.stats.snapshot(),
@@ -131,7 +135,12 @@ async function play() {
     await GAME.battle.connect((error) => fail('전투 실행부에 문제가 생겼습니다. 새로고침해 주세요.', error));
     await STAGE.warmUp();
 
-    const pause = () => GAME.battle.fighting && GAME.battle.pause();
+    const pause = () => {
+        GAME.walk.stop();
+        if (GAME.battle.fighting) {
+            GAME.battle.pause();
+        }
+    };
     addEventListener('blur', pause);
     document.addEventListener('visibilitychange', () => {
         SOUND.setHidden(document.hidden);
@@ -158,7 +167,7 @@ async function play() {
             return;
         }
         nextMs += (1 + Math.floor((nowMs + 0.5 - nextMs) / FRAME_MS)) * FRAME_MS;
-        const DT = Math.min(MAX_FRAME_SECONDS, Math.max(0, (nowMs - lastMs) / 1000));
+        const DT = Math.min(MAX_FRAME_MS, Math.max(0, nowMs - lastMs)) / 1000;
         lastMs = nowMs;
         GAME.frame(DT);
     });

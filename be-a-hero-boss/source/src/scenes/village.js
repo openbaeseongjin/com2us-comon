@@ -1,7 +1,7 @@
 // 잿빛 마을: 걸어 다니며 말을 걸고, 무덤과 영웅의 기록을 보고, 파수꾼에게 도전하러 갑니다.
 import * as THREE from 'three';
 import { createBattle } from '../sim/core.js';
-import { GRAVE_SLOTS, Village } from '../sim/village.js';
+import { GRAVE_SLOTS, LANDMARKS, START } from '../sim/village.js';
 import { VILLAGE } from '../view/looks.js';
 import { paintColor } from '../view/paint.js';
 import { approach, place, turn } from '../view/space.js';
@@ -36,7 +36,8 @@ export class VillageScene {
     #stand = createBattle();
 
     /** @param {import('../view/stage.js').Stage} stage @param {import('../records.js').Records} records */
-    constructor(stage, records) {
+    constructor(stage, records, walker) {
+        this.walker = walker;
         this.stage = stage;
         this.records = records;
         this.labels = LABELS;
@@ -54,7 +55,7 @@ export class VillageScene {
         STAGE.hero.wearCloak(0);
         STAGE.hero.silhouette.visible = true;
         STAGE.villagers.forEach((villager, i) => villager.settle(place(VILLAGERS[i].x, VILLAGERS[i].y), FACING_CAMERA));
-        this.village = new Village(at);
+        this.village = { ...START, ...at, angle: -Math.PI / 2, walk: 0, timeMs: 0 };
         this.nearby = null;
         this.#syncHero();
         STAGE.hero.view.reset(this.#stand);
@@ -78,8 +79,8 @@ export class VillageScene {
     }
 
     #syncHero() {
-        const { time, x, y, angle, walk } = this.village;
-        this.#stand.time = time;
+        const { timeMs, x, y, angle, walk } = this.village;
+        this.#stand.timeMs = timeMs;
         Object.assign(this.#stand.hero, { x, y, angle, walk });
     }
 
@@ -96,11 +97,8 @@ export class VillageScene {
     update(dt, move, busy) {
         const { stage: STAGE, village: VILLAGE_NOW } = this;
         STAGE.time.value += dt;
-        VILLAGE_NOW.advance(move.x, move.y, dt, this.records.data.graves.length);
-        if (move.x === 0 && move.y === 0) {
-            VILLAGE_NOW.walk = 0;
-        }
-        this.nearby = VILLAGE_NOW.nearby();
+        Object.assign(VILLAGE_NOW, this.walker.frame(dt, move));
+        this.nearby = LANDMARKS.find((item) => item.id === VILLAGE_NOW.nearby) ?? null;
         this.#syncHero();
         STAGE.hero.view.tick(this.#stand, dt);
         const AT = place(VILLAGE_NOW.x, VILLAGE_NOW.y);

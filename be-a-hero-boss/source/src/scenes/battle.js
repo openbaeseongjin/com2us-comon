@@ -1,3 +1,4 @@
+import { deterministicMath as M } from '../../vendor/gamekit/deterministic.js';
 // 보스전 화면입니다. 전투 상태는 읽기만 하고, 카메라와 효과를 맞춥니다.
 import * as THREE from 'three';
 import { BATTLE } from '../view/looks.js';
@@ -5,7 +6,7 @@ import { BattleMotion } from '../view/battle-motion.js';
 import { approach, placeInto, turn } from '../view/space.js';
 
 const CAMERA = { fov: 54, pitch: 21, distance: 9.4, height: 1.45 };
-const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const wrap = (a) => M.atan2(M.sin(a), M.cos(a));
 export class BattleScene {
     #focus = new THREE.Vector3();
     #wanted = new THREE.Vector3();
@@ -52,13 +53,13 @@ export class BattleScene {
     }
 
     faceBoss(view) {
-        this.targetYaw = this.yaw + wrap(Math.atan2(view.boss.x - view.hero.x, view.hero.y - view.boss.y) - this.yaw);
+        this.targetYaw = this.yaw + wrap(M.atan2(view.boss.x - view.hero.x, view.hero.y - view.boss.y) - this.yaw);
         this.targetPitch = CAMERA.pitch;
         this.recenter = true;
     }
     relative(input) {
-        const sin = Math.sin(this.yaw),
-            cos = Math.cos(this.yaw);
+        const sin = M.sin(this.yaw),
+            cos = M.cos(this.yaw);
         const x = input.moveX || 0,
             y = input.moveY || 0;
         return { ...input, moveX: x * cos - y * sin, moveY: x * sin + y * cos, heading: this.yaw };
@@ -133,7 +134,7 @@ export class BattleScene {
         this.#focus.copy(target).add(offset);
         VIEW.quaternion.copy(this.#tilt);
         VIEW.position.set(0, 0, this.distance).applyQuaternion(this.#tilt).add(this.#focus);
-        const ahead = this.#ahead.set(Math.sin(this.yaw), 0, -Math.cos(this.yaw));
+        const ahead = this.#ahead.set(M.sin(this.yaw), 0, -M.cos(this.yaw));
         VIEW.position.addScaledVector(ahead, 1.35);
         const near = Math.max(0.2, this.distance - 4.65);
         if (Math.abs(VIEW.near - near) > 0.001) {
@@ -151,7 +152,7 @@ export class BattleScene {
         const mark = placeInto(this.#marker, view.boss.x, view.boss.y, 1.5 + view.boss.z).project(camera);
         const dx = view.boss.x - view.hero.x,
             dy = view.boss.y - view.hero.y;
-        const bearing = wrap(Math.atan2(dx, -dy) - this.yaw);
+        const bearing = wrap(M.atan2(dx, -dy) - this.yaw);
         const hint = this.hint;
         const away =
             mark.z > 1 || mark.z < -1 || Math.abs(mark.x) > 1.02 || Math.abs(mark.y) > 1.02 || Math.abs(bearing) > 2.0;

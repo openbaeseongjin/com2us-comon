@@ -8,8 +8,9 @@ import { Records } from './records.js';
 import { BattleScene } from './scenes/battle.js';
 import { EndingScene } from './scenes/ending.js';
 import { IntroScene } from './scenes/intro.js';
+import { Navigation } from './sim/navigation.js';
 import { VillageScene } from './scenes/village.js';
-import { FRAME_BYTES, STEP_SECONDS, createView, readFrame } from './sim/frame.js';
+import { FRAME_BYTES, STEP_MS, STEP_SECONDS, createView, readFrame } from './sim/frame.js';
 import { createSimulationRuntime } from './sim/runtime.js';
 import { FilmUi } from './ui/film-ui.js';
 import { fitScreen } from './ui/fit.js';
@@ -25,8 +26,13 @@ const NAME = '검은용사 A';
 
 async function openStage() {
     const STAGE = new Stage(document.querySelector('#stage'), await loadAssets(), { seed: SEED });
-    fitScreen(STAGE);
-    await STAGE.warmUp();
+    try {
+        fitScreen(STAGE);
+        await STAGE.warmUp();
+    } catch (error) {
+        STAGE.dispose();
+        throw error;
+    }
     document.querySelector('#gate').hidden = true;
     return STAGE;
 }
@@ -76,7 +82,7 @@ async function boss({
     readFrame(BYTES, VIEW);
     const pointOf = (text, fallback) => (text ? text.split(',').map(Number) : fallback);
     const [BOSS_X, BOSS_Y] = pointOf(bossAt, [VIEW.boss.x, VIEW.boss.y]);
-    const DURATION = 1;
+    const DURATION_MS = 1000;
     const [X, Y] = pointOf(hero, [BOSS_X - 90, BOSS_Y + 130]);
     RUNTIME.command({
         type: 'arrange',
@@ -93,8 +99,8 @@ async function boss({
             originY: BOSS_Y,
             targetX: X,
             targetY: Y,
-            duration: DURATION,
-            timer: DURATION * (1 - Number(progress)),
+            durationMs: DURATION_MS,
+            timerMs: DURATION_MS * (1 - Number(progress)),
         },
     });
     readFrame(BYTES, VIEW);
@@ -116,6 +122,9 @@ async function boss({
         dispose() {
             SCENE.exit();
             RUNTIME.close();
+            HUD.shown = false;
+            HUD.parts.elements.texts.replaceChildren();
+            STAGE.dispose();
         },
     };
 }
@@ -134,7 +143,10 @@ async function intro() {
             showIntro(FILM, SCENE.state());
         },
         state: () => ({ film: SCENE.state(), draws: STAGE.stats.snapshot() }),
-        dispose() {},
+        dispose() {
+            FILM.dispose();
+            STAGE.dispose();
+        },
     };
 }
 
@@ -152,10 +164,26 @@ function standIn(scene) {
     return { x: PAST_BOSS && side > 0.1 ? -0.6 : AROUND, y: -1, fast: false };
 }
 
+// 고정 장면은 입력을 직접 한 프레임씩 보내 실제 실행과 같은 이동 규칙으로 재현한다.
+function previewWalk(scene, graves, at) {
+    const navigation = new Navigation(scene, graves, at);
+    let pendingMs = 0;
+    return {
+        frame(dt, move) {
+            pendingMs += dt * 1000;
+            while (pendingMs + 1e-8 >= STEP_MS) {
+                navigation.advance(move, STEP_MS);
+                pendingMs -= STEP_MS;
+            }
+            return navigation.sample();
+        },
+    };
+}
+
 async function ending({ graves = '9' }) {
     const STAGE = await openStage();
     const FILM = new FilmUi(document.querySelector('#film'));
-    const SCENE = new EndingScene(STAGE);
+    const SCENE = new EndingScene(STAGE, previewWalk('ending'));
     const RECORDS = createRecords(Number(graves), true);
     SCENE.enter(NAME);
     FILM.shown = true;
@@ -167,14 +195,21 @@ async function ending({ graves = '9' }) {
             showEnding(FILM, SCENE, RECORDS, false);
         },
         state: () => ({ part: SCENE.part, time: SCENE.time, draws: STAGE.stats.snapshot() }),
-        dispose() {},
+        dispose() {
+            FILM.dispose();
+            STAGE.dispose();
+        },
     };
 }
 
 async function village({ x = '560', y = '576', graves = '0', champion = '' }) {
     const STAGE = await openStage();
     const RECORDS = createRecords(Number(graves), Boolean(champion));
-    const SCENE = new VillageScene(STAGE, RECORDS);
+    const SCENE = new VillageScene(
+        STAGE,
+        RECORDS,
+        previewWalk('village', Number(graves), { x: Number(x), y: Number(y) }),
+    );
     const UI = new VillageUi(document.querySelector('#village'), SCENE.labels);
     SCENE.enter({ x: Number(x), y: Number(y) });
     UI.shown = true;
@@ -185,7 +220,10 @@ async function village({ x = '560', y = '576', graves = '0', champion = '' }) {
             UI.update(SCENE, RECORDS, { fade: 0, touch: false, dt: 0 });
         },
         state: () => ({ nearby: SCENE.nearby, draws: STAGE.stats.snapshot() }),
-        dispose() {},
+        dispose() {
+            UI.dispose();
+            STAGE.dispose();
+        },
     };
 }
 

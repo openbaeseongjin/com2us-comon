@@ -14,6 +14,8 @@
 
 ## 이름과 제목
 
+커밋 전에 [제품 버전 기준](../../../../be-a-hero-boss/source/README.md#제품-버전)을 적용한다. PR 본문에는 버전을 올리거나 유지한 이유를 한 줄로 적는다. 이 팀은 기존 Pages 주소를 사용하고 BLOOM Nightly 자동 태그를 발행하지 않는다.
+
 브랜치는 `feature/parry`, `fix/touch-input`, `docs/team-guide`처럼 영문으로 작업 목적을 드러낸다. 커밋과 PR 제목은 `feat: 패링 효과 개선`, `fix: 터치 해제 시 이동 멈춤`, `docs: 팀 작업 안내 정리`처럼 영문 유형 뒤에 한국어로 변경 목적을 적는다.
 
 ## 요청과 결과

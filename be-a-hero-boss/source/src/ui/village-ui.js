@@ -26,6 +26,10 @@ export class VillageUi {
     #panel = null;
     #noticeAge = 0;
     #submitting = false;
+    #listeners = new AbortController();
+    #panelListeners;
+    #focusFrame;
+    #submitTimer;
 
     /** @param {HTMLElement} root index.html의 #village */
     constructor(root, labels) {
@@ -40,9 +44,19 @@ export class VillageUi {
             return { ...label, el: EL, subtitle: SUBTITLE };
         });
         const { entry: ENTRY, rows: ROWS } = this.parts.elements;
-        addEventListener('keydown', (event) => this.#key(event), { capture: true });
+        const { signal } = this.#listeners;
+        addEventListener('keydown', (event) => this.#key(event), { capture: true, signal });
         ENTRY.maxLength = NAME_LIMIT;
-        ROWS.addEventListener('scroll', () => this.#countRows());
+        ROWS.addEventListener('scroll', () => this.#countRows(), { signal });
+    }
+
+    dispose() {
+        this.#listeners.abort();
+        this.shown = false;
+        this.parts.elements.labels.replaceChildren();
+        this.parts.elements.rowList.replaceChildren();
+        this.parts.elements.actions.replaceChildren();
+        this.labels.length = 0;
     }
 
     set shown(value) {
@@ -60,6 +74,8 @@ export class VillageUi {
 
     /** @param {Panel} panel @param {boolean} touch */
     open(panel, touch) {
+        this.#cancelPanel();
+        this.#panelListeners = new AbortController();
         const { rowList: LIST, actions: ACTIONS, entry: ENTRY, rows: ROWS } = this.parts.elements;
         this.#panel = panel;
         this.#submitting = false;
@@ -78,7 +94,7 @@ export class VillageUi {
                     const BUTTON = document.createElement('button');
                     BUTTON.type = 'button';
                     BUTTON.textContent = touch ? action.label.replace(/ \([^)]*\)$/, '') : action.label;
-                    BUTTON.addEventListener('click', () => this.#run(action));
+                    BUTTON.addEventListener('click', () => this.#run(action), { signal: this.#panelListeners.signal });
                     return BUTTON;
                 }),
         );
@@ -88,7 +104,7 @@ export class VillageUi {
         if (panel.entry) {
             ENTRY.value = panel.entry.value;
             // 창을 연 N 글자가 이름에 들어가지 않게 다음 화면에서 입력을 받습니다.
-            requestAnimationFrame(() => {
+            this.#focusFrame = requestAnimationFrame(() => {
                 ENTRY.focus();
                 ENTRY.select();
             });
@@ -96,9 +112,16 @@ export class VillageUi {
     }
 
     close() {
+        this.#cancelPanel();
         this.#panel = null;
         this.parts.set('shade', 'hidden', true);
         this.parts.elements.entry.blur();
+    }
+
+    #cancelPanel() {
+        this.#panelListeners?.abort();
+        cancelAnimationFrame(this.#focusFrame);
+        clearTimeout(this.#submitTimer);
     }
 
     #run(action) {
@@ -117,16 +140,17 @@ export class VillageUi {
         }
         this.#submitting = true;
         const PANEL = this.#panel;
-        const finish = () =>
-            setTimeout(() => {
+        const finish = () => {
+            this.#submitTimer = setTimeout(() => {
                 this.#submitting = false;
                 const NAME = ENTRY.value.trim();
                 if (this.#panel === PANEL && NAME) {
                     PANEL.entry.submit(NAME);
                 }
             });
+        };
         if (composing) {
-            ENTRY.addEventListener('compositionend', finish, { once: true });
+            ENTRY.addEventListener('compositionend', finish, { once: true, signal: this.#panelListeners.signal });
         } else {
             finish();
         }

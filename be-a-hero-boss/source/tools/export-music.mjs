@@ -1,6 +1,5 @@
 // Unity 판의 음악(WAV)을 AAC로 줄여 assets/에 둡니다. 인코더는 이 컴퓨터의 Chrome이나 Edge에 있는 것을 씁니다.
 // 사용법: node tools/export-music.mjs <Unity 프로젝트의 Assets/Bearo 폴더>
-/* global AudioData, AudioEncoder, OfflineAudioContext */
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';

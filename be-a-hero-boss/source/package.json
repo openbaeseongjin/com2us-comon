@@ -1,6 +1,6 @@
 {
     "name": "bearo-html",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "private": true,
     "type": "module",
     "description": "BE A HERO in the browser: village, boss fight, opening and ending",
@@ -13,7 +13,9 @@
         "motion:reference": "node tools/motion-reference.mjs",
         "build": "node tools/build.mjs",
         "build:single": "node tools/build-single.mjs",
-        "lint": "eslint . && prettier --check ."
+        "check:release": "node tools/check-release.mjs",
+        "lint": "eslint . && prettier --check .",
+        "lint:changed": "node tools/lint-changed.mjs"
     },
     "dependencies": {
         "@dimforge/rapier3d-compat": "0.21.0",
@@ -23,6 +25,7 @@
         "@eslint/js": "10.0.1",
         "esbuild": "0.28.2",
         "eslint": "10.17.0",
+        "eslint-plugin-html": "8.2.1",
         "globals": "17.15.1",
         "prettier": "3.10.3"
     }
