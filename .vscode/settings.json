@@ -1,9 +1,9 @@
 {
-  "eslint.workingDirectories": ["be-a-hero-boss/source"],
-  "eslint.validate": ["javascript", "html"],
-  "[javascript][html]": {
-    "editor.codeActionsOnSave": {
-      "source.fixAll.eslint": "explicit"
+    "eslint.workingDirectories": ["be-a-hero-boss/source"],
+    "eslint.validate": ["javascript", "html"],
+    "[javascript][html]": {
+        "editor.codeActionsOnSave": {
+            "source.fixAll.eslint": "explicit"
+        }
     }
-  }
 }
