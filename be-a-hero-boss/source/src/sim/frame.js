@@ -11,7 +11,7 @@ const BOSS_STATES = ['idle', 'windup', 'active', 'recovery'];
 
 /** 부드러운 표시를 위해 최근 몇 틱의 위치를 함께 보냅니다. */
 export const TRAIL_TICKS = 5;
-const TRAIL_FIELDS = 14;
+const TRAIL_FIELDS = 15;
 export const TRAIL_SIZE = TRAIL_TICKS * TRAIL_FIELDS;
 
 const HERO_FIELDS = [
@@ -175,6 +175,8 @@ export function pushTrail(trail, timeMs, { hero, boss }) {
             BOSS_STATES.indexOf(boss.state),
             PATTERNS.indexOf(boss.pattern),
             hero.dodge,
+            // 대기 0, 평타 양수, 스매시 음수. 0타 스매시도 대기와 구별한다.
+            hero.attack ? (hero.attack.heavy ? -1 - hero.reach : hero.chain) : 0,
         ],
         trail.length - TRAIL_FIELDS,
     );
@@ -205,7 +207,17 @@ export function applyTrail(view, timeMs) {
     BOSS.z = mix(6);
     HERO.walk = mix(7);
     // 새 동작으로 넘어갈 때 이전 동작의 시간을 섞지 않는다.
-    if (HERO.attack && T[from + 8] >= 0 && T[TO + 8] >= T[from + 8] && T[TO + 8] <= HERO.attack.time) {
+    // 다음 표본이 올 때까지 같은 view를 여러 번 그린다. 이미 보간한 attack.time과
+    // 비교하면 첫 프레임 뒤에 진행이 멎으므로 원본 기록만 기준으로 삼는다.
+    const last = T.length - TRAIL_FIELDS;
+    if (
+        HERO.attack &&
+        T[from + 8] >= 0 &&
+        T[from + 14] === T[last + 14] &&
+        T[TO + 14] === T[last + 14] &&
+        T[TO + 8] >= T[from + 8] &&
+        T[TO + 8] <= T[last + 8]
+    ) {
         HERO.attack.time = mix(8);
     }
     if (

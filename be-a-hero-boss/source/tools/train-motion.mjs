@@ -67,13 +67,58 @@ function validate(model, example) {
     assert(rms < 0.04 && worst < 0.15, example.id + ' 자세 복원 오차 초과');
 }
 
+// 주기 동작은 양 끝을 연결해 평활화한다. 공격·피격 같은 단발 동작에는 적용하지 않는다.
+function smoothCycle(frames) {
+    const count = frames.length - 1;
+    return frames.map((frame, i) => {
+        const result = structuredClone(frame);
+        let weight = 1;
+        for (let d = 1; d <= 5; d++) {
+            for (const sign of [-1, 1]) {
+                const other = frames[(i + count + d * sign) % count];
+                const w = 1 - d / 6;
+                weight += w;
+                result[0][1] += ((other[0][1] - result[0][1]) * w) / weight;
+                for (let j = 1; j < result.length; j++) {
+                    result[j] = new three.Quaternion()
+                        .fromArray(result[j])
+                        .slerp(new three.Quaternion().fromArray(other[j]), w / weight)
+                        .toArray();
+                }
+            }
+        }
+        return result;
+    });
+}
+
 for (const name of ['knight', 'warden']) {
     const boss = name === 'warden';
     const source = boss ? rigs.boss : rigs.hero;
-    const { rig, convert } = makeSkeleton(source, boss, references.idle.frames[0]);
     const models = {};
-    for (const [id, clip] of Object.entries({ ...references, ...combatClips(source, boss, references) })) {
-        const frames = clip.frames.map((frame, k) => {
+    const combat = combatClips(source, boss, references);
+    const neutral = combat.idle ?? references.idle;
+    const { rig, convert } = makeSkeleton(source, boss, neutral.frames[0], !combat.idle);
+    for (const [id, clip] of Object.entries({ ...references, ...combat })) {
+        const samples = id === 'run' || id === 'idle' ? smoothCycle(clip.frames) : clip.frames;
+        const frames = samples.map((frame, k) => {
+            // 맨손 조깅의 팔 흔들림을 그대로 쓰면 정지할 때 검이 얼굴 앞을 가로지른다.
+            if (!boss && id === 'run') {
+                const running = new three.Quaternion();
+                const standing = new three.Quaternion();
+                const parent = new three.Quaternion();
+                for (const joint of ['Body', 'Torso', 'Arm R', 'Forearm R', 'Weapon']) {
+                    const index = 1 + source.joints.findIndex((j) => j.name === joint);
+                    assert(index > 0, joint);
+                    running.multiply(new three.Quaternion().fromArray(frame[index]));
+                    standing.multiply(new three.Quaternion().fromArray(neutral.frames[0][index]));
+                    const target = running.clone();
+                    if (joint !== 'Body' && joint !== 'Torso') {
+                        target.slerp(standing, 0.78);
+                        frame[index] = parent.clone().invert().multiply(target).toArray();
+                    }
+                    parent.copy(target);
+                }
+            }
             // 발바닥 고정과 공중 자세가 전환될 때 허리 높이의 불연속을 완화한다.
             if (id === 'land' || id === 'takeoff') {
                 const points = clip.frames.slice(Math.max(0, k - 4), k + 5);
@@ -91,7 +136,7 @@ for (const name of ['knight', 'warden']) {
                     .toArray();
                 return convert(adjusted, true).data;
             }
-            return convert(frame, Object.hasOwn(references, id)).data;
+            return convert(frame, !Object.hasOwn(combat, id)).data;
         });
         const example = { id, goal: [0], durationMs: clip.seconds * 1000, frames };
         const model = fit(rig, example);

@@ -70,7 +70,9 @@ function capture() {
 }
 
 const library = {};
-for (const clip of animations.filter((c) => /^[12]H_Melee_Attack_|^Hit_B$|^Spellcast_Raise$/.test(c.name))) {
+for (const clip of animations.filter((c) =>
+    /^[12]H_Melee_Attack_|^(Hit_B|Spellcast_Raise|Walking_B|2H_Melee_Idle)$/.test(c.name),
+)) {
     const seconds = play(clip.name);
     const intervals = Math.round(seconds * 60);
     library[clip.name] = Array.from({ length: intervals + 1 }, (_, i) => {

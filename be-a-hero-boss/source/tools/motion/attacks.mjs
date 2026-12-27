@@ -88,7 +88,17 @@ function pose(source, name, phase, boss) {
             p[j].premultiply(correction);
         }
     }
-    if (name.startsWith(two)) {
+    if (name === 'Walking_B') {
+        // 다리는 보행 궤적을 따르고, 양손과 검은 같은 좌표계에서 대검을 지탱한다.
+        const stance = sample('2H_Melee_Idle', phase);
+        for (const i of [2, 5, 6, 7, 11, 12, 15]) {
+            p[i] = stance[targetJoints.indexOf(i)];
+        }
+        for (const i of [3, 4, 9, 10, 13, 14]) {
+            p[i].slerp(q(), 0.42);
+        }
+    }
+    if (name.startsWith(two) || name === 'Walking_B' || name === '2H_Melee_Idle') {
         grip(p, source);
     }
     const position = (j) => v(...source.joints[j].position);
@@ -178,7 +188,14 @@ export function combatClips(source, boss, refs) {
     if (!boss) {
         return heroClips(source, refs);
     }
-    const result = {};
+    const cycle = [
+        [0, 0],
+        [1, 1],
+    ];
+    const result = {
+        idle: record(source, true, 2, '2H_Melee_Idle', cycle),
+        run: record(source, true, 1.2, 'Walking_B', cycle),
+    };
     // 검을 빼기 시작하는 지점과 타격 종료 지점을 세 구간이 공유한다.
     function attack(pattern, name, windup, active, recovery) {
         const spec = BOSS_ATTACKS[pattern];

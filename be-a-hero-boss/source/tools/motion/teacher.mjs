@@ -1,7 +1,7 @@
 import * as T from 'three';
 
 // 관절 번호, 중심 오프셋, 길이, 반지름(m), 질량(kg)
-export function makeSkeleton(source, boss, neutral) {
+export function makeSkeleton(source, boss, neutral, external) {
     const scale = boss ? 1.42 / 0.84 : 1;
     const spec = [
         [1, 0, 0.29, 0.14, 9],
@@ -53,7 +53,7 @@ export function makeSkeleton(source, boss, neutral) {
             }
         }
     }
-    const rest = convert(neutral, true);
+    const rest = convert(neutral, external);
     const rig = spec.map(([j, offset, length, radius, mass], i) => ({
         name: source.joints[j].name,
         parent: j === 2 ? 0 : spec.findIndex((row) => row[0] === source.joints[j].parent),
