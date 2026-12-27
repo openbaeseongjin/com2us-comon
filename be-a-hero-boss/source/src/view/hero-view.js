@@ -1,4 +1,4 @@
-import { ATTACKS, SMASH } from '../sim/core.js';
+import { ATTACKS, SMASH, DODGE_MS, HERO_HURT_MS, PARRY_FLASH_MS } from '../sim/core.js';
 import { PoseWriter } from './rig.js';
 import {
     approach,
@@ -14,10 +14,7 @@ import {
     turn,
 } from './space.js';
 
-const DODGE_SECONDS = 0.22;
-const HURT_SECONDS = 0.25;
-const PARRY_FLASH_SECONDS = 0.35;
-const FADE_SECONDS = 0.3;
+const FADE_MS = 300;
 const GLOW = {
     hurt: [1.1, 0.18, 0.1],
     parry: [1.2, 0.95, 0.35],
@@ -33,7 +30,7 @@ export class HeroView {
     #wantedHeading = 0;
     #hipHeading = 0;
     #capeSway = 0;
-    #endedFor = 0;
+    #endedForMs = 0;
 
     /** @param {import('./rig.js').CharacterRig} rig @param {{ value: import('three').Color }} glow */
     constructor(rig, glow) {
@@ -45,7 +42,7 @@ export class HeroView {
         this.rig.reset();
         placeInto(this.#previous, hero.x, hero.y);
         this.#heading = this.#wantedHeading = headingOf(hero.angle);
-        this.#hipHeading = this.#capeSway = this.#endedFor = 0;
+        this.#hipHeading = this.#capeSway = this.#endedForMs = 0;
     }
 
     tick(view, dt, motion) {
@@ -65,10 +62,10 @@ export class HeroView {
             STATUS === 'fighting' &&
             !HERO.attack &&
             !HERO.reaction &&
-            !HERO.dodge &&
-            !HERO.parry &&
-            !HERO.parryRecovery &&
-            !HERO.parryFlash &&
+            !HERO.dodgeMs &&
+            !HERO.parryMs &&
+            !HERO.parryRecoveryMs &&
+            !HERO.parryFlashMs &&
             HERO.air <= 1;
         if (!freeMove) {
             this.#wantedHeading = headingOf(HERO.attack?.angle ?? HERO.angle);
@@ -83,7 +80,7 @@ export class HeroView {
             return;
         }
 
-        const MOVING = PACE * PACE > 0.2 && HERO.dodge <= 0;
+        const MOVING = PACE * PACE > 0.2 && HERO.dodgeMs <= 0;
         const STEP = HERO.walk * 1.35;
         let stride = 0;
         let wantedHip = 0;
@@ -101,7 +98,7 @@ export class HeroView {
         turn(0, this.#hipHeading, 0, this.rig.joints.hips.quaternion);
         this.#capeSway = lerp(this.#capeSway, Math.min(48, PACE * 5.5), approach(9, dt));
 
-        this.#stand(view.time, MOVING, STEP, stride);
+        this.#stand(view.timeMs / 1000, MOVING, STEP, stride);
         if (STATUS === 'dead') {
             this.#fall();
         } else if (STATUS === 'won') {
@@ -109,16 +106,16 @@ export class HeroView {
             this.#writer.speed = 5;
         } else if (HERO.air) {
             this.#airborne(HERO);
-        } else if (HERO.dodge > 0) {
-            this.#roll(1 - HERO.dodge / DODGE_SECONDS);
-        } else if (HERO.parry > 0 || HERO.parryFlash > 0) {
-            this.#guard(HERO.parryFlash > 0 ? 1 : 0.4);
+        } else if (HERO.dodgeMs > 0) {
+            this.#roll(1 - HERO.dodgeMs / DODGE_MS);
+        } else if (HERO.parryMs > 0 || HERO.parryFlashMs > 0) {
+            this.#guard(HERO.parryFlashMs > 0 ? 1 : 0.4);
         } else if (HERO.attack) {
             this.#swing(HERO.attack, stride, HERO.reach);
             this.#combo(HERO);
-        } else if (HERO.parryRecovery > 0) {
+        } else if (HERO.parryRecoveryMs > 0) {
             this.#writer.set('armR', -52, 28).set('torso', 14, 12);
-        } else if (HERO.landing > 0) {
+        } else if (HERO.landingMs > 0) {
             this.#writer
                 .offset(0, -0.24, 0)
                 .set('body', 24)
@@ -151,7 +148,7 @@ export class HeroView {
     }
 
     #combo(HERO) {
-        const p = HERO.attack.time / HERO.attack.duration;
+        const p = HERO.attack.timeMs / HERO.attack.durationMs;
         const w = this.#writer;
         if (!HERO.attack.heavy) {
             if (HERO.chain === 2) {
@@ -170,7 +167,7 @@ export class HeroView {
         } else {
             const i = HERO.reach,
                 skill = SMASH[i],
-                f = smooth(clamp01((HERO.attack.time - skill.start + 0.05) / (skill.end - skill.start + 0.05)));
+                f = smooth(clamp01((HERO.attack.timeMs - skill.startMs + 50) / (skill.endMs - skill.startMs + 50)));
             if (i === 1 || i === 5) {
                 w.set('body', i === 1 ? 21 : 36)
                     .set('torso', 16, -43)
@@ -259,19 +256,19 @@ export class HeroView {
         this.#writer.speed = 60;
     }
 
-    #swing({ heavy, time, duration }, stride, move) {
+    #swing({ heavy, timeMs, durationMs }, stride, move) {
         const WEAPON = heavy ? SMASH[move] : ATTACKS.light;
         const REACH = heavy ? 125 : 88;
         let swing;
-        if (time < WEAPON.start) {
-            swing = lerp(0.25, 1, smooth(clamp01(time / WEAPON.start)));
-        } else if (time < WEAPON.end) {
-            swing = lerp(1, -1, smooth(clamp01((time - WEAPON.start) / (WEAPON.end - WEAPON.start))));
+        if (timeMs < WEAPON.startMs) {
+            swing = lerp(0.25, 1, smooth(clamp01(timeMs / WEAPON.startMs)));
+        } else if (timeMs < WEAPON.endMs) {
+            swing = lerp(1, -1, smooth(clamp01((timeMs - WEAPON.startMs) / (WEAPON.endMs - WEAPON.startMs))));
         } else {
-            swing = -1 + (0.35 * (time - WEAPON.end)) / (duration - WEAPON.end);
+            swing = -1 + (0.35 * (timeMs - WEAPON.endMs)) / (durationMs - WEAPON.endMs);
         }
         this.#writer
-            .offset(0, -0.06, time >= WEAPON.start ? 0.1 : -0.04)
+            .offset(0, -0.06, timeMs >= WEAPON.startMs ? 0.1 : -0.04)
             .set('torso', 9, swing * REACH * 0.42)
             .set('head', 0, -swing * REACH * 0.34)
             .set('armR', -82 - (heavy ? 12 * swing : 0), swing * REACH * 0.62)
@@ -284,17 +281,17 @@ export class HeroView {
 
     #shine(hero, status, dt) {
         let color = GLOW.dodge;
-        let strength = hero.dodge > 0 ? 1 : 0;
-        if (hero.hurt > 0) {
+        let strength = hero.dodgeMs > 0 ? 1 : 0;
+        if (hero.hurtMs > 0) {
             color = GLOW.hurt;
-            strength = hero.hurt / HURT_SECONDS;
-        } else if (hero.parryFlash > 0) {
+            strength = hero.hurtMs / HERO_HURT_MS;
+        } else if (hero.parryFlashMs > 0) {
             color = GLOW.parry;
-            strength = (hero.parryFlash / PARRY_FLASH_SECONDS) * 0.5;
+            strength = (hero.parryFlashMs / PARRY_FLASH_MS) * 0.5;
         }
         // 싸움이 끝나면 규칙이 멈추므로 마지막 번쩍임은 여기서 지웁니다.
-        this.#endedFor = status === 'fighting' ? 0 : this.#endedFor + dt;
-        strength *= 0.65 * clamp01(1 - this.#endedFor / FADE_SECONDS);
+        this.#endedForMs = status === 'fighting' ? 0 : this.#endedForMs + dt * 1000;
+        strength *= 0.65 * clamp01(1 - this.#endedForMs / FADE_MS);
         this.glow.value.setRGB(...color.map((channel) => toLinear(channel * strength)));
     }
 }

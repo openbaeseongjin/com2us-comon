@@ -30,7 +30,7 @@ export class VillageMode {
     /** @param {import('../main.js').Game} game */
     constructor(game) {
         this.game = game;
-        this.scene = new VillageScene(game.stage, game.records);
+        this.scene = new VillageScene(game.stage, game.records, game.walk);
         this.ui = new VillageUi(document.querySelector('#village'), this.scene.labels);
         const { prompt, rename, replay } = this.ui.parts.elements;
         prompt.addEventListener('click', () => this.command('interact'));
@@ -41,6 +41,7 @@ export class VillageMode {
     enter() {
         this.#fade = 1;
         this.#leavingFor = null;
+        this.game.walk.enter('village', this.game.records.data.graves.length);
         this.scene.enter();
         this.ui.shown = true;
         if (!this.game.records.data.nickname) {
@@ -49,6 +50,7 @@ export class VillageMode {
     }
 
     exit() {
+        this.game.walk.leave();
         this.ui.shown = false;
     }
 

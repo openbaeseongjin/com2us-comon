@@ -1,11 +1,14 @@
 import * as THREE from 'three';
 import RAPIER from '../../vendor/rapier.js';
 import { createMotionController, createMotionRig, driveMotionRig } from '../../vendor/gamekit/motion-matching.js';
-import { REACTION_SECONDS } from '../sim/core.js';
-import { STEP_SECONDS } from '../sim/frame.js';
-import { SUBSTEPS } from '../sim/physics.js';
+import { REACTION_MS, DODGE_MS, LANDING_MS } from '../sim/core.js';
+import { STEP_MS } from '../sim/frame.js';
+import { PHYSICS_HZ } from '../sim/physics.js';
 
-const DT = STEP_SECONDS / SUBSTEPS;
+const DT_MS = 1000 / PHYSICS_HZ;
+// 망토가 목표 각도에 접근하는 시간 상수. 물리 주기가 달라져도 감쇠 시간을 유지한다.
+const CAPE_RESPONSE_MS = 70.7;
+const CAPE_BLEND = 1 - Math.exp(-DT_MS / CAPE_RESPONSE_MS);
 const REACTIONS = ['', 'hit', 'knock', 'rise'];
 const AIR = ['', 'takeoff', 'air1', 'air2', 'air3', 'air', 'air3'];
 const GOAL = [0];
@@ -13,36 +16,36 @@ const GOAL = [0];
 function selectHero(actor, h, moving) {
     if (h.air) {
         const id = h.air === 1 && h.vz < 4 ? 'air' : AIR[h.air];
-        actor.drive(id, id === 'takeoff' ? 0.32 : 0);
-    } else if (h.dodge > 0) {
-        actor.drive('roll', 0.22);
-    } else if (h.parry > 0 || h.parryFlash > 0 || h.parryRecovery > 0) {
+        actor.drive(id, id === 'takeoff' ? 320 : 0);
+    } else if (h.dodgeMs > 0) {
+        actor.drive('roll', DODGE_MS);
+    } else if (h.parryMs > 0 || h.parryFlashMs > 0 || h.parryRecoveryMs > 0) {
         actor.drive('parry');
     } else if (h.attack) {
-        actor.drive(h.attack.heavy ? 'smash' + h.reach : 'light' + h.chain, h.attack.duration, h.attack.time);
-    } else if (h.landing > 0) {
-        actor.drive('land', 0.22);
+        actor.drive(h.attack.heavy ? 'smash' + h.reach : 'light' + h.chain, h.attack.durationMs, h.attack.timeMs);
+    } else if (h.landingMs > 0) {
+        actor.drive('land', LANDING_MS);
     } else {
         actor.drive(moving ? 'run' : 'idle');
     }
 }
 function selectBoss(actor, b, moving) {
     if (b.parried) {
-        actor.drive('stagger', b.duration, b.duration - b.timer);
+        actor.drive('stagger', b.durationMs, b.durationMs - b.timerMs);
     } else if (b.state !== 'idle') {
-        actor.drive(b.pattern + '-' + b.state, b.duration, b.duration - b.timer);
+        actor.drive(b.pattern + '-' + b.state, b.durationMs, b.durationMs - b.timerMs);
     } else {
         actor.drive(moving ? 'run' : 'idle');
     }
 }
 class MotionBody {
     #controllers = new Map();
-    #cursor = 0;
-    #duration = 0;
-    #lastTime = 0;
+    #cursorMs = 0;
+    #durationMs = 0;
+    #lastTimeMs = 0;
     #previousX;
     #previousY;
-    #movingFor = 0;
+    #movingForMs = 0;
     #blend = 0;
     #cape = -0.28;
     alpha = 0;
@@ -70,26 +73,26 @@ class MotionBody {
     step(body, rate, first) {
         this.rate = rate;
         // 같은 위치가 잠깐 반복되어도 걷기 주기를 처음부터 다시 시작하지 않는다.
-        this.#movingFor = Math.max(0, this.#movingFor - DT);
+        this.#movingForMs = Math.max(0, this.#movingForMs - DT_MS);
         if (first) {
             if (
                 this.#previousX !== undefined &&
                 Math.hypot(body.x - this.#previousX, body.y - this.#previousY) > 0.12
             ) {
-                this.#movingFor = STEP_SECONDS + 2 * DT;
+                this.#movingForMs = STEP_MS + 2 * DT_MS;
             }
             this.#previousX = body.x;
             this.#previousY = body.y;
         }
         if (body.reaction) {
-            this.drive(REACTIONS[body.reaction], REACTION_SECONDS[body.reaction], body.reactionTime);
+            this.drive(REACTIONS[body.reaction], REACTION_MS[body.reaction], body.reactionTimeMs);
         } else {
-            this.select(this, body, this.#movingFor > 0);
+            this.select(this, body, this.#movingForMs > 0);
         }
         if (this.action !== 'run') {
-            this.#movingFor = 0;
+            this.#movingForMs = 0;
         }
-        this.#cape += ((this.action === 'run' ? -0.74 : -0.28) - this.#cape) * 0.21;
+        this.#cape += ((this.action === 'run' ? -0.74 : -0.28) - this.#cape) * CAPE_BLEND;
     }
 
     // 이동은 전투 월드가 처리한다. 여기서는 맞은 쪽 어깨와 팔이 뒤늦게 따라오는 회전만 더한다.
@@ -98,18 +101,19 @@ class MotionBody {
         this.side = side;
     }
 
-    drive(id, duration = 0, time = 0) {
+    drive(id, durationMs = 0, timeMs = 0) {
         const model = this.models[id];
         if (!this.#controllers.has(id)) {
-            if (!model || model.driveHz !== 60) {
-                throw new Error('60Hz 동작 모델 확인 필요: ' + id);
+            if (!model || model.driveHz !== PHYSICS_HZ) {
+                throw new Error(String(PHYSICS_HZ) + 'Hz 동작 모델 확인 필요: ' + id);
             }
             this.#controllers.set(id, createMotionController(model));
         }
         const controller = this.#controllers.get(id);
         const loop = id === 'run' || id === 'idle' || id === 'air';
-        const restart = id !== this.action || time + 0.02 < this.#lastTime || (loop && this.#cursor >= this.#duration);
-        this.#lastTime = time;
+        const restart =
+            id !== this.action || timeMs + 20 < this.#lastTimeMs || (loop && this.#cursorMs >= this.#durationMs);
+        this.#lastTimeMs = timeMs;
         if (restart) {
             // 동작 전환 때만 직전 목표를 이어 받는다. 다음 공격과 피격은 지연시키지 않는다.
             this.#blend =
@@ -121,8 +125,8 @@ class MotionBody {
                 }
             }
             this.action = id;
-            this.#duration = controller.start(GOAL).durationMs;
-            this.#cursor = 0;
+            this.#durationMs = controller.start(GOAL).durationMs;
+            this.#cursorMs = 0;
         }
         const { bodies } = this.physical;
         for (const [i, b] of bodies.entries()) {
@@ -140,23 +144,26 @@ class MotionBody {
             this.actual[j + 6] = q.w * sign;
         }
         // 기술별 판정 시간과 보스 단계별 예고 시간에 맞춰 모델 시계를 조정한다.
-        const scale = this.#duration / (duration || this.#duration / 1000);
-        const desired = Math.min(this.#duration, Math.max(time * scale, this.#cursor + DT * this.rate * scale));
-        const { pose } = controller.step(Math.max(0.001, desired - this.#cursor), this.actual);
-        this.#cursor = desired;
-        this.#blend = Math.max(0, this.#blend - DT / 0.15);
+        const scale = this.#durationMs / (durationMs || this.#durationMs);
+        const desired = Math.min(
+            this.#durationMs,
+            Math.max(timeMs * scale, this.#cursorMs + DT_MS * this.rate * scale),
+        );
+        const { pose } = controller.step(Math.max(0.001, desired - this.#cursorMs), this.actual);
+        this.#cursorMs = desired;
+        this.#blend = Math.max(0, this.#blend - DT_MS / 150);
         const weight = THREE.MathUtils.smoothstep(this.#blend, 0, 1);
         for (const [i, g] of this.goals.entries()) {
             g.center.fromArray(pose, 7 * i).lerp(g.from, weight);
             g.rotation.fromArray(pose, 7 * i + 3).slerp(g.facing, weight);
             this.#lead
                 .subVectors(g.center, g.previous)
-                .multiplyScalar(restart ? 0 : (model.drive.leadMs || 0) / (DT * 1000))
+                .multiplyScalar(restart ? 0 : (model.drive.leadMs || 0) / DT_MS)
                 .clampLength(0, 0.2);
             g.previous.copy(g.center);
             g.center.add(this.#lead);
         }
-        const loose = id === 'knock' ? THREE.MathUtils.clamp(1 - this.#cursor / 460, 0, 1) : 0;
+        const loose = id === 'knock' ? THREE.MathUtils.clamp(1 - this.#cursorMs / 460, 0, 1) : 0;
         const drive = model.drive;
         driveMotionRig(
             bodies,
@@ -210,10 +217,10 @@ class MotionBody {
 
 // 판정 월드와 분리된 자세 전용 월드. 두 골격은 바닥과만 충돌하고 루트 이동은 전투 규칙이 맡는다.
 export class BattleMotion {
-    #pending = 0;
+    #pendingMs = 0;
     #world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
     constructor({ hero, boss }) {
-        this.#world.timestep = DT;
+        this.#world.timestep = DT_MS / 1000;
         this.#world.createCollider(
             RAPIER.ColliderDesc.cuboid(10, 0.1, 10).setTranslation(0, -0.1, 0).setCollisionGroups(0x20001),
         );
@@ -234,17 +241,17 @@ export class BattleMotion {
         if (view.status !== 'fighting' || view.state === 'paused') {
             return;
         }
-        this.#pending += dt;
+        this.#pendingMs += dt * 1000;
         const rate = dt ? actionDt / dt : 1;
         let first = true;
-        while (this.#pending + 1e-8 >= DT) {
+        while (this.#pendingMs + 1e-8 >= DT_MS) {
             this.hero.step(view.hero, rate, first);
             this.boss.step(view.boss, rate, first);
             first = false;
             this.#world.step();
-            this.#pending -= DT;
+            this.#pendingMs -= DT_MS;
         }
-        this.hero.alpha = this.boss.alpha = Math.max(0, this.#pending / DT);
+        this.hero.alpha = this.boss.alpha = Math.max(0, this.#pendingMs / DT_MS);
     }
 
     dispose() {

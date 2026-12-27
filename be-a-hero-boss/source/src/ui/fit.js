@@ -6,6 +6,6 @@ export function fitScreen(stage) {
         const UNIT = Math.max(innerHeight / 1080, Math.min(innerWidth, innerHeight) < 500 ? 0.6 : 0.55);
         document.documentElement.style.setProperty('--u', `${UNIT}px`);
     };
-    addEventListener('resize', resize);
+    addEventListener('resize', resize, { signal: stage.signal });
     resize();
 }

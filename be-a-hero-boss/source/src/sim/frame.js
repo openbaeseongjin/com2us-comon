@@ -1,16 +1,20 @@
 // 시뮬레이션과 화면이 주고받는 고정 길이 표본의 형식입니다. 두 쪽이 이 파일 하나만 봅니다.
+import { tickTime } from '../../vendor/gamekit/deterministic.js';
 import { PATTERNS } from './core.js';
 
 export const TICK_RATE = 20;
-export const STEP_SECONDS = 1 / TICK_RATE;
-export const STEP_MS = 1000 / TICK_RATE;
+export const TICK_TIME = tickTime({ tickRate: TICK_RATE });
+export const STEP_MS = TICK_TIME.stepMs;
+export const STEP_SECONDS = STEP_MS / 1000;
+export const DISPLAY_DELAY_MS = STEP_MS + 10;
+export const HIT_STOP_SPEED = 0.1;
 
 export const GAME_STATES = ['title', 'playing', 'paused', 'dead', 'won'];
 const BATTLE_STATUSES = ['fighting', 'dead', 'won'];
 const BOSS_STATES = ['idle', 'windup', 'active', 'recovery'];
 
 /** 부드러운 표시를 위해 최근 몇 틱의 위치를 함께 보냅니다. */
-export const TRAIL_TICKS = 5;
+export const TRAIL_TICKS = TICK_TIME.ceilTicks(200) + 1;
 const TRAIL_FIELDS = 15;
 export const TRAIL_SIZE = TRAIL_TICKS * TRAIL_FIELDS;
 
@@ -18,46 +22,46 @@ const HERO_FIELDS = [
     'poise',
     'maxPoise',
     'reaction',
-    'reactionTime',
+    'reactionTimeMs',
     'z',
     'vz',
     'air',
-    'landing',
+    'landingMs',
     'chain',
     'reach',
     'follow',
-    'tired',
-    'chainTime',
+    'tiredMs',
+    'chainTimeMs',
     'x',
     'y',
     'hp',
     'maxHp',
     'stamina',
     'angle',
-    'dodge',
+    'dodgeMs',
     'dodgeX',
     'dodgeY',
-    'parry',
-    'parryRecovery',
-    'parryCooldown',
-    'parryFlash',
-    'invulnerable',
-    'hurt',
+    'parryMs',
+    'parryRecoveryMs',
+    'parryCooldownMs',
+    'parryFlashMs',
+    'invulnerableMs',
+    'hurtMs',
     'walk',
 ];
 const BOSS_FIELDS = [
     'poise',
     'maxPoise',
     'reaction',
-    'reactionTime',
+    'reactionTimeMs',
     'z',
     'x',
     'y',
     'hp',
     'maxHp',
     'angle',
-    'timer',
-    'duration',
+    'timerMs',
+    'durationMs',
     'phase',
     'combo',
     'originX',
@@ -65,13 +69,13 @@ const BOSS_FIELDS = [
     'targetX',
     'targetY',
     'waveRadius',
-    'hurt',
+    'hurtMs',
 ];
 const HEADER = 6;
 const FRAME_LENGTH = HEADER + 5 + HERO_FIELDS.length + 4 + BOSS_FIELDS.length + 3 + TRAIL_SIZE;
 export const FRAME_BYTES = FRAME_LENGTH * Float64Array.BYTES_PER_ELEMENT;
 
-export function writeFrame(bytes, { sequence, timeMs, state, stateTimeMs, hitStopMs, battle, trail }) {
+export function writeFrame(bytes, { sequence, sampleTimeMs, state, stateTimeMs, hitStopMs, battle, trail }) {
     const OUT = new Float64Array(bytes.buffer, bytes.byteOffset, FRAME_LENGTH);
     const { hero: HERO, boss: BOSS } = battle;
     let i = 0;
@@ -79,12 +83,12 @@ export function writeFrame(bytes, { sequence, timeMs, state, stateTimeMs, hitSto
         OUT[i++] = value;
     };
     put(sequence);
-    put(timeMs);
+    put(sampleTimeMs);
     put(GAME_STATES.indexOf(state));
     put(stateTimeMs);
     put(hitStopMs);
     put(BATTLE_STATUSES.indexOf(battle.status));
-    put(battle.time);
+    put(battle.timeMs);
     put(battle.hitsTaken);
     put(battle.parries);
     put(battle.damageDealt);
@@ -92,8 +96,8 @@ export function writeFrame(bytes, { sequence, timeMs, state, stateTimeMs, hitSto
     for (const NAME of HERO_FIELDS) {
         put(HERO[NAME]);
     }
-    put(HERO.attack?.time ?? 0);
-    put(HERO.attack?.duration ?? 0);
+    put(HERO.attack?.timeMs ?? 0);
+    put(HERO.attack?.durationMs ?? 0);
     put(HERO.attack?.angle ?? 0);
     put(HERO.attack?.heavy ? 1 : 0);
     for (const NAME of BOSS_FIELDS) {
@@ -107,16 +111,16 @@ export function writeFrame(bytes, { sequence, timeMs, state, stateTimeMs, hitSto
     }
 }
 
-/** 화면이 읽는 전투 상태. 필드 이름과 단위(px, 초)는 전투 규칙(core.js)과 같습니다. */
+/** 화면이 읽는 전투 상태. 필드 이름과 단위(px, ms)는 전투 규칙(core.js)과 같습니다. */
 export function createView() {
     return {
         sequence: -1,
-        timeMs: 0,
+        sampleTimeMs: 0,
         state: 'title',
         stateTimeMs: 0,
         hitStopMs: 0,
         status: 'fighting',
-        time: 0,
+        timeMs: 0,
         hitsTaken: 0,
         parries: 0,
         damageDealt: 0,
@@ -132,12 +136,12 @@ export function readFrame(bytes, view) {
     let i = 0;
     const take = () => IN[i++];
     view.sequence = take();
-    view.timeMs = take();
+    view.sampleTimeMs = take();
     view.state = GAME_STATES[take()];
     view.stateTimeMs = take();
     view.hitStopMs = take();
     view.status = BATTLE_STATUSES[take()];
-    view.time = take();
+    view.timeMs = take();
     view.hitsTaken = take();
     view.parries = take();
     view.damageDealt = take();
@@ -145,8 +149,8 @@ export function readFrame(bytes, view) {
     for (const NAME of HERO_FIELDS) {
         HERO[NAME] = take();
     }
-    const [TIME, DURATION, ANGLE, HEAVY] = [take(), take(), take(), take()];
-    HERO.attack = ATTACKING ? { time: TIME, duration: DURATION, angle: ANGLE, heavy: HEAVY === 1 } : null;
+    const [TIME_MS, DURATION_MS, ANGLE, HEAVY] = [take(), take(), take(), take()];
+    HERO.attack = ATTACKING ? { timeMs: TIME_MS, durationMs: DURATION_MS, angle: ANGLE, heavy: HEAVY === 1 } : null;
     for (const NAME of BOSS_FIELDS) {
         BOSS[NAME] = take();
     }
@@ -157,11 +161,11 @@ export function readFrame(bytes, view) {
 }
 
 /** 한 틱의 위치를 기록합니다. 가장 오래된 틱이 앞에 옵니다. */
-export function pushTrail(trail, timeMs, { hero, boss }) {
+export function pushTrail(trail, sampleTimeMs, { hero, boss }) {
     trail.copyWithin(0, TRAIL_FIELDS);
     trail.set(
         [
-            timeMs,
+            sampleTimeMs,
             hero.x,
             hero.y,
             boss.x,
@@ -169,12 +173,12 @@ export function pushTrail(trail, timeMs, { hero, boss }) {
             hero.z,
             boss.z,
             hero.walk,
-            hero.attack?.time ?? -1,
-            boss.timer,
+            hero.attack?.timeMs ?? -1,
+            boss.timerMs,
             boss.waveRadius,
             BOSS_STATES.indexOf(boss.state),
             PATTERNS.indexOf(boss.pattern),
-            hero.dodge,
+            hero.dodgeMs,
             // 대기 0, 평타 양수, 스매시 음수. 0타 스매시도 대기와 구별한다.
             hero.attack ? (hero.attack.heavy ? -1 - hero.reach : hero.chain) : 0,
         ],
@@ -182,22 +186,22 @@ export function pushTrail(trail, timeMs, { hero, boss }) {
     );
 }
 
-export function fillTrail(trail, timeMs, battle) {
+export function fillTrail(trail, sampleTimeMs, battle) {
     for (let i = 0; i < TRAIL_TICKS; i++) {
-        pushTrail(trail, timeMs - (TRAIL_TICKS - 1 - i) * STEP_MS, battle);
+        pushTrail(trail, sampleTimeMs - (TRAIL_TICKS - 1 - i) * STEP_MS, battle);
     }
 }
 
-/** 기록된 틱 사이를 이어 timeMs 시각의 위치를 view.hero·view.boss에 씁니다. */
-export function applyTrail(view, timeMs) {
+/** 기록된 틱 사이를 이어 sampleTimeMs 시각의 위치를 view.hero·view.boss에 씁니다. */
+export function applyTrail(view, sampleTimeMs) {
     const { trail: T, hero: HERO, boss: BOSS } = view;
     let from = T.length - TRAIL_FIELDS * 2;
-    while (from > 0 && T[from] > timeMs) {
+    while (from > 0 && T[from] > sampleTimeMs) {
         from -= TRAIL_FIELDS;
     }
     const TO = from + TRAIL_FIELDS;
     const SPAN = T[TO] - T[from];
-    const BLEND = SPAN > 0 ? Math.min(1, Math.max(0, (timeMs - T[from]) / SPAN)) : 1;
+    const BLEND = SPAN > 0 ? Math.min(1, Math.max(0, (sampleTimeMs - T[from]) / SPAN)) : 1;
     const mix = (k) => T[from + k] + (T[TO + k] - T[from + k]) * BLEND;
     HERO.x = mix(1);
     HERO.y = mix(2);
@@ -218,7 +222,7 @@ export function applyTrail(view, timeMs) {
         T[TO + 8] >= T[from + 8] &&
         T[TO + 8] <= T[last + 8]
     ) {
-        HERO.attack.time = mix(8);
+        HERO.attack.timeMs = mix(8);
     }
     if (
         T[from + 11] === T[TO + 11] &&
@@ -226,10 +230,10 @@ export function applyTrail(view, timeMs) {
         T[from + 12] === T[TO + 12] &&
         T[TO + 12] === PATTERNS.indexOf(BOSS.pattern)
     ) {
-        BOSS.timer = mix(9);
+        BOSS.timerMs = mix(9);
         BOSS.waveRadius = mix(10);
     }
-    if (HERO.dodge > 0 && T[from + 13] >= T[TO + 13]) {
-        HERO.dodge = mix(13);
+    if (HERO.dodgeMs > 0 && T[from + 13] >= T[TO + 13]) {
+        HERO.dodgeMs = mix(13);
     }
 }

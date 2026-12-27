@@ -1,20 +1,22 @@
+import { deterministicMath } from '../../vendor/gamekit/deterministic.js';
 import RAPIER from '../../vendor/rapier.js';
 import { REACTION, clampToArena } from './core.js';
-import { STEP_SECONDS } from './frame.js';
+import { STEP_MS, TICK_RATE } from './frame.js';
 
 await RAPIER.init();
 
 export const SUBSTEPS = 3;
+export const PHYSICS_HZ = TICK_RATE * SUBSTEPS;
 const SCALE = 40; // 전투 좌표 40px = 1m. 화면의 y는 물리 공간의 z축이다.
 const HEIGHT = 0.85;
 // 파수꾼은 발판이 아니다. 도약 정점보다 높은 몸통으로 착지 중 머리에 걸리지 않게 한다.
 const BOSS_HALF_HEIGHT = 2.5;
 
 // 첫 틱에만 충격량을 가한다. 다음 틱부터는 충돌을 거친 속도를 사용한다.
-function applyRecoil(body, actor, dt) {
+function applyRecoil(body, actor, dtMs) {
     const velocity = { x: actor.pushX, y: actor.pushZ, z: actor.pushY };
     body.setGravityScale(actor.reaction === REACTION.knock ? 1 : 0, true);
-    if (actor.reactionTime <= dt && actor.reaction !== REACTION.rise) {
+    if (actor.reactionTimeMs <= dtMs && actor.reaction !== REACTION.rise) {
         const mass = body.mass();
         body.setLinvel({ x: 0, y: 0, z: 0 }, true);
         body.applyImpulse({ x: velocity.x * mass, y: velocity.y * mass, z: velocity.z * mass }, true);
@@ -23,11 +25,11 @@ function applyRecoil(body, actor, dt) {
     }
 }
 
-function readRecoil(body, actor, height, dt) {
+function readRecoil(body, actor, height, dtSeconds) {
     const position = body.translation();
     const velocity = body.linvel();
     const flying = actor.reaction === REACTION.knock && position.y > height + 0.005;
-    const damping = Math.exp(-(flying ? 1.5 : 12) * dt);
+    const damping = deterministicMath.exp(-(flying ? 1.5 : 12) * dtSeconds);
     actor.x = position.x * SCALE;
     actor.y = position.z * SCALE;
     actor.z = flying ? position.y - height : 0;
@@ -53,14 +55,15 @@ export function createPhysics() {
         origin = { x: enemy.x / SCALE, y: enemy.z + BOSS_HALF_HEIGHT, z: enemy.y / SCALE };
     }
 
-    function advance({ hero, boss: enemy }, dt = STEP_SECONDS) {
-        if (dt <= 0) {
+    function advance({ hero, boss: enemy }, dtMs = STEP_MS) {
+        if (dtMs <= 0) {
             return;
         }
-        world.timestep = dt / SUBSTEPS;
+        const dtSeconds = dtMs / 1000;
+        world.timestep = dtSeconds / SUBSTEPS;
         const airborne = Boolean(hero.air);
         const pass =
-            hero.dodge > 0 || hero.air === 3 || (hero.attack?.heavy && hero.reach === 5 && hero.attack.time < 0.32);
+            hero.dodgeMs > 0 || hero.air === 3 || (hero.attack?.heavy && hero.reach === 5 && hero.attack.timeMs < 320);
         // 구르기와 관통 공격만 몸통을 통과한다. 무기 피격은 전투 규칙이 별도로 판정한다.
         obstacle.setSensor(pass || (enemy.pattern === 'rush' && enemy.state === 'active'));
         const knocked = Boolean(enemy.reaction);
@@ -73,17 +76,17 @@ export function createPhysics() {
         player.setTranslation(start, true);
         boss.setTranslation(origin, true);
         if (knocked) {
-            applyRecoil(boss, enemy, dt);
+            applyRecoil(boss, enemy, dtMs);
         }
         if (hero.reaction) {
-            applyRecoil(player, hero, dt);
+            applyRecoil(player, hero, dtMs);
         } else {
             player.setGravityScale(airborne ? hero.gravity / 30 : 0, true);
             player.setLinvel(
                 {
-                    x: (hero.x / SCALE - start.x) / dt,
-                    y: airborne ? hero.vz : (hero.z + HEIGHT - start.y) / dt,
-                    z: (hero.y / SCALE - start.z) / dt,
+                    x: (hero.x / SCALE - start.x) / dtSeconds,
+                    y: airborne ? hero.vz : (hero.z + HEIGHT - start.y) / dtSeconds,
+                    z: (hero.y / SCALE - start.z) / dtSeconds,
                 },
                 true,
             );
@@ -100,10 +103,10 @@ export function createPhysics() {
             world.step();
         }
         if (knocked) {
-            readRecoil(boss, enemy, BOSS_HALF_HEIGHT, dt);
+            readRecoil(boss, enemy, BOSS_HALF_HEIGHT, dtSeconds);
         }
         if (hero.reaction) {
-            readRecoil(player, hero, HEIGHT, dt);
+            readRecoil(player, hero, HEIGHT, dtSeconds);
             return;
         }
         const position = player.translation();

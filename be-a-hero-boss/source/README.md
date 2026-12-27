@@ -20,7 +20,9 @@ npm start
 
 게임은 네 장면을 오갑니다. 오프닝에서 마을로 들어가고, 마을 북문을 지나면 보스전이 시작됩니다. 쓰러지면 묘지에 이름을 남긴 채 마을로 돌아오며, 이기면 왕좌까지 걷는 엔딩으로 이어집니다. 장면을 옮기는 일은 `src/main.js`가 맡습니다.
 
-보스전은 50ms마다 입력과 전투 규칙을 한 번 계산합니다(20Hz). 한 틱 안에서 Rapier 3D가 1/60초씩 세 번 움직임을 계산합니다. 화면은 최근 위치와 높이, 동작 진행도를 보간해 초당 60프레임을 목표로 그립니다.
+마을과 엔딩의 이동, 보스전은 GameKit의 시뮬레이션 호스트 하나를 공유합니다. Worker에서 50ms마다 이동과 충돌, 상호작용 가능 여부를 판정합니다. 화면은 받은 위치를 보간해 초당 60프레임을 목표로 그립니다. Worker를 쓸 수 없는 환경에서는 콘솔과 `bearoStatus().simulation`에서 실행 방식을 확인할 수 있습니다.
+
+전투 시간은 밀리초로 관리합니다. [전투 틱 설정](src/sim/frame.js)의 `TICK_RATE`는 20Hz이고, 한 틱 안에서 Rapier 3D가 1/60초씩 세 번 움직임을 계산합니다. `bearoStatus().view.timeMs`는 전투 경과 시간, `sampleTimeMs`는 화면 보간용 표본 시각입니다.
 
 몸통 충돌과 중력, 착지는 `src/sim/physics.js`가 맡습니다. 검이 닿는 범위와 패링 시간은 `src/sim/core.js`에서 판정하고, 성공했을 때 보이는 효과는 `src/view/`에서 다룹니다.
 
@@ -54,9 +56,35 @@ npm start
 
 모션을 바꾸기 전에는 `npm run motion:reference`로 [검술 기준 동작](docs/sword-motion.md)을 기록할 수 있습니다.
 
+## 제품 버전
+
+시작 화면에서 제품 버전과 빌드 ID를 함께 볼 수 있습니다. 제보할 때 두 값을 알려 주시면 같은 버전 안에서도 어떤 빌드를 플레이했는지 구분할 수 있습니다. 게임에 들어간 뒤에는 콘솔에서 `bearoStatus().product`로 확인합니다.
+
+제품 버전의 원본은 [package.json](package.json)의 `version`입니다. [BLOOM 버전 판정 순서](https://github.com/byh-playground/bloom-reference/blob/main/rules/project-management.md#version-decision)에 따라 아래에서 가장 먼저 해당하는 항목을 적용합니다.
+
+| 변경                                                      | 명령                                     |
+| --------------------------------------------------------- | ---------------------------------------- |
+| 첫 정식 출시 또는 제품 세대 전환                          | `npm version major --no-git-tag-version` |
+| 저장 형식, API, 기존 조작이나 도구 사용법이 호환되지 않음 | `npm version minor --no-git-tag-version` |
+| 호환되는 기능, 밸런스, 버그 수정                          | `npm version patch --no-git-tag-version` |
+| 외부 동작이 같은 내부 정리, 문서, CI                      | 버전 유지                                |
+
+빌드 ID는 [도구](tools/product.mjs)가 소스, 화면, 자산, 의존성 잠금 파일과 빌드 도구 내용에서 계산합니다. 같은 입력으로 만든 웹과 단일 HTML은 같은 ID를 갖습니다. 게임 저장 데이터의 형식 번호와 GameKit 배포 버전은 각자의 호환성 확인에만 씁니다.
+
 ## 빌드와 자산 갱신
 
-[GitHub Actions](../../.github/workflows/pages.yml)는 PR에서 린트와 전투 코드 구문을 검사합니다. `main`에 병합하면 검사 후 의존성을 준비하고 게임을 빌드해 `dist/`만 [GitHub Pages](https://openbaeseongjin.github.io/com2us-comon/)에 게시합니다. 첫 화면은 `dist/index.html`입니다.
+[GitHub Actions](../../.github/workflows/pages.yml)는 PR에서 바뀐 파일을 검사합니다. 로컬에서는 `BASE_SHA` 환경 변수에 비교할 기준 커밋의 전체 SHA를 넣고 `npm run lint:changed`를 실행하면 커밋된 변경을 확인할 수 있습니다. PR과 `main` 모두 웹 배포본을 빌드하고 검사합니다. `main`에서 검사를 통과한 `dist/`만 [GitHub Pages](https://openbaeseongjin.github.io/com2us-comon/)에 게시합니다.
+
+빌드 입력이 바뀌면 아래 순서로 다운로드 파일도 갱신합니다.
+
+```powershell
+npm run build
+npm run build:single
+Copy-Item -LiteralPath release/BE-A-HERO.html -Destination ../be-a-hero-boss.html -Force
+npm run check:release
+```
+
+일반 설치는 `gamekit.lock.json`에 고정한 파일과 배포 해시를 대조합니다. GameKit을 갱신할 때만 `npm run vendor -- --pin <버전> <GameKit의 project/gamekit-pin.mjs 경로>`로 잠금 파일을 다시 만듭니다.
 
 - `npm run build`는 웹 서버에 올릴 파일을 `dist/`에 만듭니다.
 - `npm run build:single`은 코드와 모델, 음악을 `release/BE-A-HERO.html` 한 파일에 담습니다. 이 파일만 옮겨도 더블클릭으로 실행할 수 있습니다.

@@ -140,6 +140,21 @@ export class PostProcess {
         this.final.uniforms.uSaturation.value = value;
     }
 
+    dispose() {
+        this.quad.geometry.dispose();
+        for (const resource of [
+            this.scene,
+            ...this.down,
+            ...this.side,
+            this.prefilter,
+            this.blur,
+            this.upsample,
+            this.final,
+        ]) {
+            resource.dispose();
+        }
+    }
+
     setSize(width, height) {
         this.scene.setSize(width, height);
         let [w, h] = [Math.max(1, width >> 1), Math.max(1, height >> 1)];

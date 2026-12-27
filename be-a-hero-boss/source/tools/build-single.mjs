@@ -4,6 +4,7 @@ import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { build } from 'esbuild';
+import { productHtml } from './product.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const OUT = path.join(ROOT, 'release', 'BE-A-HERO.html');
@@ -27,7 +28,7 @@ async function bundle(entry, options = {}) {
 
 async function pack() {
     const FILES = { [RUNTIME]: await bundle(RUNTIME), [WORKER]: await bundle(WORKER) };
-    for (const NAME of await readdir(path.join(ROOT, 'assets'))) {
+    for (const NAME of (await readdir(path.join(ROOT, 'assets'))).sort()) {
         FILES[`assets/${NAME}`] = await readFile(path.join(ROOT, 'assets', NAME));
     }
     return Object.entries(FILES).map(([name, bytes]) => ({
@@ -73,7 +74,7 @@ function replaceOnce(text, pattern, replacement) {
     return text.replace(pattern, () => replacement);
 }
 
-let html = await readFile(path.join(ROOT, 'index.html'), 'utf8');
+let html = await productHtml();
 html = replaceOnce(html, /<link rel="stylesheet"[^>]*>/, `<style>\n${STYLE}</style>`);
 html = replaceOnce(html, /\s*<script type="importmap">[\s\S]*?<\/script>/, '');
 html = replaceOnce(

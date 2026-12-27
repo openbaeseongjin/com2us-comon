@@ -1,7 +1,7 @@
 // 전투 이벤트의 불티·섬광·떠오르는 글자와, 매 프레임 그리는 예고·궤적입니다.
 // 예고 모양은 전투 규칙(core.js)의 판정 크기를 그대로 씁니다.
 import * as THREE from 'three';
-import { SMASH, ATTACKS, BOSS_ATTACKS, PARRY } from '../sim/core.js';
+import { SMASH, ATTACKS, BOSS_ATTACKS, PARRY, PARRY_FLASH_MS } from '../sim/core.js';
 import { LIGHT_SCALE } from './lights.js';
 import { Paint, directionOf, paintColor, withAlpha } from './paint.js';
 import { Particles } from './particles.js';
@@ -16,8 +16,7 @@ const TAU = Math.PI * 2;
 /** 땅에 그리는 면끼리 겹쳐 깜빡이지 않게 층마다 조금씩 띄웁니다. */
 const LAYER = new THREE.Vector3(0, 0.015, 0);
 const GROUND = 0.04;
-const PARRY_FLASH_SECONDS = 0.35;
-const IMPACT_SECONDS = 0.6;
+const IMPACT_MS = 600;
 const HEAVY_RELEASES = new Set(['smash', 'wave']);
 
 const TEXT_COLORS = {
@@ -32,7 +31,7 @@ const above = (point, height) => point.clone().setY(point.y + height);
 const along = (point, direction, distance) => point.clone().addScaledVector(direction, distance);
 
 // HeroBlade의 로컬 +Y축에서 날밑과 끝을 읽는다. 판정 부채꼴과 시각 궤적은 별개다.
-const TRAIL_SECONDS = 0.095;
+const TRAIL_MS = 95;
 const SLASH = paintColor(0.65, 1, 0.88);
 const SMASH_TRAIL = paintColor(1, 0.71, 0.27);
 const AIR_TRAIL = paintColor(0.3, 1, 0.92);
@@ -43,11 +42,11 @@ class BladeTrail {
         base: new THREE.Vector3(),
         tip: new THREE.Vector3(),
         edge: new THREE.Vector3(),
-        age: 0,
+        ageMs: 0,
     }));
     #count = 0;
     #move;
-    #time;
+    #timeMs;
     #side = new THREE.Vector3();
 
     reset() {
@@ -57,24 +56,24 @@ class BladeTrail {
     draw(paint, hero, blade, camera, dt) {
         const { attack, air, reach, chain } = hero;
         const spec = attack?.heavy ? SMASH[reach] : ATTACKS.light;
-        const swinging = attack && attack.time >= spec.start - 0.035 && attack.time <= spec.end + 0.065;
+        const swinging = attack && attack.timeMs >= spec.startMs - 35 && attack.timeMs <= spec.endMs + 65;
         const airborne = air === 2 || air === 3 || air === 4 || air === 6;
         if (!swinging && !airborne) {
             this.reset();
             return;
         }
         const move = airborne ? 'air' + air : attack.heavy ? 'smash' + reach : 'light' + chain;
-        if (move !== this.#move || attack?.time < this.#time || dt > TRAIL_SECONDS) {
+        if (move !== this.#move || attack?.timeMs < this.#timeMs || dt * 1000 > TRAIL_MS) {
             this.reset();
         }
         this.#move = move;
-        this.#time = attack?.time;
+        this.#timeMs = attack?.timeMs;
         const color = airborne ? AIR_TRAIL : attack.heavy ? SMASH_TRAIL : SLASH;
         const samples = this.#history;
         const sample = samples.pop();
         sample.base.set(0, 0.15, 0).applyMatrix4(blade);
         sample.tip.set(0, 1.21, 0).applyMatrix4(blade);
-        sample.age = 0;
+        sample.ageMs = 0;
         // 순간 이동을 가로질러 긴 면이 남지 않게 한다.
         if (this.#count && sample.base.distanceToSquared(samples[0].base) > 4) {
             this.reset();
@@ -89,8 +88,8 @@ class BladeTrail {
         for (let i = 1; i < this.#count; i++) {
             const a = samples[i - 1],
                 b = samples[i];
-            b.age += dt;
-            const fade = clamp01(1 - b.age / TRAIL_SECONDS);
+            b.ageMs += dt * 1000;
+            const fade = clamp01(1 - b.ageMs / TRAIL_MS);
             paint.quad(
                 a.base,
                 a.tip,
@@ -182,8 +181,8 @@ export class Effects {
         }
     }
 
-    #text(position, text, color, life, size = 34) {
-        this.texts.push({ position, text, color, life, size });
+    #text(position, text, color, lifeMs, size = 34) {
+        this.texts.push({ position, text, color, lifeMs, size });
     }
 
     #flashAt(position, color, intensity) {
@@ -206,7 +205,7 @@ export class Effects {
                 this.#flashAt(above(AT, 0.55), [0.55, 0.85, 1], 15);
                 this.#dust(AT, 35, 1, 3, 1);
             },
-            airClear: () => this.#text(above(AT, 3.3), '뛰어넘기', TEXT_COLORS.evade, 0.62),
+            airClear: () => this.#text(above(AT, 3.3), '뛰어넘기', TEXT_COLORS.evade, 620),
             hit: () => {
                 const TOWARD = place(hero.x, hero.y).sub(AT).normalize();
                 const CONTACT = along(AT, TOWARD, 0.75).setY(1.35);
@@ -218,30 +217,36 @@ export class Effects {
                 );
                 if (event.poiseBreak) {
                     this.#dust(AT, 30, 0.85, 3, 1);
-                    this.#text(above(AT, 2.3), '강인도 붕괴', TEXT_COLORS.parry, 0.85, 38);
+                    this.#text(above(AT, 2.3), '강인도 붕괴', TEXT_COLORS.parry, 850, 38);
                 }
-                this.#text(above(AT, 3.3), String(event.damage), TEXT_COLORS.damage, 0.65, event.heavy ? 46 : 32);
+                this.#text(above(AT, 3.3), String(event.damage), TEXT_COLORS.damage, 650, event.heavy ? 46 : 32);
                 this.#flashAt(CONTACT, [1, 0.7, 0.4], event.heavy ? 7 : 3);
             },
             hurt: () => {
                 if (!this.cinematic) {
-                    this.#text(above(AT, 1.95), `−${event.damage}`, TEXT_COLORS.hurt, 0.7, 42);
+                    this.#text(above(AT, 1.95), `−${event.damage}`, TEXT_COLORS.hurt, 700, 42);
                 }
                 this.#sparks(above(AT, 1), 34, 7, [1, 0.25, 0.16]);
                 this.#flashAt(above(AT, 1), [1, 0.2, 0.12], 10);
             },
             dodge: () => this.#dust(AT, 7, 0.3, 1.4, 0.6),
-            evade: () => this.#text(above(AT, 2), '회피', TEXT_COLORS.evade, 0.65),
+            evade: () => this.#text(above(AT, 2), '회피', TEXT_COLORS.evade, 650),
             parrySuccess: () => {
                 const MIDDLE = place(boss.x, boss.y).add(AT).multiplyScalar(0.5).setY(1.2);
                 this.#sparks(MIDDLE, 34, 11, [1, 0.88, 0.42], 0.06);
-                this.#text(above(AT, 2.2), '패링 성공', TEXT_COLORS.parry, 0.9, 40);
+                this.#text(above(AT, 2.2), '패링 성공', TEXT_COLORS.parry, 900, 40);
                 this.#flashAt(MIDDLE, [1, 0.85, 0.45], 8);
             },
             phase: () => {
                 this.#sparks(above(AT, 2), 70, 9, [1, 0.42, 0.12], 0.1);
                 this.#dust(AT, 26, 1, 4);
-                this.#text(above(AT, 4), event.phase === 3 ? '최후의 광란' : '깨어난 분노', TEXT_COLORS.phase, 1.4, 44);
+                this.#text(
+                    above(AT, 4),
+                    event.phase === 3 ? '최후의 광란' : '깨어난 분노',
+                    TEXT_COLORS.phase,
+                    1400,
+                    44,
+                );
                 this.#flashAt(above(AT, 2), [1, 0.4, 0.12], 18);
             },
             release: () => {
@@ -271,10 +276,10 @@ export class Effects {
         this.#flash = Math.max(0, this.#flash - dt * Math.max(30, this.#flash * 7));
         this.light.intensity = this.#flash * LIGHT_SCALE;
         for (const TEXT of this.texts) {
-            TEXT.life -= dt;
+            TEXT.lifeMs -= dt * 1000;
             TEXT.position.y += dt * 0.95;
         }
-        this.texts = this.texts.filter((text) => text.life > 0);
+        this.texts = this.texts.filter((text) => text.lifeMs > 0);
         this.#driftEmbers(dt);
         this.particles.update(dt, camera, airDt);
 
@@ -291,9 +296,9 @@ export class Effects {
                     this.paint.circle(p, 3.31, 3.4, cyan);
                 }
             }
-            if (h.landing > 0 && h.air === 0) {
-                const r = (0.33 - h.landing) * 10.6;
-                this.paint.circle(p, Math.max(0, r - 0.14), r, withAlpha(cyan, h.landing * 3));
+            if (h.landingMs > 0 && h.air === 0) {
+                const r = (0.33 - h.landingMs / 1000) * 10.6;
+                this.paint.circle(p, Math.max(0, r - 0.14), r, withAlpha(cyan, (h.landingMs / 1000) * 3));
             }
         }
         if (view.status !== 'won') {
@@ -331,21 +336,21 @@ export class Effects {
     #heroMarker(hero, aim) {
         const { paint: PAINT } = this;
         const AT = place(hero.x, hero.y, 0.05);
-        const RING = hero.invulnerable > 0 ? paintColor(0.55, 1, 0.82, 0.85) : paintColor(0.75, 0.95, 0.82, 0.32);
+        const RING = hero.invulnerableMs > 0 ? paintColor(0.55, 1, 0.82, 0.85) : paintColor(0.75, 0.95, 0.82, 0.32);
         const FORWARD = directionOf(hero.angle);
         PAINT.circle(AT, 0.36, 0.41, RING);
         PAINT.line(along(AT, FORWARD, 0.44), along(AT, FORWARD, 0.7), 0.16, RING, withAlpha(RING, 0));
-        if (hero.parry > 0) {
+        if (hero.parryMs > 0) {
             const START = -Math.PI / 2;
             PAINT.circle(AT, 0.1, 0.72, paintColor(1, 0.86, 0.3, 0.2));
-            PAINT.arc(AT, 0.72, 0.8, START, START + (TAU * hero.parry) / PARRY.window, YELLOW_LIGHT);
+            PAINT.arc(AT, 0.72, 0.8, START, START + (TAU * hero.parryMs) / PARRY.windowMs, YELLOW_LIGHT);
         }
-        if (hero.parryFlash > 0) {
-            const PROGRESS = 1 - hero.parryFlash / PARRY_FLASH_SECONDS;
+        if (hero.parryFlashMs > 0) {
+            const PROGRESS = 1 - hero.parryFlashMs / PARRY_FLASH_MS;
             const RADIUS = 0.7 + PROGRESS * 2.2;
             PAINT.circle(AT, RADIUS, RADIUS + 0.14 * (1 - PROGRESS), paintColor(1, 0.93, 0.55, 1 - PROGRESS));
         }
-        if (hero.dodge > 0) {
+        if (hero.dodgeMs > 0) {
             const BACK = directionOf(Math.atan2(hero.dodgeY, hero.dodgeX)).negate();
             const FROM = above(AT, 0.5);
             const WIND = paintColor(0.6, 1, 0.85, 0.35);
@@ -358,14 +363,14 @@ export class Effects {
 
     #introSlash(hero) {
         const { paint: PAINT } = this;
-        const { time: TIME, angle: ANGLE } = hero.attack;
+        const { timeMs: TIME_MS, angle: ANGLE } = hero.attack;
         const WEAPON = ATTACKS.light;
-        const LINGER = 0.06;
-        if (TIME < WEAPON.start || TIME > WEAPON.end + LINGER) {
+        const LINGER_MS = 60;
+        if (TIME_MS < WEAPON.startMs || TIME_MS > WEAPON.endMs + LINGER_MS) {
             return;
         }
-        const PROGRESS = clamp01((TIME - WEAPON.start) / (WEAPON.end - WEAPON.start));
-        const FADE = 1 - clamp01((TIME - WEAPON.end) / LINGER);
+        const PROGRESS = clamp01((TIME_MS - WEAPON.startMs) / (WEAPON.endMs - WEAPON.startMs));
+        const FADE = 1 - clamp01((TIME_MS - WEAPON.endMs) / LINGER_MS);
         const FIRST = ANGLE + WEAPON.halfAngle;
         const LEAD = FIRST - 2 * WEAPON.halfAngle * PROGRESS;
         const TAIL = Math.min(FIRST, LEAD + 1.35);
@@ -386,7 +391,7 @@ export class Effects {
             return;
         }
         const SPEC = BOSS_ATTACKS[boss.pattern];
-        const PROGRESS = clamp01(1 - boss.timer / boss.duration);
+        const PROGRESS = clamp01(1 - boss.timerMs / boss.durationMs);
         const BASE = SPEC.parryable ? YELLOW : RED;
         const STYLE = {
             charging: CHARGING,
@@ -507,19 +512,19 @@ export class Effects {
 
     #impact(boss) {
         const SPEC = BOSS_ATTACKS[boss.pattern];
-        const SINCE = boss.duration - boss.timer;
-        let age;
+        const SINCE_MS = boss.durationMs - boss.timerMs;
+        let ageMs;
         if (boss.state === 'active') {
-            age = SINCE;
+            ageMs = SINCE_MS;
         } else if (boss.state === 'recovery' && !boss.parried) {
-            age = (SPEC.active ?? 0) + SINCE;
+            ageMs = (SPEC.activeMs ?? 0) + SINCE_MS;
         } else {
             return;
         }
-        if (age > IMPACT_SECONDS) {
+        if (ageMs > IMPACT_MS) {
             return;
         }
-        const FADE = 1 - age / IMPACT_SECONDS;
+        const FADE = 1 - ageMs / IMPACT_MS;
         const RADIUS = metres(SPEC.radius);
         const DRAW = {
             smash: () => this.#cracks(place(boss.targetX, boss.targetY, 0.06), RADIUS * 1.15, FADE),
@@ -529,15 +534,15 @@ export class Effects {
                     this.#cracks(place(boss.x, boss.y, 0.06), 1.5, FADE);
                 }
             },
-            cleave: () => this.#cleaveTrail(boss, SPEC, RADIUS, age),
-            cross: () => this.#crossBlast(boss, metres(SPEC.length) * Math.min(1, 0.35 + age / SPEC.active), FADE),
+            cleave: () => this.#cleaveTrail(boss, SPEC, RADIUS, ageMs),
+            cross: () => this.#crossBlast(boss, metres(SPEC.length) * Math.min(1, 0.35 + ageMs / SPEC.activeMs), FADE),
         };
         DRAW[boss.pattern]();
     }
 
-    #cleaveTrail(boss, spec, radius, age) {
-        const SWEEP = clamp01(age / spec.active);
-        const BLADE = 1 - clamp01((age - spec.active) / 0.2);
+    #cleaveTrail(boss, spec, radius, ageMs) {
+        const SWEEP = clamp01(ageMs / spec.activeMs);
+        const BLADE = 1 - clamp01((ageMs - spec.activeMs) / 200);
         const FIRST = boss.angle + spec.halfAngle;
         const LEAD = FIRST - 2 * spec.halfAngle * SWEEP;
         const TAIL = Math.min(FIRST, LEAD + 1.6);

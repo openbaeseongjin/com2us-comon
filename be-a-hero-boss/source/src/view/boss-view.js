@@ -1,12 +1,12 @@
+import { BOSS_HURT_MS } from '../sim/core.js';
 import * as THREE from 'three';
 import { LIGHT_SCALE } from './lights.js';
 import { PoseWriter } from './rig.js';
 import { approach, clamp01, headingOf, lerp, lerpAngle, place, placeInto, smooth, toLinear, turn } from './space.js';
 
 /** 휘두른 끝 자세를 잠깐 유지한 뒤 경계 자세로 돌아갑니다. */
-const HOLD_SECONDS = 0.42;
-const HURT_SECONDS = 0.16;
-const FADE_SECONDS = 0.3;
+const HOLD_MS = 420;
+const FADE_MS = 300;
 const EMBER = [2.6, 0.42, 0.05];
 const EMBER_BY_PHASE = { 1: 1.1, 2: 2.1, 3: 3.4 };
 const HURT_GLOW = [0.3, 0.23, 0.15];
@@ -21,7 +21,7 @@ export class BossView {
     #heading = 0;
     #walk = 0;
     #ember = 0;
-    #endedFor = 0;
+    #endedForMs = 0;
 
     /**
      * @param {import('./rig.js').CharacterRig} rig
@@ -38,7 +38,7 @@ export class BossView {
         this.rig.reset();
         placeInto(this.#previous, boss.x, boss.y);
         this.#heading = headingOf(boss.angle);
-        this.#walk = this.#endedFor = 0;
+        this.#walk = this.#endedForMs = 0;
     }
 
     tick(view, dt, motion) {
@@ -54,19 +54,19 @@ export class BossView {
         if (WALKING) {
             this.#walk += MOVED * 2.1;
         }
-        const PROGRESS = clamp01(1 - BOSS.timer / BOSS.duration);
+        const PROGRESS = clamp01(1 - BOSS.timerMs / BOSS.durationMs);
         if (motion && STATUS === 'fighting') {
             turn(0, this.#heading, 0, this.rig.root.quaternion);
             motion.apply(this.rig);
             this.#shine(view, PROGRESS, dt);
             return;
         }
-        this.#stand(view.time, WALKING);
+        this.#stand(view.timeMs / 1000, WALKING);
         let spin = 0;
         if (STATUS === 'won') {
             this.#kneel();
         } else if (BOSS.parried) {
-            this.#stagger(view.time, PROGRESS);
+            this.#stagger(view.timeMs / 1000, PROGRESS);
         } else if (BOSS.state !== 'idle') {
             spin = this.#attack(BOSS, PROGRESS);
         }
@@ -126,7 +126,7 @@ export class BossView {
     #attack(boss, progress) {
         const WINDUP = boss.state === 'windup';
         const RECOVERING = boss.state === 'recovery';
-        if (RECOVERING && boss.duration - boss.timer >= HOLD_SECONDS) {
+        if (RECOVERING && boss.durationMs - boss.timerMs >= HOLD_MS) {
             return 0;
         }
         this.#writer.speed = WINDUP ? 9 : 40;
@@ -217,16 +217,17 @@ export class BossView {
         }
     }
 
-    #shine({ boss, status, time }, progress, dt) {
+    #shine({ boss, status, timeMs }, progress, dt) {
+        const time = timeMs / 1000;
         let wanted = status === 'won' ? 0.03 : EMBER_BY_PHASE[boss.phase];
         if (boss.state === 'windup') {
             wanted *= 1 + 0.7 * progress;
         }
         this.#ember = lerp(this.#ember, wanted, approach(6, dt));
         const FLICKER = 0.88 + 0.12 * Math.sin(time * 21) * Math.sin(time * 8.3);
-        this.#endedFor = status === 'fighting' ? 0 : this.#endedFor + dt;
-        const FADE = clamp01(1 - this.#endedFor / FADE_SECONDS);
-        const HURT = boss.hurt / HURT_SECONDS;
+        this.#endedForMs = status === 'fighting' ? 0 : this.#endedForMs + dt * 1000;
+        const FADE = clamp01(1 - this.#endedForMs / FADE_MS);
+        const HURT = boss.hurtMs / BOSS_HURT_MS;
         const PARRIED = boss.parried ? 1 - progress : 0;
         this.glow.flash.value.setRGB(
             ...HURT_GLOW.map((channel, i) => toLinear((channel * HURT + PARRIED_GLOW[i] * PARRIED) * FADE)),

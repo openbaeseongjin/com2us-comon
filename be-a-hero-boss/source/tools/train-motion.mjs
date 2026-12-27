@@ -8,7 +8,7 @@ import { createMotionActor, createMotionController } from '../vendor/gamekit/mot
 import { combatClips } from './motion/attacks.mjs';
 import { makeSkeleton } from './motion/teacher.mjs';
 
-const hz = 60;
+import { PHYSICS_HZ as hz } from '../src/sim/physics.js';
 const load = async (name) => JSON.parse(gunzipSync(await readFile(new URL(name, import.meta.url))));
 const { rigs } = await load('../assets/models.json.gz');
 const references = await load('motion/retargeted.json.gz');

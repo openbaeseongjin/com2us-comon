@@ -29,6 +29,12 @@ export class Stage {
     /** @type {Map<string, THREE.Object3D>} */
     #parts = new Map();
     #lens = 40;
+    #materials;
+    #lifetime = new AbortController();
+
+    get signal() {
+        return this.#lifetime.signal;
+    }
 
     /**
      * @param {HTMLCanvasElement} canvas
@@ -53,9 +59,9 @@ export class Stage {
         this.lamps = Object.fromEntries(Object.entries(LAMPS_OF).map(([name, pick]) => [name, pick(SETS)]));
         const CROWN = SETS.ending.lights.find(({ type }) => type === 'spot');
         this.lights = new Lights(this.scene, { flash: LIGHTS.flash, ember: LIGHTS.ember, crown: CROWN });
-        const MATERIALS = new Materials(assets, this.time);
-        this.#buildSets(SETS, new SetBuilder(assets, MATERIALS));
-        this.#buildCast(assets, MATERIALS);
+        this.#materials = new Materials(assets, this.time);
+        this.#buildSets(SETS, new SetBuilder(assets, this.#materials));
+        this.#buildCast(assets, this.#materials);
         this.effects = new Effects(this.scene, this.lights.flash, this.random);
         assets.release();
     }
@@ -195,5 +201,45 @@ export class Stage {
         warmUp(this.renderer, this.scene, this.camera, { target: this.post.scene });
         this.render();
         await waitForGpu(this.renderer);
+    }
+
+    dispose() {
+        if (this.signal.aborted) {
+            return;
+        }
+        this.#lifetime.abort();
+        // 같은 뼈대, 재질, 텍스처를 여러 메시가 공유합니다.
+        const resources = new Set(this.hero.cloakMaterials);
+        this.scene.traverse((object) => {
+            if (object.isInstancedMesh || object.isLight) {
+                object.dispose?.();
+            }
+            if (object.geometry) {
+                resources.add(object.geometry);
+            }
+            if (object.skeleton) {
+                resources.add(object.skeleton);
+            }
+            if (object.customDepthMaterial) {
+                resources.add(object.customDepthMaterial);
+            }
+            if (object.material) {
+                resources.add(object.material);
+                if (object.material.map) {
+                    resources.add(object.material.map);
+                }
+                if (object.material.alphaMap) {
+                    resources.add(object.material.alphaMap);
+                }
+            }
+        });
+        for (const resource of resources) {
+            resource.dispose();
+        }
+        this.#materials.dispose();
+        this.#parts.clear();
+        this.scene.clear();
+        this.post.dispose();
+        this.renderer.dispose();
     }
 }

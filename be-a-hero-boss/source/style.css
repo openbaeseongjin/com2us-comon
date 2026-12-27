@@ -1045,6 +1045,14 @@ body.touch #film .help {
     margin: 0;
 }
 
+#product {
+    font:
+        13px ui-monospace,
+        monospace;
+    letter-spacing: 0.05em;
+    color: var(--muted);
+}
+
 #gate button {
     min-width: 200px;
     min-height: 52px;

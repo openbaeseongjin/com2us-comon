@@ -6,6 +6,7 @@ import { stat } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
+import { productHtml } from './product.mjs';
 
 const { values: OPTIONS, positionals: POSITIONALS } = parseArgs({
     allowPositionals: true,
@@ -40,14 +41,29 @@ const SERVER = createServer(async (request, response) => {
         response.writeHead(404).end();
         return;
     }
+    let html = null;
+    if (FILE === path.resolve(import.meta.dirname, '../index.html')) {
+        try {
+            html = Buffer.from(await productHtml());
+        } catch (error) {
+            console.error(error);
+            response.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
+            response.end('빌드 정보를 만들 수 없습니다. 개발 서버의 오류를 확인하세요.');
+            return;
+        }
+    }
     response.writeHead(200, {
         'Content-Type': TYPES[path.extname(FILE)] ?? 'application/octet-stream',
-        'Content-Length': INFO.size,
+        'Content-Length': html?.length ?? INFO.size,
         'Cache-Control': 'no-cache',
         'Cross-Origin-Opener-Policy': 'same-origin',
         'Cross-Origin-Embedder-Policy': 'require-corp',
     });
-    createReadStream(FILE).pipe(response);
+    if (html) {
+        response.end(html);
+    } else {
+        createReadStream(FILE).pipe(response);
+    }
 });
 
 SERVER.on('error', (error) => {

@@ -2,7 +2,7 @@
 import { createReadStream } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { PATTERNS } from '../src/sim/core.js';
-import { FRAME_BYTES, createView, readFrame } from '../src/sim/frame.js';
+import { FRAME_BYTES, TICK_TIME, createView, readFrame } from '../src/sim/frame.js';
 import { createSimulationRuntime } from '../src/sim/runtime.js';
 
 const [PARITY_PATH] = process.argv.slice(2);
@@ -12,7 +12,7 @@ if (!PARITY_PATH || process.argv.length !== 3) {
 
 const BOSS_STATES = ['idle', 'windup', 'active', 'recovery'];
 const STATUSES = ['fighting', 'dead', 'won'];
-const MAX_HIT_STOP_TICKS = 20;
+const MAX_HIT_STOP_TICKS = TICK_TIME.ceilTicks(1000);
 
 function openBattle() {
     const BYTES = new Uint8Array(FRAME_BYTES);
@@ -35,12 +35,12 @@ function openBattle() {
         step(input) {
             events = 0;
             RUNTIME.command({ type: 'input', value: input });
-            const BEFORE = VIEW.time;
+            const BEFORE = VIEW.timeMs;
             for (let i = 0; i < MAX_HIT_STOP_TICKS; i++) {
                 RUNTIME.command({ type: 'advance', ticks: 1 });
                 readFrame(BYTES, VIEW);
                 // 타격 정지로 멈춘 틱은 전투가 다시 흐를 때까지 넘깁니다.
-                if (VIEW.time !== BEFORE) {
+                if (VIEW.timeMs !== BEFORE) {
                     return { view: VIEW, events };
                 }
             }
@@ -68,9 +68,20 @@ function parseInput(parts) {
     return BITS & 64 ? { ...VALUE, aimX: AIM_X, aimY: AIM_Y } : VALUE;
 }
 
+// 녹화 파일의 시간 값은 초 단위다. 비교 시에만 파일 형식에 맞춘다.
 const stateOf = ({ view: { hero: H, boss: B, parries, status }, events }) => [
-    ...[H.x, H.y, H.angle, H.hp, H.stamina, H.dodge, H.parry, H.invulnerable, H.attack ? H.attack.time : -1],
-    ...[B.x, B.y, B.angle, B.hp, B.timer, B.targetX, B.targetY, B.waveRadius],
+    ...[
+        H.x,
+        H.y,
+        H.angle,
+        H.hp,
+        H.stamina,
+        H.dodgeMs / 1000,
+        H.parryMs / 1000,
+        H.invulnerableMs / 1000,
+        H.attack ? H.attack.timeMs / 1000 : -1,
+    ],
+    ...[B.x, B.y, B.angle, B.hp, B.timerMs / 1000, B.targetX, B.targetY, B.waveRadius],
     ...[BOSS_STATES.indexOf(B.state), PATTERNS.indexOf(B.pattern), B.phase, B.combo, parries],
     ...[STATUSES.indexOf(status), events],
 ];

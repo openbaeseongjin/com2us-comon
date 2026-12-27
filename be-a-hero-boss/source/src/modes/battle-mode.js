@@ -2,13 +2,18 @@
 import { createSimulationHost } from '../../vendor/gamekit/simulation-host.js';
 import { fileUrl } from '../files.js';
 import { BattleScene } from '../scenes/battle.js';
-import { FRAME_BYTES, STEP_MS, applyTrail, createView, readFrame } from '../sim/frame.js';
+import {
+    FRAME_BYTES,
+    STEP_MS,
+    DISPLAY_DELAY_MS,
+    HIT_STOP_SPEED,
+    applyTrail,
+    createView,
+    readFrame,
+} from '../sim/frame.js';
 import { RESULT_DELAY_MS } from '../sim/runtime.js';
 import { Hud, PATTERN_NAMES } from '../ui/hud.js';
 
-const HIT_STOP_SPEED = 0.1;
-/** 두 틱 사이를 이어 그리기 위해 화면을 늦추는 시간입니다. */
-const DISPLAY_DELAY_MS = STEP_MS * 1.2;
 /** 표본과 화면의 시계 차이는 재생 속도를 최대 5%씩 바꿔 줄인다. */
 const CLOCK_ADJUSTMENT = 0.05;
 /** 승리 화면을 그대로 두면 이만큼 뒤에 영웅의 길로 넘어갑니다. */
@@ -41,7 +46,8 @@ export class BattleMode {
             frameBytes: FRAME_BYTES,
             mode: 'auto',
             init: {},
-            onEvent: (event) => this.#active && this.#handle(event),
+            onEvent: (event) =>
+                event.type === 'walk' ? this.game.walk.receive(event) : this.#active && this.#handle(event),
             onError,
         });
         if (this.host.mode === 'inline') {
@@ -160,7 +166,7 @@ export class BattleMode {
             const limit = dt * 1000 * CLOCK_ADJUSTMENT;
             const correction = Math.max(-limit, Math.min(limit, error * CLOCK_ADJUSTMENT));
             const next = Math.abs(error) > STEP_MS * 2 ? target : expected + correction;
-            this.#displayMs = Math.min(VIEW.timeMs, next);
+            this.#displayMs = Math.min(VIEW.sampleTimeMs, next);
             applyTrail(VIEW, this.#displayMs);
         }
         if (VIEW.state === 'won' && VIEW.stateTimeMs > VICTORY_REST_MS) {
@@ -169,7 +175,7 @@ export class BattleMode {
         }
         const VISIBLE_DT = VIEW.state === 'paused' ? 0 : dt;
         // 50ms보다 짧은 타격 정지는 화면에서 남은 시간만큼만 반영한다.
-        const remainingMs = VIEW.hitStopMs - Math.max(0, now - VIEW.timeMs);
+        const remainingMs = VIEW.hitStopMs - Math.max(0, now - VIEW.sampleTimeMs);
         const slow = Math.min(VISIBLE_DT, Math.max(0, remainingMs) / 1000);
         const ACTION_DT = VISIBLE_DT - slow * (1 - HIT_STOP_SPEED);
         this.scene.update(VIEW, VISIBLE_DT, ACTION_DT, null);

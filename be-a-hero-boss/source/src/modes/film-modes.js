@@ -84,7 +84,7 @@ export class EndingMode {
     /** @param {import('../main.js').Game} game */
     constructor(game) {
         this.game = game;
-        this.scene = new EndingScene(game.stage);
+        this.scene = new EndingScene(game.stage, game.walk);
     }
 
     get walking() {
@@ -93,6 +93,7 @@ export class EndingMode {
 
     enter() {
         const { film: FILM, records: RECORDS, sound: SOUND } = this.game;
+        this.game.walk.enter('ending');
         this.scene.enter(RECORDS.championName);
         this.part = this.scene.part;
         FILM.shown = true;
@@ -103,6 +104,7 @@ export class EndingMode {
     }
 
     exit() {
+        this.game.walk.leave();
         this.scene.exit();
         this.game.film.shown = false;
         this.game.sound.stopMusic(MUSIC_FADE_MS);

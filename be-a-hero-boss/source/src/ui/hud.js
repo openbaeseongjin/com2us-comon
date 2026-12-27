@@ -21,7 +21,7 @@ function cueOf({ boss, hero }) {
         return {
             text: `${PARRYABLE ? '패링 가능' : boss.pattern === 'smash' ? '착지 지점 이탈' : '점프로 넘기'} · ${PATTERN_NAMES[boss.pattern]}${NEXT}`,
             color: PARRYABLE ? COLORS.yellow : COLORS.red,
-            timing: boss.state === 'windup' ? 1 - boss.timer / boss.duration : 0,
+            timing: boss.state === 'windup' ? 1 - boss.timerMs / boss.durationMs : 0,
         };
     }
     if (hero.reaction) {
@@ -32,13 +32,13 @@ function cueOf({ boss, hero }) {
             return {
                 text: boss.reaction === REACTION.knock ? '파수꾼이 넘어졌습니다' : '파수꾼이 일어납니다',
                 color: COLORS.open,
-                timing: boss.timer / boss.duration,
+                timing: boss.timerMs / boss.durationMs,
             };
         }
         return {
             text: boss.parried ? '패링 성공 · 보스 경직' : '빈틈 · 공격할 기회입니다',
             color: COLORS.open,
-            timing: boss.timer / boss.duration,
+            timing: boss.timerMs / boss.durationMs,
         };
     }
     const TIRED = hero.stamina < LOW_STAMINA;
@@ -49,17 +49,17 @@ function parryStateOf(hero) {
     if (hero.reaction) {
         return ['자세 회복', false];
     }
-    if (hero.parryFlash > 0) {
+    if (hero.parryFlashMs > 0) {
         return ['패링 성공', true];
     }
-    if (hero.parry > 0) {
+    if (hero.parryMs > 0) {
         return ['패링 발동', true];
     }
-    if (hero.parryRecovery > 0) {
+    if (hero.parryRecoveryMs > 0) {
         return ['자세 회복', false];
     }
-    if (hero.parryCooldown > 0) {
-        return [`${hero.parryCooldown.toFixed(1)}초`, false];
+    if (hero.parryCooldownMs > 0) {
+        return [`${(hero.parryCooldownMs / 1000).toFixed(1)}초`, false];
     }
     return hero.stamina < PARRY.cost ? ['기력 부족', false] : ['준비 완료', true];
 }
@@ -69,11 +69,11 @@ function comboHint(hero, touch, variant) {
     if (hero.reaction === REACTION.knock || hero.reaction === REACTION.rise) {
         return hero.reaction === REACTION.knock ? '넘어짐 · 피해 면역' : '일어서는 중 · 피해 면역';
     }
-    if (hero.tired > 0) {
+    if (hero.tiredMs > 0) {
         return '기력 부족';
     }
     const smash = touch ? '스매시' : '우클릭';
-    if (hero.air === 2 || (hero.landing > 0 && hero.reach === 7)) {
+    if (hero.air === 2 || (hero.landingMs > 0 && hero.reach === 7)) {
         return '공중 내려찍기';
     }
     if (hero.air === 5) {
@@ -95,7 +95,7 @@ function comboHint(hero, touch, variant) {
 
 export class Hud {
     #floating = [];
-    #flash = 0;
+    #flashMs = 0;
     /** 용사를 쓰러뜨린 공격의 이름 */
     deathCause = '';
 
@@ -118,7 +118,7 @@ export class Hud {
     }
 
     hurt() {
-        this.#flash = 0.35;
+        this.#flashMs = 350;
     }
 
     /** @param {string} name 용사의 이름 */
@@ -133,8 +133,8 @@ export class Hud {
             this.#set('camera', 'text', 'V 보스 보기　C 감도 · ' + ['낮음', '기본', '높음'][sensitivity]);
         }
         this.#updatePanel(view, name, touch);
-        this.#flash = Math.max(0, this.#flash - dt);
-        this.#set('flash', 'opacity', (this.#flash * 0.8).toFixed(3));
+        this.#flashMs = Math.max(0, this.#flashMs - dt * 1000);
+        this.#set('flash', 'opacity', ((this.#flashMs / 1000) * 0.8).toFixed(3));
     }
 
     #updateFight(view, name) {
@@ -146,7 +146,7 @@ export class Hud {
         this.#bar('poise', BOSS.poise / BOSS.maxPoise);
         this.#set('poiseLabel', 'text', BOSS.poise ? `강인도 ${BOSS.poise}` : '강인도 붕괴');
         this.#set('bossPercent', 'text', `${(HEALTH * 100).toFixed(1)}%`);
-        this.#set('time', 'text', clock(view.time));
+        this.#set('time', 'text', clock(view.timeMs / 1000));
 
         const CUE = view.status === 'fighting' ? cueOf(view) : { text: '', timing: 0 };
         this.#set('cue', 'text', CUE.text);
@@ -198,7 +198,7 @@ export class Hud {
                 body: [
                     name,
                     `마지막 일격 · ${this.deathCause}   피격 ${view.hitsTaken}회`,
-                    `도전 시간 ${clock(view.time)}`,
+                    `도전 시간 ${clock(view.timeMs / 1000)}`,
                     `남은 보스 체력 ${Math.ceil((view.boss.hp / view.boss.maxHp) * 100)}%`,
                 ].join('   ·   '),
                 action: confirm('마을로 돌아가기'),
@@ -207,7 +207,7 @@ export class Hud {
             won: () => ({
                 eyebrow: 'A HERO HAS RISEN',
                 title: '마을은 당신을 기억할 것이다',
-                body: `격파 시간 ${clock(view.time)}   ·   피격 ${view.hitsTaken}회   ·   패링 ${view.parries}회`,
+                body: `격파 시간 ${clock(view.timeMs / 1000)}   ·   피격 ${view.hitsTaken}회   ·   패링 ${view.parries}회`,
                 action: confirm('영웅의 길로'),
             }),
         };
@@ -233,7 +233,7 @@ export class Hud {
             }
             el.style.color = TEXT.color;
             el.style.fontSize = `calc(${TEXT.size} * var(--u))`;
-            el.style.opacity = Math.min(1, TEXT.life * 3).toFixed(2);
+            el.style.opacity = Math.min(1, (TEXT.lifeMs / 1000) * 3).toFixed(2);
             el.style.transform = `translate(${AT.x.toFixed(1)}px, ${AT.y.toFixed(1)}px) translate(-50%, -100%)`;
         });
     }
