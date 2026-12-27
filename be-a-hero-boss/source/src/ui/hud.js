@@ -1,6 +1,6 @@
 // 보스전의 체력·기력·예고 글자와 멈춤·결과 화면입니다.
 import { clock } from '../records.js';
-import { BOSS_ATTACKS, PARRY } from '../sim/core.js';
+import { BOSS_ATTACKS, PARRY, SMASH } from '../sim/core.js';
 import { RESULT_DELAY_MS } from '../sim/runtime.js';
 import { Parts, toScreen } from './parts.js';
 
@@ -19,7 +19,7 @@ function cueOf({ boss, hero }) {
         const { parryable: PARRYABLE } = BOSS_ATTACKS[boss.pattern];
         const NEXT = boss.state === 'windup' && boss.combo > 0 ? ` · 후속 ${boss.combo}회` : '';
         return {
-            text: `${PARRYABLE ? '패링 가능' : '회피 필수'} · ${PATTERN_NAMES[boss.pattern]}${NEXT}`,
+            text: `${PARRYABLE ? '패링 가능' : boss.pattern === 'smash' ? '착지 지점 이탈' : '점프로 넘기'} · ${PATTERN_NAMES[boss.pattern]}${NEXT}`,
             color: PARRYABLE ? COLORS.yellow : COLORS.red,
             timing: boss.state === 'windup' ? 1 - boss.timer / boss.duration : 0,
         };
@@ -51,6 +51,32 @@ function parryStateOf(hero) {
     return hero.stamina < PARRY.cost ? ['기력 부족', false] : ['준비 완료', true];
 }
 
+const AIR_SKILLS = ['내려찍기', '관통 베기', '공중 연격'];
+function comboHint(hero, touch, variant) {
+    if (hero.tired > 0) {
+        return '기력 부족';
+    }
+    const smash = touch ? '스매시' : '우클릭';
+    if (hero.air === 2 || (hero.landing > 0 && hero.reach === 7)) {
+        return '공중 내려찍기';
+    }
+    if (hero.air === 5) {
+        return smash + ' → 공중 내려찍기';
+    }
+    if (hero.air) {
+        return AIR_SKILLS[variant - 1];
+    }
+    const next = hero.follow || hero.chain;
+    if (next) {
+        const current = hero.chain ? hero.chain + '타' : SMASH[hero.reach].name;
+        return current + '   ·   ' + smash + ' → ' + SMASH[next].name;
+    }
+    if (hero.attack?.heavy) {
+        return SMASH[hero.reach].name;
+    }
+    return touch ? '베기 → 스매시' : '좌클릭 1~4회 → 우클릭 스매시';
+}
+
 export class Hud {
     #floating = [];
     #flash = 0;
@@ -80,12 +106,15 @@ export class Hud {
     }
 
     /** @param {string} name 용사의 이름 */
-    update(view, name, touch, dt) {
+    update(view, name, touch, dt, variant = 1, sensitivity = 1) {
         const FIGHTING = view.state !== 'title';
         this.#set('fight', 'hidden', !FIGHTING);
         this.#set('pause', 'hidden', view.state !== 'playing');
         if (FIGHTING) {
             this.#updateFight(view, name);
+            this.#set('combo', 'text', comboHint(view.hero, touch, variant));
+            this.#set('variant', 'text', (touch ? '공중기 · ' : '1~3 공중기 · ') + AIR_SKILLS[variant - 1]);
+            this.#set('camera', 'text', 'V 보스 보기　C 감도 · ' + ['낮음', '기본', '높음'][sensitivity]);
         }
         this.#updatePanel(view, name, touch);
         this.#flash = Math.max(0, this.#flash - dt);
@@ -139,7 +168,9 @@ export class Hud {
             paused: () => ({
                 eyebrow: 'TAKE A BREATH',
                 title: '잠시 숨을 고르세요',
-                body: '전투가 멈췄습니다.',
+                body: touch
+                    ? '오른쪽 화면을 끌어 시점을 돌리세요.'
+                    : 'Space 점프 · Shift 구르기 · F 패링\nV 보스 보기 · C 감도 · 휠 거리 · 1~3 공중기',
                 action: touch ? '화면 터치 · 계속하기' : 'P 또는 클릭 · 계속하기',
             }),
             dead: () => ({

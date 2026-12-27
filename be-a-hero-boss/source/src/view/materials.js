@@ -267,7 +267,7 @@ export function createSilhouetteMaterial() {
         shader.vertexShader = inject(shader.vertexShader, [
             [
                 '#include <skinning_vertex>',
-                '#include <skinning_vertex>\n    transformed += normalize(cameraPosition - transformed) * 0.95;',
+                '#include <skinning_vertex>\n    transformed += normalize(cameraPosition - transformed) * 0.44;',
             ],
         ]);
     };

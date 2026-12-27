@@ -13,7 +13,11 @@ const KEYS = {
     ShiftLeft: 'shift',
     ShiftRight: 'shift',
     KeyF: 'parry',
-    Space: 'dodge',
+    Space: 'jump',
+    KeyC: 'sensitivity',
+    Digit1: 'air1',
+    Digit2: 'air2',
+    Digit3: 'air3',
     Enter: 'confirm',
     NumpadEnter: 'confirm',
     KeyP: 'pause',
@@ -27,8 +31,26 @@ const KEYS = {
 /** 조이스틱 중심에서 이 비율 안쪽은 멈춤으로 봅니다. */
 const DEAD_ZONE = 0.18;
 /** 전투 중에도 장면이 받는 명령입니다. 나머지는 전투 입력이 됩니다. */
-const COMMANDS = new Set(['confirm', 'cancel', 'pause', 'mute', 'clear']);
-const PRESS_FIELDS = { attack: 'attackPressed', heavy: 'heavyPressed', parry: 'parryPressed', dodge: 'dodge' };
+const COMMANDS = new Set([
+    'confirm',
+    'cancel',
+    'pause',
+    'mute',
+    'clear',
+    'replay',
+    'sensitivity',
+    'air1',
+    'air2',
+    'air3',
+]);
+const PRESS_FIELDS = {
+    attack: 'attackPressed',
+    heavy: 'heavyPressed',
+    parry: 'parryPressed',
+    dodge: 'dodge',
+    shift: 'dodge',
+    jump: 'jump',
+};
 
 /** 화면 왼쪽을 끌면 이동하는 가상 조이스틱입니다. */
 function createStick(zone, base, knob) {
@@ -89,29 +111,146 @@ function createStick(zone, base, knob) {
     return { value: VALUE, release };
 }
 
+function createCameraInput(canvas, scene, isFighting, pause) {
+    let active = false;
+    canvas.addEventListener('contextmenu', (e) => {
+        if (active) {
+            e.preventDefault();
+        }
+    });
+    let drag = null;
+    canvas.addEventListener('pointerdown', (e) => {
+        if (active && e.pointerType === 'touch') {
+            drag = [e.pointerId, e.clientX, e.clientY];
+        }
+    });
+    canvas.addEventListener('pointermove', (e) => {
+        if (drag && drag[0] === e.pointerId && isFighting()) {
+            scene.rotate((e.clientX - drag[1]) * 2, (e.clientY - drag[2]) * 2);
+            drag = [e.pointerId, e.clientX, e.clientY];
+        }
+    });
+    for (const name of ['pointerup', 'pointercancel']) {
+        canvas.addEventListener(name, (e) => {
+            if (drag?.[0] === e.pointerId) {
+                drag = null;
+            }
+        });
+    }
+
+    const lock = () => {
+        if (!canvas.requestPointerLock || document.pointerLockElement || matchMedia('(pointer: coarse)').matches) {
+            return;
+        }
+        canvas.requestPointerLock()?.catch(() => {
+            prev = null;
+        });
+    };
+
+    canvas.addEventListener(
+        'pointerdown',
+        (e) => {
+            if (active && isFighting() && e.pointerType === 'mouse') {
+                lock();
+            }
+        },
+        true,
+    );
+    let blockedUntil = 0,
+        prev = null;
+    const clearMotion = () => {
+        scene.stopTurn();
+        drag = null;
+        prev = null;
+        blockedUntil = performance.now() + 90;
+    };
+    addEventListener('blur', clearMotion);
+    addEventListener('focus', clearMotion);
+    addEventListener('resize', clearMotion);
+    document.addEventListener('visibilitychange', clearMotion);
+    canvas.addEventListener('mouseleave', () => {
+        prev = null;
+    });
+    document.addEventListener('mousemove', (e) => {
+        if (
+            !isFighting() ||
+            document.hidden ||
+            performance.now() < blockedUntil ||
+            e.sourceCapabilities?.firesTouchEvents
+        ) {
+            prev = null;
+            return;
+        }
+        if (document.pointerLockElement === canvas) {
+            scene.rotate(e.movementX, e.movementY);
+        } else if (!document.pointerLockElement && e.target === canvas) {
+            if (prev) {
+                scene.rotate(e.clientX - prev.x, e.clientY - prev.y);
+            }
+            prev = { x: e.clientX, y: e.clientY };
+        } else {
+            prev = null;
+        }
+    });
+    document.addEventListener('pointerlockchange', () => {
+        clearMotion();
+        if (document.pointerLockElement === canvas && !active) {
+            release();
+        } else if (active && !document.pointerLockElement && isFighting()) {
+            pause();
+        }
+    });
+    canvas.addEventListener(
+        'wheel',
+        (e) => {
+            if (!isFighting()) {
+                return;
+            }
+            e.preventDefault();
+            scene.zoom = Math.max(
+                7.4,
+                Math.min(13, scene.zoom + Math.max(-0.65, Math.min(0.65, e.deltaY * (e.deltaMode ? 0.13 : 0.006)))),
+            );
+        },
+        { passive: false },
+    );
+
+    function activate(touch) {
+        active = true;
+        clearMotion();
+        if (!touch) {
+            lock();
+        }
+    }
+    function release() {
+        active = false;
+        clearMotion();
+        if (document.pointerLockElement === canvas) {
+            document.exitPointerLock();
+        }
+    }
+    return { activate, release };
+}
 /**
  * @param {object} options
  * @param {HTMLCanvasElement} options.canvas
  * @param {HTMLElement} options.touchLayer 터치 조작 버튼이 있는 요소
  * @param {() => boolean} options.isFighting
- * @param {(pointer: { u: number, v: number }) => { x: number, y: number } | null} options.aimAt
+ * @param {import('./scenes/battle.js').BattleScene} options.scene
  * @param {(input: object) => void} options.send 전투 입력 보내기
  * @param {(action: string) => void} options.onCommand 확인, 취소, 말 걸기 같은 명령. 화면을 누르면 'tap'입니다.
  * @param {() => void} options.onGesture 소리를 켤 수 있는 실제 입력
  */
-export function createControls({ canvas, touchLayer, isFighting, aimAt, send, onCommand, onGesture }) {
+export function createControls({ canvas, touchLayer, isFighting, scene, send, onCommand, onGesture }) {
     const STATE = new ActionState();
     const HELD = {};
-    const POINTER = {};
+    const CAMERA = createCameraInput(canvas, scene, isFighting, () => onCommand('cancel'));
     const STICK = createStick(
         touchLayer.querySelector('.stick-zone'),
         touchLayer.querySelector('.stick'),
         touchLayer.querySelector('.knob'),
     );
     let touch = false;
-    // 화면을 넘기려고 누른 클릭이 곧바로 공격이 되지 않게, 한 번 뗀 뒤부터 공격으로 씁니다.
-    let armed = false;
-
     function setTouch(value) {
         if (touch !== value) {
             touch = value;
@@ -120,11 +259,11 @@ export function createControls({ canvas, touchLayer, isFighting, aimAt, send, on
     }
     setTouch(matchMedia('(pointer: coarse)').matches);
 
-    const DEVICE = createDOMInput({
+    createDOMInput({
         target: canvas,
         state: STATE,
         keys: KEYS,
-        pointerButtons: { 0: 'primary', 2: 'parry' },
+        pointerButtons: { 0: 'primary', 2: 'heavy' },
         touchAction: 'none',
         onPointer: ({ pointerType }) => setTouch(pointerType === 'touch'),
         onRelease: releaseTouch,
@@ -139,19 +278,9 @@ export function createControls({ canvas, touchLayer, isFighting, aimAt, send, on
     });
 
     function sample() {
-        const PRIMARY = armed && !touch && isHeld('primary');
-        const { x: MOVE_X, y: MOVE_Y, fast: SHIFT } = move();
-        const VALUE = {
-            moveX: MOVE_X,
-            moveY: MOVE_Y,
-            attack: (PRIMARY && !SHIFT) || isHeld('attack'),
-            heavy: (PRIMARY && SHIFT) || isHeld('heavy'),
-            aimBoss: touch,
-        };
-        const AIM = !touch && DEVICE.sampleLatestPointerInto(POINTER) ? aimAt(POINTER) : null;
-        return AIM ? { ...VALUE, aimX: AIM.x, aimY: AIM.y } : VALUE;
+        const { x: moveX, y: moveY } = move();
+        return { moveX, moveY, aimBoss: touch };
     }
-
     function press(action) {
         if (Object.hasOwn(PRESS_FIELDS, action)) {
             send({ ...sample(), [PRESS_FIELDS[action]]: true });
@@ -160,7 +289,6 @@ export function createControls({ canvas, touchLayer, isFighting, aimAt, send, on
 
     STATE.subscribe(({ action, kind }) => {
         if (kind === 'released') {
-            armed ||= action === 'primary';
             if (isFighting()) {
                 send(sample());
             }
@@ -168,12 +296,10 @@ export function createControls({ canvas, touchLayer, isFighting, aimAt, send, on
         }
         onGesture();
         if (!isFighting() || COMMANDS.has(action)) {
-            armed &&= action !== 'primary';
             onCommand(action === 'primary' ? 'tap' : action);
         } else if (action === 'primary') {
-            if (DEVICE.sampleLatestPointerInto(POINTER) && POINTER.pointerType !== 'touch') {
-                armed = true;
-                press(isHeld('shift') ? 'heavy' : 'attack');
+            if (!touch) {
+                press('attack');
             }
         } else {
             press(action);
@@ -217,8 +343,8 @@ export function createControls({ canvas, touchLayer, isFighting, aimAt, send, on
         },
         /** 걷기 입력. x는 오른쪽, y는 아래, fast는 달리기입니다. */
         move,
-        /** 마우스가 가리키는 화면 위치. 터치이거나 아직 움직이지 않았으면 null입니다. */
-        pointer: () => (!touch && DEVICE.sampleLatestPointerInto(POINTER) ? POINTER : null),
+        enterBattle: () => CAMERA.activate(touch),
+        leaveBattle: CAMERA.release,
         isTouch: () => touch,
     };
 }

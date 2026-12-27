@@ -1,8 +1,9 @@
 // 오프닝 영상입니다. 게임의 배경, 인물, 전투 규칙으로 그 자리에서 연기합니다.
 // 장면이 바뀌는 시각은 음악(assets/intro.aac)과 맞춰져 있습니다.
 import * as THREE from 'three';
-import { createBattle, stepBattle } from '../sim/core.js';
-import { STEP_SECONDS } from '../sim/frame.js';
+import { BOSS_PHASES, createBattle, stepBattle } from '../sim/core.js';
+import { STEP_SECONDS, TICK_RATE } from '../sim/frame.js';
+import { createPhysics } from '../sim/physics.js';
 import { DUSK, GARDEN, MARCH, MOURNING, SIEGE } from '../view/looks.js';
 import { headingToward } from '../view/npc-view.js';
 import { clamp01, lerp, place, turn } from '../view/space.js';
@@ -17,53 +18,44 @@ const FACING_DOWN = Math.PI / 2;
 const FACING_UP = -Math.PI / 2;
 const STILL = ['village', 'empty', 'townsfolk'];
 const EMPTY_VILLAGE = ['village', 'empty'];
-const TRIAL_TICKS = 120 * 45;
-const LAST_TICKS = 150;
-const STYLES = 90;
+const LAST_TICKS = Math.round(1.25 * TICK_RATE);
 const SMASH = { raise: 0.9, hit: 2.1, active: 0.2, hold: 0.36, end: 5 };
 const UP = new THREE.Vector3(0, 1, 0);
 
 const above = (point, height) => point.clone().setY(point.y + height);
 
-/** 저마다 다른 버릇으로 파수꾼에게 덤비는 도전자 */
-function challenge(style, tick, { hero, boss }) {
-    const [DX, DY] = [boss.x - hero.x, boss.y - hero.y];
-    const DISTANCE = Math.sqrt(DX * DX + DY * DY);
-    const TURN = Math.sin(tick * 0.004 * (1 + (style % 5)) + style) * (style % 4) * 0.7;
-    const FAR = [70, 130, 210][style % 3];
-    const RETREAT = style % 2 === 0 ? 0 : -0.6;
-    const GO = DISTANCE > FAR ? 1 : RETREAT;
-    return {
-        moveX: (DX * GO - DY * TURN) / DISTANCE,
-        moveY: (DY * GO + DX * TURN) / DISTANCE,
-        aimX: boss.x,
-        aimY: boss.y,
-        attack: style % 3 === 0 && DISTANCE < 110,
-        attackPressed: DISTANCE < 110 && tick % 50 === 0,
-    };
-}
-
-/** 바라는 공격에 쓰러지는 전투를 찾습니다. */
-function findDefeat(killer) {
-    let fallback = null;
-    for (let style = 0; style < STYLES; style++) {
-        const TRIAL = createBattle();
-        let cause = null;
-        let tick = 0;
-        for (; tick < TRIAL_TICKS && TRIAL.status === 'fighting'; tick++) {
-            stepBattle(TRIAL, challenge(style, tick, TRIAL), STEP_SECONDS);
-            cause = TRIAL.events.find(({ type }) => type === 'hurt')?.source ?? cause;
+// 짧은 전투를 한 번 계산한 뒤 마지막 1.25초를 재생합니다.
+// 영상 도중 건너뛰거나 다시 봐도 물리 월드는 남지 않습니다.
+function recordDefeat(killer) {
+    const FIGHT = createBattle();
+    const { hero, boss } = FIGHT;
+    boss.turn = BOSS_PHASES[0].sequence.indexOf(killer);
+    boss.timer = boss.duration = 0.65;
+    const PHYSICS = createPhysics();
+    const frames = [];
+    try {
+        for (let tick = 0; tick < TICK_RATE * 6 && FIGHT.status === 'fighting'; tick++) {
+            const DISTANCE = Math.hypot(boss.x - hero.x, boss.y - hero.y);
+            const APPROACH = killer === 'rush' ? 195 : 75;
+            const input = {
+                moveY: DISTANCE > APPROACH ? -1 : 0,
+                aimX: boss.x,
+                aimY: boss.y,
+                attackPressed: DISTANCE < 100 && tick % Math.round(0.42 * TICK_RATE) === 0,
+            };
+            stepBattle(FIGHT, input, STEP_SECONDS, PHYSICS);
+            frames.push({
+                time: FIGHT.time,
+                status: FIGHT.status,
+                hero: { ...hero, attack: hero.attack && { ...hero.attack } },
+                boss: { ...boss },
+                events: FIGHT.events.slice(),
+            });
         }
-        if (TRIAL.status !== 'dead') {
-            continue;
-        }
-        const FOUND = { style, ticks: tick, grave: place(TRIAL.hero.x, TRIAL.hero.y) };
-        if (cause === killer) {
-            return FOUND;
-        }
-        fallback ??= FOUND;
+    } finally {
+        PHYSICS.free();
     }
-    return fallback;
+    return { frames: frames.slice(-LAST_TICKS - 1), grave: place(hero.x, hero.y) };
 }
 
 export class IntroScene {
@@ -374,43 +366,51 @@ export class IntroScene {
 
     #addDefeat(start, caption, { cloak, killer, side }, options) {
         const { camera: CAMERA } = this;
-        let fight = null;
-        let found = null;
-        let tick = 0;
-        let pending = 0;
-        let eye = null;
+        let fight;
+        // 첫 물리 계산 비용이 컷 전환을 멈추지 않도록 장면 구성 때 준비합니다.
+        const clip = recordDefeat(killer);
+        let tick;
+        let pending;
+        let eye;
 
         const enter = () => {
             this.#set(GARDEN, ['arena', 'hero', 'boss']);
             this.#fighting = true;
             this.stage.hero.wearCloak(cloak);
-            found ??= findDefeat(killer);
-            fight = createBattle();
-            for (tick = 0; tick < found.ticks - LAST_TICKS; tick++) {
-                stepBattle(fight, challenge(found.style, tick, fight), STEP_SECONDS);
-            }
-            fight.events.length = 0;
-            this.#battle = fight;
+            fight = this.#battle;
+            const first = clip.frames[0];
+            Object.assign(fight.hero, first.hero);
+            Object.assign(fight.boss, first.boss);
+            fight.time = first.time;
             this.stage.hero.view.reset(fight);
             this.stage.boss.view.reset(fight);
-            pending = 0;
-            eye = this.#openSide(fight, found.grave, side);
+            tick = pending = 0;
+            eye = this.#openSide(fight, clip.grave, side);
         };
 
         const run = (dt) => {
+            const { frames } = clip;
             pending += dt * this.#slow;
-            for (; pending >= STEP_SECONDS; pending -= STEP_SECONDS) {
-                if (fight.status !== 'fighting') {
-                    fight.time += STEP_SECONDS;
-                    continue;
-                }
-                stepBattle(fight, challenge(found.style, tick++, fight), STEP_SECONDS);
-                for (const EVENT of fight.events) {
-                    this.stage.effects.handle(EVENT, fight);
-                    if (EVENT.type === 'hurt') {
+            while (pending >= STEP_SECONDS && tick + 1 < frames.length) {
+                pending -= STEP_SECONDS;
+                tick++;
+                for (const event of frames[tick].events) {
+                    this.stage.effects.handle(event, frames[tick]);
+                    if (event.type === 'hurt') {
                         CAMERA.shake = 0.4;
                         this.#slow = 0.45;
                     }
+                }
+            }
+            const current = frames[tick];
+            const next = frames[tick + 1] ?? current;
+            const blend = clamp01(pending / STEP_SECONDS);
+            fight.time = current.time + pending;
+            fight.status = current.status;
+            for (const name of ['hero', 'boss']) {
+                const body = Object.assign(fight[name], current[name]);
+                for (const axis of ['x', 'y', 'z']) {
+                    body[axis] = lerp(current[name][axis], next[name][axis], blend);
                 }
             }
         };
@@ -423,7 +423,7 @@ export class IntroScene {
                 run(dt);
                 const BETWEEN = place(fight.hero.x, fight.hero.y).lerp(place(fight.boss.x, fight.boss.y), 0.42);
                 CAMERA.move(
-                    [above(eye, 1.9), above(eye.clone().lerp(found.grave, 0.16), 1.5)],
+                    [above(eye, 1.9), above(eye.clone().lerp(clip.grave, 0.16), 1.5)],
                     [above(BETWEEN, 1.6), above(BETWEEN, 1.35)],
                     p,
                     54,

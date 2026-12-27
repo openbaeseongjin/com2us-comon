@@ -167,6 +167,79 @@ body.playing:not(.touch) #stage {
     --color: rgb(191 77 61);
 }
 
+#bossDir {
+    position: absolute;
+    top: 47%;
+    padding: 6px 10px;
+    color: var(--gold);
+    background: var(--panel);
+    font-size: clamp(13px, calc(20 * var(--u)), 18px);
+}
+
+#bossDir[data-side='right'] {
+    right: 12px;
+}
+#bossDir[data-side='left'] {
+    left: 12px;
+}
+
+.battle-actions {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: calc(40 * var(--u) + env(safe-area-inset-bottom));
+    padding: calc(10 * var(--u)) calc(20 * var(--u));
+    text-align: center;
+    background: var(--panel);
+    font-size: clamp(11px, calc(18 * var(--u)), 15px);
+    white-space: nowrap;
+}
+.battle-actions strong {
+    display: block;
+    margin-bottom: 4px;
+    font-size: 1.15em;
+    color: var(--gold);
+}
+.battle-actions button {
+    padding: 0;
+    color: inherit;
+    background: none;
+    border: 0;
+}
+.battle-actions span {
+    margin-left: 1em;
+    color: var(--muted);
+}
+body:not(.playing) .battle-actions,
+body:not(.playing) #bossDir,
+body.touch .battle-actions span {
+    display: none;
+}
+body.touch .battle-actions button {
+    border: 1px solid var(--muted);
+    padding: 5px 12px;
+}
+body.touch .battle-actions {
+    bottom: auto;
+    top: calc(234 * var(--u) + env(safe-area-inset-top));
+}
+@media (max-aspect-ratio: 4/3) {
+    .battle-actions span,
+    .test {
+        display: none;
+    }
+    body:not(.touch) .battle-actions {
+        left: auto;
+        right: 3%;
+        transform: none;
+    }
+}
+@media (orientation: portrait) {
+    body.touch .battle-actions {
+        top: calc(84px + 205 * var(--u) + env(safe-area-inset-top));
+    }
+}
+
 .test {
     position: absolute;
     right: calc(46 * var(--u));
@@ -764,6 +837,12 @@ body:not([data-mode='ending']) .pad.run {
     --size: 80px;
     right: calc(28px + env(safe-area-inset-right));
     bottom: calc(76px + env(safe-area-inset-bottom));
+}
+
+.pad.jump {
+    right: calc(180px + env(safe-area-inset-right));
+    bottom: calc(96px + env(safe-area-inset-bottom));
+    border-color: rgb(142 220 232);
 }
 
 .pad.dodge {

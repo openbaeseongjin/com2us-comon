@@ -18,6 +18,8 @@ const epochNow = () => performance.timeOrigin + performance.now();
 export class BattleMode {
     walking = false;
     #active = false;
+    #variant = 1;
+    #sensitivity = 1;
 
     /** @param {import('../main.js').Game} game */
     constructor(game) {
@@ -25,6 +27,7 @@ export class BattleMode {
         this.scene = new BattleScene(game.stage);
         this.hud = new Hud(document.querySelector('#hud'));
         this.view = createView();
+        this.hud.parts.elements.variant.addEventListener('click', () => this.#changeVariant((this.#variant % 3) + 1));
         this.hud.parts.elements.pause.addEventListener('click', () => this.pause());
     }
 
@@ -55,10 +58,13 @@ export class BattleMode {
         this.scene.reset(this.view);
         this.hud.shown = true;
         this.host.send({ type: 'start' });
+        this.#changeVariant(this.#variant);
+        this.game.controls.enterBattle();
     }
 
     exit() {
         this.#active = false;
+        this.game.controls.leaveBattle();
         this.hud.shown = false;
         this.host.send({ type: 'leave' });
     }
@@ -68,15 +74,17 @@ export class BattleMode {
     }
 
     send(input) {
-        this.host.send({ type: 'input', value: input });
+        this.host.send({ type: 'input', value: this.scene.relative(input) });
     }
 
     pause() {
+        this.game.controls.leaveBattle();
         this.host.send({ type: 'pause' });
     }
 
-    aimAt(pointer) {
-        return this.scene.pointAt(pointer.u * 2 - 1, 1 - pointer.v * 2);
+    #changeVariant(n) {
+        this.#variant = n;
+        this.host.send({ type: 'variant', n });
     }
 
     #handle(event) {
@@ -93,6 +101,9 @@ export class BattleMode {
             }
         }
         const { result: RESULT } = event;
+        if (RESULT) {
+            this.game.controls.leaveBattle();
+        }
         if (RESULT?.won) {
             this.game.records.crown(RESULT);
         } else if (RESULT) {
@@ -108,11 +119,19 @@ export class BattleMode {
             this.host.send({ type: 'clear' });
         } else if (STATE === 'paused') {
             if (CONFIRMS || action === 'pause') {
+                this.game.controls.enterBattle();
                 this.host.send({ type: 'confirm' });
             }
         } else if (STATE === 'playing') {
             if (action === 'pause' || action === 'cancel') {
                 this.pause();
+            } else if (action === 'replay') {
+                this.scene.faceBoss(this.view);
+            } else if (action === 'sensitivity') {
+                this.#sensitivity = (this.#sensitivity + 2) % 3;
+                this.scene.sensitivity = [0.65, 1, 1.4][this.#sensitivity];
+            } else if (action.startsWith('air')) {
+                this.#changeVariant(Number(action.slice(-1)));
             }
         } else if (CONFIRMS && AGE > RESULT_DELAY_MS[STATE]) {
             this.game.go(NEXT[STATE]);
@@ -129,12 +148,13 @@ export class BattleMode {
             return;
         }
         const VISIBLE_DT = VIEW.state === 'paused' ? 0 : dt;
-        const POINTER = CONTROLS.pointer();
-        const AIM = this.fighting && POINTER ? this.aimAt(POINTER) : null;
-        const ACTION_DT = VIEW.hitStopMs > 0 ? VISIBLE_DT * HIT_STOP_SPEED : VISIBLE_DT;
-        this.scene.update(VIEW, VISIBLE_DT, ACTION_DT, AIM?.ground);
+        // 50ms보다 짧은 타격 정지는 화면에서 남은 시간만큼만 반영한다.
+        const remainingMs = VIEW.hitStopMs - Math.max(0, epochNow() - VIEW.timeMs);
+        const slow = Math.min(VISIBLE_DT, Math.max(0, remainingMs) / 1000);
+        const ACTION_DT = VISIBLE_DT - slow * (1 - HIT_STOP_SPEED);
+        this.scene.update(VIEW, VISIBLE_DT, ACTION_DT, null);
         CONTROLS.update();
-        this.hud.update(VIEW, RECORDS.displayName, CONTROLS.isTouch(), VISIBLE_DT);
+        this.hud.update(VIEW, RECORDS.displayName, CONTROLS.isTouch(), VISIBLE_DT, this.#variant, this.#sensitivity);
         this.hud.placeTexts(this.game.stage.effects.texts, this.game.stage.camera);
     }
 }

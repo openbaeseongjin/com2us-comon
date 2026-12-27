@@ -1,31 +1,39 @@
 // 전투의 유일한 실행부입니다. Worker(기본)와 인라인 폴백이 같은 이 파일을 실행합니다.
 // 렌더·DOM·소리는 여기서 부르지 않고, 표본(io.publish)과 이벤트(io.emit)만 내보냅니다.
 import { createDeadlineScheduler } from '../../vendor/gamekit/simloop.js';
+import { createPhysics } from './physics.js';
 import { createBattle, stepBattle } from './core.js';
-import { STEP_MS, STEP_SECONDS, TRAIL_TICKS, fillTrail, pushTrail, writeFrame } from './frame.js';
+import { STEP_MS, STEP_SECONDS, TRAIL_SIZE, fillTrail, pushTrail, writeFrame } from './frame.js';
 
-/** 타격 순간 전투를 멈추는 시간. 원본 Unity 판과 같은 값입니다. */
+/** 온전한 틱은 시뮬레이션을 멈추고, 남은 시간은 화면에만 반영한다. */
 const HIT_STOP_MS = { light: 32, heavy: 65, parry: 100 };
 /** 결과 화면이 나오기까지 걸리는 시간. 그 전에는 확인 입력을 받지 않습니다. */
 export const RESULT_DELAY_MS = { dead: 1100, won: 2200 };
-/** 밀린 시간을 한 번에 따라잡는 한도(50ms). 그보다 길게 멈추면 버립니다. */
-const MAX_CATCH_UP_TICKS = 6;
-const PRESSES = ['attackPressed', 'heavyPressed', 'parryPressed', 'dodge'];
+/** 밀린 시간을 한 번에 따라잡는 한도(100ms). 그보다 길게 멈추면 버립니다. */
+const MAX_CATCH_UP_TICKS = 2;
+const PRESSES = ['attackPressed', 'heavyPressed', 'parryPressed', 'jump', 'dodge'];
 
 const epochNow = () => performance.timeOrigin + performance.now();
 
 export function createSimulationRuntime(io, { manual = false } = {}) {
+    const physics = createPhysics();
     let battle = createBattle();
+    let variant = 1;
     let state = 'title';
     let stateTimeMs = 0;
     let hitStopMs = 0;
     let sequence = 0;
     let clockMs = epochNow();
     let input = {};
+    // 공격 하나만 보관한다. 타격 정지 중에도 유효 시간이 흐른다.
+    const bufferMs = 140;
+    let nextAttack = null;
+    const moving = (value) => Boolean(value.moveX || value.moveY);
     let lastHurt = null;
-    const TRAIL = new Float64Array(TRAIL_TICKS * 5);
+    const TRAIL = new Float64Array(TRAIL_SIZE);
 
     function setState(next) {
+        nextAttack = null;
         state = next;
         stateTimeMs = 0;
     }
@@ -44,6 +52,7 @@ export function createSimulationRuntime(io, { manual = false } = {}) {
 
     function start() {
         battle = createBattle();
+        battle.variant = variant;
         input = {};
         hitStopMs = 0;
         lastHurt = null;
@@ -76,16 +85,48 @@ export function createSimulationRuntime(io, { manual = false } = {}) {
     }
 
     function step() {
-        const AIM = input.aimBoss ? { aimX: battle.boss.x, aimY: battle.boss.y } : null;
-        stepBattle(battle, AIM ? { ...input, ...AIM } : input, STEP_SECONDS);
+        const AIM = input.aimBoss
+            ? { aimX: battle.boss.x, aimY: battle.boss.y }
+            : !Number.isFinite(input.heading)
+              ? null
+              : {
+                    aimX: battle.hero.x + Math.sin(input.heading || 0) * 300,
+                    aimY: battle.hero.y - Math.cos(input.heading || 0) * 300,
+                };
+
+        const h = battle.hero;
+        const queued = nextAttack && clockMs <= nextAttack.until ? nextAttack : null;
+        nextAttack = null;
+        if (queued) {
+            input[queued.key] = true;
+        }
+        const previous = h.attack;
+        stepBattle(battle, AIM ? { ...input, ...AIM } : input, STEP_SECONDS, physics);
+        if (
+            queued &&
+            previous &&
+            !moving(input) &&
+            !h.dodge &&
+            !h.parry &&
+            !h.tired &&
+            battle.status === 'fighting' &&
+            !battle.events.some((e) => e.type === 'swing' || e.type === 'hurt')
+        ) {
+            nextAttack = queued;
+        }
         clearPresses();
         if (!battle.events.length) {
             return;
         }
         let ended = null;
         for (const EVENT of battle.events) {
-            if (EVENT.type === 'hit') {
-                hitStopMs = Math.max(hitStopMs, EVENT.heavy ? HIT_STOP_MS.heavy : HIT_STOP_MS.light);
+            if (EVENT.type === 'impact') {
+                hitStopMs = Math.max(hitStopMs, 65);
+            } else if (EVENT.type === 'hit') {
+                hitStopMs = Math.max(
+                    hitStopMs,
+                    EVENT.move === 4 ? 112 : EVENT.heavy ? HIT_STOP_MS.heavy : HIT_STOP_MS.light,
+                );
             } else if (EVENT.type === 'parrySuccess') {
                 hitStopMs = HIT_STOP_MS.parry;
             } else if (EVENT.type === 'hurt') {
@@ -106,9 +147,13 @@ export function createSimulationRuntime(io, { manual = false } = {}) {
         clockMs += STEP_MS;
         stateTimeMs += STEP_MS;
         if (state === 'playing') {
-            if (hitStopMs > 0) {
+            if (nextAttack && clockMs > nextAttack.until) {
+                nextAttack = null;
+            }
+            if (hitStopMs >= STEP_MS) {
                 hitStopMs = Math.max(0, hitStopMs - STEP_MS);
             } else {
+                hitStopMs = 0;
                 step();
             }
         } else {
@@ -158,7 +203,6 @@ export function createSimulationRuntime(io, { manual = false } = {}) {
             start();
         } else if (state === 'paused') {
             // 멈추기 전에 예약된 공격·회피·패링이 다시 시작하자마자 나가지 않게 지웁니다.
-            battle.hero.attackBuffer = null;
             battle.hero.dodgeBuffer = 0;
             battle.hero.parryBuffer = 0;
             input = {};
@@ -174,9 +218,37 @@ export function createSimulationRuntime(io, { manual = false } = {}) {
     }
 
     const COMMANDS = {
+        variant({ n }) {
+            if ([1, 2, 3].includes(n)) {
+                variant = n;
+                battle.variant = n;
+            }
+        },
         input({ value }) {
-            // 눌림은 다음 틱이 쓸 때까지 남겨 짧은 입력도 놓치지 않습니다.
+            if (state !== 'playing') {
+                return;
+            }
             const KEPT = Object.fromEntries(PRESSES.map((name) => [name, Boolean(input[name] || value[name])]));
+            KEPT.attackPressed = KEPT.heavyPressed = false;
+            if (moving(value)) {
+                nextAttack = null;
+            }
+            if (KEPT.jump || KEPT.dodge || KEPT.parryPressed) {
+                nextAttack = null;
+            } else if (value.attackPressed || value.heavyPressed) {
+                const key = value.heavyPressed ? 'heavyPressed' : 'attackPressed';
+                if (moving(value)) {
+                    if (hitStopMs < STEP_MS) {
+                        KEPT[key] = true;
+                    }
+                } else {
+                    nextAttack = { key, until: (manual ? clockMs : epochNow()) + bufferMs };
+                }
+            } else if (moving(value) && moving(input)) {
+                for (const key of ['attackPressed', 'heavyPressed']) {
+                    KEPT[key] = input[key];
+                }
+            }
             input = { ...value, ...KEPT };
         },
         start,
@@ -216,6 +288,7 @@ export function createSimulationRuntime(io, { manual = false } = {}) {
         },
         close() {
             SCHEDULER.stop();
+            physics.free();
         },
     };
 }
