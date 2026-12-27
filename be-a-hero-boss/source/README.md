@@ -50,6 +50,8 @@ npm start
 
 전투 녹화 파일이 있다면 `npm run check -- <녹화 파일 경로>`로 기록한 상태와 현재 실행 결과를 비교할 수 있습니다.
 
+모션을 바꾸기 전에는 `npm run motion:reference`로 [검술 기준 동작](docs/sword-motion.md)을 기록할 수 있습니다.
+
 ## 빌드와 자산 갱신
 
 [GitHub Actions](../../.github/workflows/pages.yml)는 PR에서 린트와 전투 코드 구문을 검사합니다. `main`에 병합하면 검사 후 의존성을 준비하고 게임을 빌드해 `dist/`만 [GitHub Pages](https://openbaeseongjin.github.io/com2us-comon/)에 게시합니다. 첫 화면은 `dist/index.html`입니다.
