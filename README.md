@@ -10,7 +10,7 @@
 
 [보스전 입력 반응 시간 측정](https://openbaeseongjin.github.io/com2us-comon/?latency=1) · [측정값 읽는 법](be-a-hero-boss/source/docs/latency.md)
 
-- 게임 기획은 [한 판의 흐름](docs/prd/match.md) · [사냥터 레벨](docs/prd/hunting.md) · [마왕과 분신](docs/prd/shadows.md) · [보스전 조작](docs/prd/combat.md) 순으로 읽어 보세요.
+- 게임 기획은 [한 판의 흐름](docs/prd/match.md) · [사냥터 레벨](docs/prd/hunting.md) · [사냥터 경쟁과 전리품](docs/prd/loot.md) · [마왕과 분신](docs/prd/shadows.md) · [보스전 조작](docs/prd/combat.md) 순으로 읽어 보세요.
 - [개발 플랫폼](docs/prd/platform.md)에서 HTML을 선택한 이유와 전투 갱신 기준을 확인하세요.
 - [작업 큐](TODO.md)에서 함께 할 일을 확인하고, 논의가 필요하면 [제안 목록](docs/proposals/README.md)에 안건을 올려 주세요.
 - [협업 방식](.agents/skills/project-workflow/SKILL.md) · [에이전트 안내](AGENTS.md) · [BLOOM 개선 후보](docs/bloom-feedback.md)
