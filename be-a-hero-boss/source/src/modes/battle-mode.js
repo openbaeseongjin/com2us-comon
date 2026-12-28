@@ -12,6 +12,7 @@ import {
     readFrame,
 } from '../sim/frame.js';
 import { RESULT_DELAY_MS } from '../sim/runtime.js';
+import { PROBE_BYTES, readProbe } from '../sim/input-probe.js';
 import { Hud, PATTERN_NAMES } from '../ui/hud.js';
 
 /** 표본과 화면의 시계 차이는 재생 속도를 최대 5%씩 바꿔 줄인다. */
@@ -33,7 +34,7 @@ export class BattleMode {
     constructor(game) {
         this.game = game;
         this.scene = new BattleScene(game.stage);
-        this.hud = new Hud(document.querySelector('#hud'));
+        this.hud = new Hud(document.querySelector('#hud'), Boolean(game.latency));
         this.view = createView();
         this.hud.parts.elements.variant.addEventListener('click', () => this.#changeVariant((this.#variant % 3) + 1));
         this.hud.parts.elements.pause.addEventListener('click', () => this.pause());
@@ -43,9 +44,9 @@ export class BattleMode {
         this.host = await createSimulationHost({
             runtimeModuleUrl: fileUrl('src/sim/runtime.js'),
             workerUrl: fileUrl('vendor/gamekit/simulation-host-worker.js'),
-            frameBytes: FRAME_BYTES,
+            frameBytes: this.game.latency ? PROBE_BYTES : FRAME_BYTES,
             mode: 'auto',
-            init: {},
+            init: { latency: Boolean(this.game.latency) },
             onEvent: (event) =>
                 event.type === 'walk' ? this.game.walk.receive(event) : this.#active && this.#handle(event),
             onError,
@@ -57,7 +58,12 @@ export class BattleMode {
     }
 
     #read() {
-        this.host.readFrame((bytes) => readFrame(bytes, this.view));
+        this.host.readFrame((bytes) => {
+            readFrame(bytes, this.view);
+            if (this.game.latency) {
+                readProbe(bytes, this.view);
+            }
+        });
     }
 
     enter() {
@@ -84,11 +90,16 @@ export class BattleMode {
         return this.#active && this.view.state === 'playing';
     }
 
+    get displayMs() {
+        return this.#displayMs;
+    }
+
     send(input) {
-        this.host.send({ type: 'input', value: this.scene.relative(input) });
+        this.host.send({ type: 'input', value: this.scene.relative(input), trace: this.game.latency?.begin(input) });
     }
 
     pause() {
+        this.game.latency?.finish();
         this.game.controls.leaveBattle();
         this.host.send({ type: 'pause' });
     }
@@ -115,6 +126,10 @@ export class BattleMode {
         const { result: RESULT } = event;
         if (RESULT) {
             this.game.controls.leaveBattle();
+            if (this.game.latency) {
+                this.game.latency.finish();
+                return;
+            }
         }
         if (RESULT?.won) {
             this.game.records.crown(RESULT);
@@ -146,7 +161,7 @@ export class BattleMode {
                 this.#changeVariant(Number(action.slice(-1)));
             }
         } else if (CONFIRMS && AGE > RESULT_DELAY_MS[STATE]) {
-            this.game.go(NEXT[STATE]);
+            this.game.go(this.game.latency ? 'battle' : NEXT[STATE]);
         }
     }
 
@@ -169,7 +184,7 @@ export class BattleMode {
             this.#displayMs = Math.min(VIEW.sampleTimeMs, next);
             applyTrail(VIEW, this.#displayMs);
         }
-        if (VIEW.state === 'won' && VIEW.stateTimeMs > VICTORY_REST_MS) {
+        if (!this.game.latency && VIEW.state === 'won' && VIEW.stateTimeMs > VICTORY_REST_MS) {
             this.game.go(NEXT.won);
             return;
         }
