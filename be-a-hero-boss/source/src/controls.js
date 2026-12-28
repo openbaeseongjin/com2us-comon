@@ -54,7 +54,7 @@ const PRESS_FIELDS = {
 };
 
 /** 화면 왼쪽을 끌면 이동하는 가상 조이스틱입니다. */
-function createStick(zone, base, knob) {
+function createStick(zone, base, knob, latency) {
     const VALUE = { x: 0, y: 0 };
     let pointerId = null;
     let center = null;
@@ -78,6 +78,9 @@ function createStick(zone, base, knob) {
         }
         knob.style.transform = `translate(${x * REACH * 0.6}px, ${y * REACH * 0.6}px)`;
         const ACTIVE = LENGTH > DEAD_ZONE;
+        if (ACTIVE && !VALUE.x && !VALUE.y) {
+            latency?.stick(event.timeStamp);
+        }
         VALUE.x = ACTIVE ? x : 0;
         VALUE.y = ACTIVE ? y : 0;
     }
@@ -242,7 +245,7 @@ function createCameraInput(canvas, scene, isFighting, pause) {
  * @param {(action: string) => void} options.onCommand 확인, 취소, 말 걸기 같은 명령. 화면을 누르면 'tap'입니다.
  * @param {() => void} options.onGesture 소리를 켤 수 있는 실제 입력
  */
-export function createControls({ canvas, touchLayer, isFighting, scene, send, onCommand, onGesture }) {
+export function createControls({ canvas, touchLayer, isFighting, scene, send, onCommand, onGesture, latency }) {
     const STATE = new ActionState();
     const HELD = {};
     const CAMERA = createCameraInput(canvas, scene, isFighting, () => onCommand('cancel'));
@@ -250,6 +253,7 @@ export function createControls({ canvas, touchLayer, isFighting, scene, send, on
         touchLayer.querySelector('.stick-zone'),
         touchLayer.querySelector('.stick'),
         touchLayer.querySelector('.knob'),
+        latency,
     );
     let touch = false;
     function setTouch(value) {

@@ -53,6 +53,8 @@ class MotionBody {
     #lead = new THREE.Vector3();
     #inverse = new THREE.Quaternion();
     action = '';
+    inputId = 0;
+    previousId = 0;
 
     constructor(world, models, select) {
         this.models = models;
@@ -245,6 +247,11 @@ export class BattleMotion {
         const rate = dt ? actionDt / dt : 1;
         let first = true;
         while (this.#pendingMs + 1e-8 >= DT_MS) {
+            // 자세 보간의 앞 표본은 이번 물리 스텝의 입력을 아직 포함하지 않는다.
+            if (view.actionId) {
+                this.hero.previousId = this.hero.inputId;
+                this.hero.inputId = view.actionId;
+            }
             this.hero.step(view.hero, rate, first);
             this.boss.step(view.boss, rate, first);
             first = false;

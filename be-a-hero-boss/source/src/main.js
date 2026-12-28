@@ -9,6 +9,7 @@ import { VillageMode } from './modes/village-mode.js';
 import { Records } from './records.js';
 import { createSound } from './sound.js';
 import { FilmUi } from './ui/film-ui.js';
+import { InputLatency } from './ui/input-latency.js';
 import { fitScreen } from './ui/fit.js';
 import { loadAssets } from './view/assets.js';
 import { Stage } from './view/stage.js';
@@ -21,11 +22,13 @@ const canvas = document.querySelector('#stage');
 const gate = document.querySelector('#gate');
 const gateText = gate.querySelector('p');
 const startButton = gate.querySelector('button');
+const measuring = new URLSearchParams(location.search).get('latency') === '1';
 
 function fail(message, error) {
     console.error(error);
     gate.hidden = false;
     startButton.hidden = true;
+    gateText.hidden = false;
     gateText.textContent = message;
 }
 
@@ -39,6 +42,7 @@ export class Game {
         this.records = records;
         this.sound = sound;
         this.film = new FilmUi(document.querySelector('#film'));
+        this.latency = measuring ? new InputLatency() : null;
         this.battle = new BattleMode(this);
         this.walk = new WalkHost((message) => this.battle.host.send(message));
         this.modes = {
@@ -53,6 +57,7 @@ export class Game {
             touchLayer: document.querySelector('#touch'),
             isFighting: () => BATTLE.fighting,
             scene: BATTLE.scene,
+            latency: this.latency,
             send: (input) => BATTLE.send(input),
             onCommand: (action) => (action === 'mute' ? this.toggleMute() : this.current?.command(action)),
             onGesture: () => sound.unlock(),
@@ -94,6 +99,7 @@ export class Game {
         this.current.frame(dt);
         this.#dressPage();
         this.stage.render();
+        this.latency?.rendered(this.battle);
     }
 
     /** 문제를 살필 때 콘솔에서 읽는 값입니다. */
@@ -102,6 +108,7 @@ export class Game {
         return {
             mode: this.#name,
             product: { ...document.querySelector('#product').dataset },
+            latency: this.latency?.snapshot(),
             motion: motion && { hero: motion.hero.action, boss: motion.boss.action },
             simulation: this.battle.host.mode,
             draws: this.stage.stats.snapshot(),
@@ -154,9 +161,12 @@ async function play() {
         fail('그래픽 장치 연결이 끊겼습니다. 새로고침해 주세요.', new Error('webglcontextlost'));
     });
 
+    if (measuring) {
+        startButton.textContent = '입력 측정 시작 · 전적 저장 안 함';
+    }
     await waitForStart();
     await SOUND.unlock();
-    GAME.go(RECORDS.data.introSeen ? 'village' : 'intro');
+    GAME.go(measuring ? 'battle' : RECORDS.data.introSeen ? 'village' : 'intro');
     gate.hidden = true;
     let lastMs = performance.now();
     let nextMs = lastMs;

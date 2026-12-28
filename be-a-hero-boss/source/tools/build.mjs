@@ -13,6 +13,7 @@ const KEPT = new Set([
     'src/sim/core.js',
     'src/sim/frame.js',
     'src/sim/runtime.js',
+    'src/sim/input-probe.js',
     'src/sim/physics.js',
     'src/sim/navigation.js',
     'src/sim/village.js',

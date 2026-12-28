@@ -1053,6 +1053,79 @@ body.touch #film .help {
     color: var(--muted);
 }
 
+#latency {
+    position: fixed;
+    top: max(14px, env(safe-area-inset-top));
+    left: max(14px, env(safe-area-inset-left));
+    pointer-events: none;
+    padding: 10px 12px;
+    white-space: pre;
+    font:
+        13px/1.55 system-ui,
+        sans-serif;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink);
+    border-left: 3px solid var(--gold);
+    background: var(--plate);
+}
+
+#latency::first-line {
+    color: var(--gold);
+    font-weight: 700;
+}
+
+body:not(.playing) #latency {
+    display: none;
+}
+.measuring {
+    gap: 6px;
+    padding: 10px 2vw;
+}
+.measuring h1 {
+    font-size: clamp(18px, 3vh, 30px);
+}
+.measuring table {
+    width: min(95vw, 460px);
+    margin: auto;
+    font-size: clamp(11px, 2.3vh, 16px);
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+}
+.measuring td:first-child {
+    text-align: left;
+}
+.measuring tr:first-child {
+    color: var(--gold);
+}
+.measuring .body {
+    font-size: 13px;
+}
+.measuring .eyebrow {
+    display: none;
+}
+
+body.touch #latency {
+    top: calc(170px + env(safe-area-inset-top));
+    font-size: 11px;
+    line-height: 1.35;
+    padding: 4px 6px;
+}
+@media (orientation: landscape) and (max-height: 500px) {
+    body.touch #latency span {
+        display: none;
+    }
+}
+
+@media (orientation: portrait) {
+    #latency {
+        top: 28%;
+    }
+    body.touch #latency {
+        top: auto;
+        bottom: calc(202px + env(safe-area-inset-bottom));
+    }
+}
+
 #gate button {
     min-width: 200px;
     min-height: 52px;

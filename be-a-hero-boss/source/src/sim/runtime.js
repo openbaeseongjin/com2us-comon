@@ -3,6 +3,7 @@
 import { deterministicMath } from '../../vendor/gamekit/deterministic.js';
 import { createDeadlineScheduler } from '../../vendor/gamekit/simloop.js';
 import { createWalkRuntime } from './navigation.js';
+import { InputProbe } from './input-probe.js';
 import { createPhysics } from './physics.js';
 import { createBattle, stepBattle } from './core.js';
 import { STEP_MS, TICK_TIME, TRAIL_SIZE, fillTrail, pushTrail, writeFrame } from './frame.js';
@@ -17,7 +18,8 @@ const PRESSES = ['attackPressed', 'heavyPressed', 'parryPressed', 'jump', 'dodge
 
 const epochNow = () => performance.timeOrigin + performance.now();
 
-export function createSimulationRuntime(io, { manual = false } = {}) {
+export function createSimulationRuntime(io, { manual = false, latency = false } = {}) {
+    const probe = latency ? new InputProbe() : null;
     const physics = createPhysics();
     const walking = createWalkRuntime(io);
     let battle = createBattle();
@@ -37,15 +39,17 @@ export function createSimulationRuntime(io, { manual = false } = {}) {
     const TRAIL = new Float64Array(TRAIL_SIZE);
 
     function setState(next) {
+        probe?.reset();
         nextAttack = null;
         state = next;
         stateTimeMs = 0;
     }
 
     function publish() {
-        io.publish((bytes) =>
-            writeFrame(bytes, { sequence, sampleTimeMs: clockMs, state, stateTimeMs, hitStopMs, battle, trail: TRAIL }),
-        );
+        io.publish((bytes) => {
+            writeFrame(bytes, { sequence, sampleTimeMs: clockMs, state, stateTimeMs, hitStopMs, battle, trail: TRAIL });
+            probe?.write(bytes);
+        });
     }
 
     function clearPresses() {
@@ -106,7 +110,9 @@ export function createSimulationRuntime(io, { manual = false } = {}) {
             input[queued.key] = true;
         }
         const previous = h.attack;
+        const before = probe && { x: h.x, y: h.y, walk: h.walk };
         stepBattle(battle, AIM ? { ...input, ...AIM } : input, dtMs, physics);
+        probe?.step(battle, input, before, clockMs);
         if (
             queued &&
             previous &&
@@ -239,7 +245,7 @@ export function createSimulationRuntime(io, { manual = false } = {}) {
                 battle.variant = n;
             }
         },
-        input({ value }) {
+        input({ value, trace }) {
             if (state !== 'playing') {
                 return;
             }
@@ -249,6 +255,7 @@ export function createSimulationRuntime(io, { manual = false } = {}) {
                 clearPresses();
                 return;
             }
+            probe?.receive(value, trace);
             const KEPT = Object.fromEntries(PRESSES.map((name) => [name, Boolean(input[name] || value[name])]));
             KEPT.attackPressed = KEPT.heavyPressed = false;
             if (moving(value)) {

@@ -100,7 +100,8 @@ export class Hud {
     deathCause = '';
 
     /** @param {HTMLElement} root index.html의 #hud */
-    constructor(root) {
+    constructor(root, measuring = false) {
+        this.measuring = measuring;
         this.root = root;
         this.parts = new Parts(root);
     }
@@ -183,6 +184,18 @@ export class Hud {
     #panelOf(view, name, touch) {
         const confirm = (text) => `${touch ? '화면 터치' : 'Enter 또는 클릭'} · ${text}`;
         const LATE = view.stateTimeMs > (RESULT_DELAY_MS[view.state] ?? 0);
+        if (this.measuring && view.state !== 'playing' && view.state !== 'title') {
+            const paused = view.state === 'paused';
+            return LATE || paused
+                ? {
+                      eyebrow: 'INPUT LATENCY',
+                      title: '입력 반응 시간 (ms)',
+                      body: touch ? '최근 120회 · 새로고침으로 초기화' : '최근 120회 · Backspace 초기화',
+                      action: confirm(paused ? '계속하기' : '다시 측정'),
+                      accent: 'var(--gold)',
+                  }
+                : undefined;
+        }
         const PANELS = {
             paused: () => ({
                 eyebrow: 'TAKE A BREATH',
