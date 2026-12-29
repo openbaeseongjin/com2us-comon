@@ -5,7 +5,7 @@ import { createDeadlineScheduler } from '../../vendor/gamekit/simloop.js';
 import { createWalkRuntime } from './navigation.js';
 import { InputProbe } from './input-probe.js';
 import { createPhysics } from './physics.js';
-import { createBattle, stepBattle } from './core.js';
+import { createBattle, stepBattle, equip } from './core.js';
 import { STEP_MS, TICK_TIME, TRAIL_SIZE, fillTrail, pushTrail, writeFrame } from './frame.js';
 
 /** 온전한 틱은 시뮬레이션을 멈추고, 남은 시간은 화면에만 반영한다. */
@@ -24,6 +24,7 @@ export function createSimulationRuntime(io, { manual = false, latency = false } 
     const walking = createWalkRuntime(io);
     let battle = createBattle();
     let variant = 1;
+    let selection = 0;
     let state = 'title';
     let stateTimeMs = 0;
     let hitStopMs = 0;
@@ -60,6 +61,7 @@ export function createSimulationRuntime(io, { manual = false, latency = false } 
 
     function start() {
         battle = createBattle();
+        equip(battle.hero, selection);
         remainder = 0;
         battle.variant = variant;
         input = {};
@@ -104,7 +106,7 @@ export function createSimulationRuntime(io, { manual = false, latency = false } 
                 };
 
         const h = battle.hero;
-        const queued = nextAttack;
+        const queued = h.charging ? null : nextAttack;
         nextAttack = null;
         if (queued) {
             input[queued.key] = true;
@@ -116,6 +118,7 @@ export function createSimulationRuntime(io, { manual = false, latency = false } 
         if (
             queued &&
             previous &&
+            !h.charging &&
             !moving(input) &&
             !h.dodgeMs &&
             !h.parryMs &&
@@ -223,6 +226,9 @@ export function createSimulationRuntime(io, { manual = false, latency = false } 
             start();
         } else if (state === 'paused') {
             // 멈추기 전에 예약된 공격·회피·패링이 다시 시작하자마자 나가지 않게 지웁니다.
+            if (battle.hero.charging) {
+                battle.hero.charging = battle.hero.chargeMs = 0;
+            }
             battle.hero.dodgeBufferMs = 0;
             battle.hero.parryBufferMs = 0;
             input = {};
@@ -245,6 +251,35 @@ export function createSimulationRuntime(io, { manual = false, latency = false } 
                 battle.variant = n;
             }
         },
+        weapon({ weapon }) {
+            const h = battle.hero;
+            if (!Number.isInteger(weapon) || weapon < 0 || weapon >= 5 || weapon === selection) {
+                return;
+            }
+            if (
+                state !== 'playing' ||
+                h.attack ||
+                h.recoveryMs ||
+                h.charging ||
+                h.reaction ||
+                h.hurtMs ||
+                h.air ||
+                h.landingMs ||
+                h.dodgeMs ||
+                h.parryMs ||
+                h.parryRecoveryMs ||
+                h.shoulderMs ||
+                hitStopMs
+            ) {
+                report([], { weaponBlocked: true });
+                return;
+            }
+            selection = weapon;
+            equip(h, selection);
+            nextAttack = null;
+            clearPresses();
+            publish();
+        },
         input({ value, trace }) {
             if (state !== 'playing') {
                 return;
@@ -261,7 +296,7 @@ export function createSimulationRuntime(io, { manual = false, latency = false } 
             if (moving(value)) {
                 nextAttack = null;
             }
-            if (KEPT.jump || KEPT.dodge || KEPT.parryPressed) {
+            if (battle.hero.charging || KEPT.jump || KEPT.dodge || KEPT.parryPressed) {
                 nextAttack = null;
             } else if (value.attackPressed || value.heavyPressed) {
                 const key = value.heavyPressed ? 'heavyPressed' : 'attackPressed';

@@ -55,8 +55,15 @@ class BladeTrail {
 
     draw(paint, hero, blade, camera, dt) {
         const { attack, air, reach, chain } = hero;
-        const spec = attack?.heavy ? SMASH[reach] : ATTACKS.light;
-        const swinging = attack && attack.timeMs >= spec.startMs - 35 && attack.timeMs <= spec.endMs + 65;
+        const spec = hero.strikeEnd
+            ? { startMs: hero.strikeStart, endMs: hero.strikeEnd }
+            : attack?.heavy
+              ? SMASH[reach]
+              : ATTACKS.light;
+        const swinging =
+            attack &&
+            attack.timeMs >= spec.startMs - (hero.weapon >= 3 ? spec.startMs * 0.49 : 35) &&
+            attack.timeMs <= spec.endMs + (hero.weapon >= 3 ? 0 : 65);
         const airborne = air === 2 || air === 3 || air === 4 || air === 6;
         if (!swinging && !airborne) {
             this.reset();
@@ -68,11 +75,29 @@ class BladeTrail {
         }
         this.#move = move;
         this.#timeMs = attack?.timeMs;
-        const color = airborne ? AIR_TRAIL : attack.heavy ? SMASH_TRAIL : SLASH;
+        const color =
+            !airborne && hero.weapon === 4
+                ? paintColor(0.57, 0.86, 1)
+                : !airborne && hero.weapon === 3 && !hero.berserkMs
+                  ? paintColor(1, 0.53, 0.17)
+                  : airborne
+                    ? AIR_TRAIL
+                    : hero.berserkMs
+                      ? paintColor(1, 0.22, 0.09)
+                      : hero.weapon === 2
+                        ? paintColor(0.25, 0.96, 0.92)
+                        : attack.heavy
+                          ? SMASH_TRAIL
+                          : SLASH;
         const samples = this.#history;
         const sample = samples.pop();
-        sample.base.set(0, 0.15, 0).applyMatrix4(blade);
-        sample.tip.set(0, 1.21, 0).applyMatrix4(blade);
+        sample.base.set(0, hero.weapon >= 3 ? 0.68 : 0.15, 0).applyMatrix4(blade);
+        sample.tip
+            .set(0, [1.32, 1.95, hero.activeGrip ? 1.84 : 2.36, 2.02, 1.11][hero.weapon] ?? 1.21, 0)
+            .applyMatrix4(blade);
+        if (hero.weapon >= 3) {
+            sample.tip.set(hero.weapon === 3 ? 0.84 : 0.65, hero.weapon === 3 ? 2.02 : 1.11, 0).applyMatrix4(blade);
+        }
         sample.ageMs = 0;
         // 순간 이동을 가로질러 긴 면이 남지 않게 한다.
         if (this.#count && sample.base.distanceToSquared(samples[0].base) > 4) {

@@ -35,8 +35,17 @@ export class BattleMode {
         this.game = game;
         this.scene = new BattleScene(game.stage);
         this.hud = new Hud(document.querySelector('#hud'), Boolean(game.latency));
+        this.hud.arsenal.slots.forEach((button, index) => {
+            button.addEventListener('click', () => {
+                button.blur();
+                this.#equip(index);
+            });
+        });
         this.view = createView();
-        this.hud.parts.elements.variant.addEventListener('click', () => this.#changeVariant((this.#variant % 3) + 1));
+        this.hud.parts.elements.variant.addEventListener('click', (event) => {
+            event.currentTarget.blur();
+            this.#changeVariant((this.#variant % 3) + 1);
+        });
         this.hud.parts.elements.pause.addEventListener('click', () => this.pause());
     }
 
@@ -104,6 +113,12 @@ export class BattleMode {
         this.host.send({ type: 'pause' });
     }
 
+    #equip(weapon) {
+        if (this.fighting) {
+            this.host.send({ type: 'weapon', weapon });
+        }
+    }
+
     #changeVariant(n) {
         this.#variant = n;
         this.host.send({ type: 'variant', n });
@@ -115,6 +130,9 @@ export class BattleMode {
             this.#read();
             this.scene.reset(this.view);
             return;
+        }
+        if (event.weaponBlocked) {
+            this.hud.arsenal.blocked();
         }
         for (const ITEM of event.events) {
             this.scene.handle(ITEM, event, this.view);
@@ -157,6 +175,8 @@ export class BattleMode {
             } else if (action === 'sensitivity') {
                 this.#sensitivity = (this.#sensitivity + 2) % 3;
                 this.scene.sensitivity = [0.65, 1, 1.4][this.#sensitivity];
+            } else if (action.startsWith('weapon')) {
+                this.#equip(Number(action.slice(-1)) - 1);
             } else if (action.startsWith('air')) {
                 this.#changeVariant(Number(action.slice(-1)));
             }
