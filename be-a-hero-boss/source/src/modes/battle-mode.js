@@ -1,4 +1,5 @@
 // 보스전을 전투 실행부(Worker)와 잇고, 결과를 기록에 남깁니다.
+import { onlineEvent } from '../ui/online.js';
 import { createSimulationHost } from '../../vendor/gamekit/simulation-host.js';
 import { fileUrl } from '../files.js';
 import { BattleScene } from '../scenes/battle.js';
@@ -55,8 +56,20 @@ export class BattleMode {
             workerUrl: fileUrl('vendor/gamekit/simulation-host-worker.js'),
             frameBytes: this.game.latency ? PROBE_BYTES : FRAME_BYTES,
             mode: 'auto',
-            init: { latency: Boolean(this.game.latency), reportMatch: true },
+            init: { peer: this.game.online?.init ?? null, latency: Boolean(this.game.latency), reportMatch: true },
             onEvent: (event) => {
+                if (this.game.online && (event.type === 'match' || event.type.startsWith('peer-'))) {
+                    onlineEvent(this.game, event);
+                    if (event.type !== 'match') {
+                        return;
+                    }
+                }
+                if (event.type === 'content') {
+                    for (const detail of event.events) {
+                        this.game.contentEvents.dispatchEvent(new CustomEvent('confirmed', { detail }));
+                    }
+                    return;
+                }
                 if (event.type === 'match') {
                     this.match = event.value;
                 } else if (event.type === 'walk') {
@@ -84,12 +97,18 @@ export class BattleMode {
 
     enter() {
         this.#active = true;
+        if (this.game.online) {
+            this.game.online.result = null;
+        }
         this.#displayMs = undefined;
         this.#read();
         this.scene.enter();
         this.scene.reset(this.view);
         this.hud.shown = true;
-        this.host.send({ type: 'start' });
+
+        if (!this.game.online) {
+            this.host.send({ type: 'start' });
+        }
         this.#changeVariant(this.#variant);
         this.game.controls.enterBattle();
     }
@@ -115,6 +134,10 @@ export class BattleMode {
     }
 
     pause() {
+        if (this.game.online) {
+            this.host.send({ type: 'pause' });
+            return;
+        }
         this.game.latency?.finish();
         this.game.controls.leaveBattle();
         this.host.send({ type: 'pause' });
@@ -149,6 +172,9 @@ export class BattleMode {
             }
         }
         const { result: RESULT } = event;
+        if (RESULT && this.game.online) {
+            this.game.online.result = RESULT;
+        }
         if (RESULT) {
             this.game.controls.leaveBattle();
             if (this.game.latency) {
@@ -187,7 +213,14 @@ export class BattleMode {
             } else if (action.startsWith('air')) {
                 this.#changeVariant(Number(action.slice(-1)));
             }
-        } else if (CONFIRMS && AGE > RESULT_DELAY_MS[STATE]) {
+        } else if (
+            CONFIRMS &&
+            AGE > RESULT_DELAY_MS[STATE] &&
+            (!this.game.online || (STATE === 'dead' && this.game.online.result))
+        ) {
+            if (this.game.online) {
+                this.game.online.result = null;
+            }
             this.game.go(this.game.latency ? 'battle' : NEXT[STATE]);
         }
     }
@@ -211,7 +244,7 @@ export class BattleMode {
             this.#displayMs = Math.min(VIEW.sampleTimeMs, next);
             applyTrail(VIEW, this.#displayMs);
         }
-        if (!this.game.latency && VIEW.state === 'won' && VIEW.stateTimeMs > VICTORY_REST_MS) {
+        if (!this.game.online && !this.game.latency && VIEW.state === 'won' && VIEW.stateTimeMs > VICTORY_REST_MS) {
             this.game.go(NEXT.won);
             return;
         }

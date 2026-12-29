@@ -9,25 +9,18 @@ const ROOT = path.resolve(import.meta.dirname, '..');
 const OUT = path.join(ROOT, 'dist');
 const SOURCES = ['style.css', 'src', 'vendor', 'assets'];
 /** Worker는 import map과 묶음을 함께 쓰지 못하므로 전투 실행부는 원래 파일로 둡니다. */
-const KEPT = new Set([
-    'src/sim/core.js',
-    'src/sim/weapons.js',
-    'src/sim/frame.js',
-    'src/sim/runtime.js',
-    'src/sim/participant.js',
-    'src/sim/match.js',
-    'src/session/roster.js',
-    'src/session/inputs.js',
-    'vendor/gamekit/game-server.js',
-    'src/sim/input-probe.js',
-    'src/sim/physics.js',
-    'src/sim/navigation.js',
-    'src/sim/village.js',
-    'vendor/gamekit/deterministic.js',
-    'vendor/rapier.js',
-    'vendor/gamekit/simloop.js',
-    'vendor/gamekit/simulation-host-worker.js',
-]);
+// Follow every static module imported by the worker, including new game content.
+// Keep source paths intact for worker URL resolution and release verification.
+const { metafile } = await build({
+    absWorkingDir: ROOT,
+    entryPoints: ['src/sim/runtime.js', 'vendor/gamekit/simulation-host-worker.js'],
+    bundle: true,
+    format: 'esm',
+    metafile: true,
+    write: false,
+    outdir: 'dist',
+});
+const KEPT = new Set(Object.keys(metafile.inputs).map((file) => file.replaceAll('\\', '/')));
 
 async function listFiles(directory) {
     const ENTRIES = await readdir(directory, { withFileTypes: true, recursive: true });

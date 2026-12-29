@@ -39,7 +39,7 @@ function readRecoil(body, actor, height, dtSeconds) {
     clampToArena(actor);
 }
 
-export function createPhysics() {
+function freshWorld() {
     const world = new RAPIER.World({ x: 0, y: -30, z: 0 });
     const player = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().lockRotations().setCanSleep(false));
     const boss = world.createRigidBody(
@@ -48,6 +48,28 @@ export function createPhysics() {
     world.createCollider(RAPIER.ColliderDesc.cuboid(40, 0.5, 40).setTranslation(0, -0.5, 0).setFriction(0));
     world.createCollider(RAPIER.ColliderDesc.capsule(HEIGHT - 0.3, 0.3).setFriction(0), player);
     const obstacle = world.createCollider(RAPIER.ColliderDesc.cylinder(BOSS_HALF_HEIGHT, 0.825).setFriction(0), boss);
+    return { world, player, boss, obstacle };
+}
+
+// Rapier keeps contact manifolds and warm-start impulses beyond the visible transforms.
+// A checkpoint is taken between complete ticks, before begin() redefines start/origin.
+function restoreWorld({ bytes, player, boss, obstacle }) {
+    const world = RAPIER.World.restoreSnapshot(bytes);
+    const handles = {
+        world,
+        player: world.getRigidBody(player),
+        boss: world.getRigidBody(boss),
+        obstacle: world.getCollider(obstacle),
+    };
+    if (!handles.player || !handles.boss || !handles.obstacle) {
+        world.free();
+        throw new Error('Missing Rapier checkpoint handles');
+    }
+    return handles;
+}
+
+export function createPhysics(checkpoint) {
+    const { world, player, boss, obstacle } = checkpoint ? restoreWorld(checkpoint) : freshWorld();
     let start, origin;
 
     function begin({ hero, boss: enemy }) {
@@ -129,5 +151,15 @@ export function createPhysics() {
         clampToArena(hero);
     }
 
-    return { begin, advance, free: () => world.free() };
+    return {
+        begin,
+        advance,
+        save: () => ({
+            bytes: world.takeSnapshot(),
+            player: player.handle,
+            boss: boss.handle,
+            obstacle: obstacle.handle,
+        }),
+        free: () => world.free(),
+    };
 }

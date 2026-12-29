@@ -1,4 +1,5 @@
 // 시작점: 자료를 읽고, 오프닝·마을·보스전·엔딩을 차례로 잇습니다.
+import { chooseSession } from './ui/online.js';
 import { installDebugHost } from '../vendor/gamekit/debug-tools.js';
 import { createControls } from './controls.js';
 import { DEBUG_SCENES } from './debug-scenes.js';
@@ -35,6 +36,12 @@ function fail(message, error) {
 /** 장면들이 함께 쓰는 것과, 장면을 옮겨 다니는 일을 맡습니다. */
 export class Game {
     current = null;
+    contentEvents = new EventTarget();
+
+    // New actions take the same route on this computer and on a mesh.
+    submit(action) {
+        this.battle.host.send({ type: 'action', action });
+    }
     #name = null;
 
     constructor({ stage, records, sound }) {
@@ -124,15 +131,6 @@ export class Game {
 }
 
 /** 브라우저는 누르기 전에는 소리를 내지 않으므로, 시작 버튼을 한 번 받습니다. */
-function waitForStart() {
-    gateText.hidden = true;
-    startButton.hidden = false;
-    startButton.focus();
-    return new Promise((resolve) => {
-        startButton.addEventListener('click', resolve, { once: true });
-    });
-}
-
 async function play() {
     const RECORDS = await Records.open();
     const SOUND = createSound({ muted: RECORDS.data.muted });
@@ -140,7 +138,7 @@ async function play() {
     const STAGE = new Stage(canvas, ASSETS, { seed: Math.floor(Math.random() * 2 ** 32) });
     fitScreen(STAGE);
     const GAME = new Game({ stage: STAGE, records: RECORDS, sound: SOUND });
-    await GAME.battle.connect((error) => fail('전투 실행부에 문제가 생겼습니다. 새로고침해 주세요.', error));
+
     await STAGE.warmUp();
 
     const pause = () => {
@@ -165,9 +163,15 @@ async function play() {
     if (measuring) {
         startButton.textContent = '입력 측정 시작 · 전적 저장 안 함';
     }
-    await waitForStart();
+    GAME.online = await chooseSession(gate, measuring);
+    document.body.classList.toggle('online', !!GAME.online);
+    await GAME.battle.connect((error) => fail('전투 실행부에 문제가 생겼습니다. 새로고침해 주세요.', error));
+    if (GAME.online) {
+        GAME.online.attach(GAME.battle.host);
+        addEventListener('pagehide', () => GAME.online.close(), { once: true });
+    }
     await SOUND.unlock();
-    GAME.go(measuring ? 'battle' : RECORDS.data.introSeen ? 'village' : 'intro');
+    GAME.go(measuring ? 'battle' : GAME.online || RECORDS.data.introSeen ? 'village' : 'intro');
     gate.hidden = true;
     let lastMs = performance.now();
     let nextMs = lastMs;

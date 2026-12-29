@@ -1,3 +1,4 @@
+import { createContent, gameContent } from './content.js';
 import { createAuthoritativeSession } from '../../vendor/gamekit/game-server.js';
 import { STEP_MS } from './frame.js';
 import { createParticipant } from './participant.js';
@@ -52,8 +53,10 @@ export function createMatch({ matchId, ids, output = () => silent, clockMs = 0, 
     ) {
         throw new Error('Four unique seats required');
     }
+    const features = createContent(gameContent, ids);
+    const accepts = (action) => valid(action) || features.valid(action);
     const slots = new Map();
-    let final, finalSummary;
+    let final, finalSummary, finalCheckpoint;
     let tick = 0,
         winner = null,
         challenge = null,
@@ -118,6 +121,8 @@ export function createMatch({ matchId, ids, output = () => silent, clockMs = 0, 
                     actor.command(action);
                 }
                 break;
+            default:
+                features.collect(slot.id, action);
         }
     }
     function resolve(slot) {
@@ -131,7 +136,7 @@ export function createMatch({ matchId, ids, output = () => silent, clockMs = 0, 
     const world = {
         join(id) {
             const sink = output(id) ?? silent;
-            const slot = { id, lifeId: 1, walkId: 0, graves: 0, events: [], pending: 0, epoch: 0 };
+            const slot = { sink, id, lifeId: 1, walkId: 0, graves: 0, events: [], pending: [], ackSeq: -1, epoch: 0 };
             slot.actor = createParticipant(
                 {
                     publish: (write) => sink.publish(write),
@@ -163,17 +168,25 @@ export function createMatch({ matchId, ids, output = () => silent, clockMs = 0, 
                         apply(slot, action);
                     }
                 }
-                slot.pending = 0;
+                slot.ackSeq = slot.pending.at(-1)?.seq ?? slot.ackSeq;
+                slot.pending.length = 0;
             }
             for (const slot of slots.values()) {
                 slot.actor.tick(STEP_MS, clockMs);
                 resolve(slot);
             }
+            features.tick(tick, STEP_MS, (event) => {
+                for (const slot of slots.values()) {
+                    slot.events.push(structuredClone(event));
+                    slot.sink.emit({ type: 'content', events: [structuredClone(event)] });
+                }
+            });
         },
         snapshot(id) {
             const slot = slots.get(id);
             return {
                 ...summary(),
+                content: features.save(),
                 id,
                 lifeId: slot.lifeId,
                 ...slot.actor.snapshot(),
@@ -190,29 +203,247 @@ export function createMatch({ matchId, ids, output = () => silent, clockMs = 0, 
     function seal() {
         if (winner && !final) {
             finalSummary = summary();
+            finalCheckpoint = save();
             final = new Map(ids.map((id) => [id, session.snapshot(id)]));
         }
     }
-    const session = createAuthoritativeSession({
-        world,
-        createInput: () => ({ queue: [], expired: false }),
-        mergeInput(inbox, packet) {
-            inbox.queue.push(packet);
-            inbox.expired = false;
-        },
-        consumeInput(inbox) {
-            inbox.queue.length = 0;
-            inbox.expired = false;
-        },
-        resetInput(inbox) {
-            inbox.queue.length = 0;
-            inbox.expired = true;
-        },
-    });
-    for (const id of ids) {
-        session.join(id, 0);
+    // GameKit owns sequence checks and input expiry. Restore its cursor by
+    // acknowledging the saved prefix in a no-op world, then requeue the tail.
+    function openSession(ingress) {
+        let restoring = !!ingress;
+        const kit = createAuthoritativeSession({
+            world: {
+                join(id) {
+                    if (!restoring) {
+                        world.join(id);
+                    }
+                },
+                tick(inputs) {
+                    if (!restoring) {
+                        world.tick(inputs);
+                    }
+                },
+                snapshot: world.snapshot,
+                dispose() {},
+            },
+            createInput: () => ({ queue: [], expired: false }),
+            mergeInput(inbox, packet) {
+                if (packet) {
+                    inbox.queue.push(packet);
+                }
+                inbox.expired = false;
+            },
+            consumeInput(inbox) {
+                inbox.queue.length = 0;
+                inbox.expired = false;
+            },
+            resetInput(inbox) {
+                inbox.queue.length = 0;
+                inbox.expired = true;
+            },
+        });
+        for (const [i, id] of ids.entries()) {
+            const cursor = ingress?.[i];
+            const time = (cursor?.lastTick ?? 0) * STEP_MS;
+            kit.join(id, time);
+            if (cursor && cursor.ackSeq >= 0) {
+                kit.receive(id, cursor.ackSeq, null, time);
+            }
+        }
+        if (restoring) {
+            kit.step(tick * STEP_MS);
+            restoring = false;
+            for (const [i, id] of ids.entries()) {
+                const { pending, lastTick } = ingress[i];
+                for (const packet of pending) {
+                    kit.receive(id, packet.seq, packet, lastTick * STEP_MS);
+                }
+            }
+        }
+        return kit;
+    }
+    let session = openSession();
+    function save() {
+        if (closed) {
+            throw new Error('Closed match');
+        }
+        // A victory animation can keep advancing locally after the last authoritative tick.
+        if (finalCheckpoint) {
+            return structuredClone(finalCheckpoint);
+        }
+        return {
+            matchId,
+            tick,
+            serial,
+            challenge: challenge && { ...challenge },
+            winner: winner && { ...winner },
+            content: features.save(),
+            slots: Array.from(slots.values(), ({ id, lifeId, walkId, graves, epoch, events, actor }) => ({
+                id,
+                lifeId,
+                walkId,
+                graves,
+                epoch,
+                events: structuredClone(events),
+                actor: actor.save(),
+            })),
+            ingress: Array.from(slots.values(), ({ id, ackSeq, pending }) => ({
+                ackSeq,
+                lastTick: session.lastReceivedAt(id) / STEP_MS,
+                pending: pending.map(({ seq, lifeId, epoch, action }) => {
+                    const clean = structuredClone(action);
+                    delete clean.trace;
+                    return { seq, lifeId, epoch, action: clean };
+                }),
+            })),
+        };
+    }
+    // Validate the session envelope, not the shape of weapon or encounter rules.
+    function validate(saved) {
+        const counter = (n) => Number.isSafeInteger(n) && n >= 0;
+        if (
+            closed ||
+            saved?.matchId !== matchId ||
+            !features.validate(saved.content) ||
+            !counter(saved.tick) ||
+            !counter(saved.serial) ||
+            !Array.isArray(saved.slots) ||
+            saved.slots.length !== ids.length ||
+            !Array.isArray(saved.ingress) ||
+            saved.ingress.length !== ids.length
+        ) {
+            return false;
+        }
+        if (saved.winner && (!ids.includes(saved.winner.playerId) || saved.winner.tick !== saved.tick)) {
+            return false;
+        }
+        if (saved.challenge && !ids.includes(saved.challenge.playerId)) {
+            return false;
+        }
+        return ids.every((id, i) => {
+            const seat = saved.slots[i],
+                cursor = saved.ingress[i];
+            if (
+                seat?.id !== id ||
+                !counter(seat.lifeId) ||
+                !counter(seat.epoch) ||
+                !seat.actor?.battle ||
+                !Array.isArray(seat.events) ||
+                !Number.isSafeInteger(cursor?.ackSeq) ||
+                cursor.ackSeq < -1 ||
+                !counter(cursor.lastTick) ||
+                cursor.lastTick > saved.tick ||
+                !Array.isArray(cursor.pending) ||
+                cursor.pending.length > 64
+            ) {
+                return false;
+            }
+            const physics = seat.actor.physics;
+            if (physics && (!(physics.bytes instanceof Uint8Array) || !physics.bytes.length)) {
+                return false;
+            }
+            let lastSeq = cursor.ackSeq;
+            for (const packet of cursor.pending) {
+                if (!counter(packet?.seq) || packet.seq <= lastSeq || !accepts(packet.action)) {
+                    return false;
+                }
+                lastSeq = packet.seq;
+            }
+            return true;
+        });
+    }
+    function load(saved) {
+        if (!validate(saved)) {
+            throw new Error('Invalid checkpoint or mismatched roster');
+        }
+        features.load(saved.content);
+        const ingress = structuredClone(saved.ingress);
+        tick = saved.tick;
+        clockMs = tick * STEP_MS;
+        serial = saved.serial;
+        winner = saved.winner && { ...saved.winner };
+        challenge = saved.challenge && { ...saved.challenge };
+        final = finalSummary = finalCheckpoint = undefined;
+        for (const [i, s] of saved.slots.entries()) {
+            const slot = slots.get(s.id);
+            const { lifeId, walkId, graves, epoch } = s;
+            Object.assign(slot, {
+                lifeId,
+                walkId,
+                graves,
+                epoch,
+                events: structuredClone(s.events),
+                pending: ingress[i].pending,
+                ackSeq: ingress[i].ackSeq,
+            });
+            slot.actor.load(s.actor, tick, clockMs);
+        }
+        session.dispose();
+        session = openSession(ingress);
+        seal();
+    }
+    function receive(id, packet) {
+        const slot = slots.get(id);
+        if (
+            closed ||
+            winner ||
+            !slot ||
+            slot.pending.length >= 64 ||
+            packet?.matchId !== matchId ||
+            packet.lifeId !== slot.lifeId ||
+            !accepts(packet.action)
+        ) {
+            return false;
+        }
+        const incoming = {
+            seq: packet.seq,
+            lifeId: packet.lifeId,
+            action: structuredClone(packet.action),
+            epoch: slot.epoch,
+        };
+        if (!session.receive(id, packet.seq, incoming, tick * STEP_MS)) {
+            return false;
+        }
+        slot.pending.push(incoming);
+        return true;
+    }
+    function step(sampleTimeMs = clockMs + STEP_MS) {
+        if (closed || winner) {
+            return;
+        }
+        clockMs = sampleTimeMs;
+        session.step((tick + 1) * STEP_MS);
+        seal();
+    }
+    function stepInputs(actionsById, sampleTimeMs) {
+        if (closed || winner) {
+            return;
+        }
+        for (const [id, slot] of slots) {
+            const actions = actionsById.get(id);
+            if (!actions) {
+                continue;
+            }
+            if (!Array.isArray(actions)) {
+                throw new TypeError('Expected action array');
+            }
+            for (const action of actions) {
+                const seq = (slot.pending.at(-1)?.seq ?? slot.ackSeq) + 1;
+                receive(id, { matchId, lifeId: slot.lifeId, seq, action });
+            }
+        }
+        step(sampleTimeMs);
     }
     return {
+        save,
+        load,
+        validate,
+        receive,
+        step,
+        stepInputs,
+        presentPeer(id, now) {
+            slots.get(id).actor.presentPeer(now);
+        },
         get tick() {
             return tick;
         },
@@ -225,37 +456,10 @@ export function createMatch({ matchId, ids, output = () => silent, clockMs = 0, 
         life(id) {
             return slots.get(id)?.lifeId;
         },
-        receive(id, packet) {
-            const slot = slots.get(id);
-            if (
-                closed ||
-                winner ||
-                !slot ||
-                slot.pending >= 64 ||
-                packet?.matchId !== matchId ||
-                packet.lifeId !== slot.lifeId ||
-                !valid(packet.action)
-            ) {
-                return false;
-            }
-            if (!session.receive(id, packet.seq, { ...structuredClone(packet), epoch: slot.epoch }, tick * STEP_MS)) {
-                return false;
-            }
-            slot.pending++;
-            return true;
-        },
         neutral(id) {
             const slot = slots.get(id);
             slot.epoch++;
             slot.actor.neutral();
-        },
-        step(sampleTimeMs = clockMs + STEP_MS) {
-            if (closed || winner) {
-                return;
-            }
-            clockMs = sampleTimeMs;
-            session.step((tick + 1) * STEP_MS);
-            seal();
         },
         summary: () => (final ? structuredClone(finalSummary) : summary()),
         snapshot: (id) => (closed ? null : final ? structuredClone(final.get(id) ?? null) : session.snapshot(id)),
@@ -318,6 +522,7 @@ export function createMatch({ matchId, ids, output = () => silent, clockMs = 0, 
             if (!closed) {
                 closed = true;
                 session.dispose();
+                world.dispose();
             }
         },
     };

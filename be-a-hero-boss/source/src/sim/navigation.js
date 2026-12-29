@@ -74,6 +74,30 @@ export function createWalkRuntime(io) {
         sample() {
             return session?.sim.sample() ?? null;
         },
+        save() {
+            if (!session) {
+                return null;
+            }
+            const { id, sim, move } = session;
+            return structuredClone({
+                id,
+                move,
+                graves: sim.graves,
+                scene: sim.village ? 'village' : 'ending',
+                at: sim.village ?? sim.at,
+            });
+        },
+        load(state) {
+            if (!state) {
+                session = null;
+                return;
+            }
+            const { id, move, graves, scene, at } = structuredClone(state);
+            const sim = new Navigation(scene, graves);
+            // Rebuild class instances to retain private collision methods.
+            Object.assign(sim.village ?? sim.at, at);
+            session = { id, sim, move };
+        },
         stop() {
             if (session) {
                 session.move = { x: 0, y: 0, fast: false };
