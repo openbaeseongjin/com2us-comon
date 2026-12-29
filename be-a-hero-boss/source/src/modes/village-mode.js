@@ -72,7 +72,12 @@ export class VillageMode {
             GAME.go(this.#leavingFor);
             return;
         }
-        this.scene.update(dt, this.walking ? GAME.controls.move() : STILL, this.ui.busy);
+        this.scene.update(
+            dt,
+            this.walking ? GAME.controls.move() : STILL,
+            this.ui.busy,
+            GAME.online ? GAME.battle.match?.players : undefined,
+        );
         this.ui.update(this.scene, GAME.records, { fade: this.#fade, touch: GAME.controls.isTouch(), dt });
     }
 
@@ -83,7 +88,11 @@ export class VillageMode {
         const COMMANDS = {
             interact: () => this.#interact(),
             name: () => this.#askName(),
-            replay: () => this.#leave('intro'),
+            replay: () => {
+                if (!this.game.online) {
+                    this.#leave('intro');
+                }
+            },
         };
         COMMANDS[action]?.();
     }
@@ -147,13 +156,24 @@ export class VillageMode {
 
     #showGate() {
         const { champion: HERO } = this.game.records.data;
-        if (!HERO) {
+        if (!HERO || this.game.online) {
             this.#open({
                 eyebrow: 'THE FIRST GUARDIAN',
                 title: '잊힌 자의 정원',
                 body: '잿빛 파수꾼이 기다리고 있습니다.\n돌진과 잿불 낙인은 두 배의 피해를 줍니다.\n체력이 0이 되면 묘지에 이름이 남습니다.',
                 actions: [
-                    { label: '파수꾼에게 도전 (Enter)', code: 'Enter', run: () => this.#leave('battle') },
+                    {
+                        label: '파수꾼에게 도전 (Enter)',
+                        code: 'Enter',
+                        run: () => {
+                            if (this.game.online) {
+                                this.ui.close();
+                                this.game.battle.host.send({ type: 'start' });
+                            } else {
+                                this.#leave('battle');
+                            }
+                        },
+                    },
                     { label: '마을에 남기 (Esc)', code: 'Escape', run: () => this.ui.close() },
                 ],
             });

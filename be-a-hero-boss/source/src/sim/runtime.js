@@ -1,4 +1,5 @@
 // One local host per match. UI, scheduling and clocks stay outside the rules.
+import { createPeerDriver } from '../session/peer-driver.js';
 import { createDeadlineScheduler } from '../../vendor/gamekit/simloop.js';
 import { createSessionHost } from '../session/inputs.js';
 import { soloSeats } from '../session/roster.js';
@@ -8,7 +9,28 @@ export const RESULT_DELAY_MS = { dead: 1100, won: 2200 };
 const MAX_CATCH_UP_MS = 100;
 const epochNow = () => performance.timeOrigin + performance.now();
 const player = 'player';
-export function createSimulationRuntime(io, { manual = false, latency = false, reportMatch = false } = {}) {
+export function createSimulationRuntime(
+    io,
+    { manual = false, latency = false, reportMatch = false, peer = null } = {},
+) {
+    if (peer) {
+        const driver = createPeerDriver(io, peer);
+        const clock = createDeadlineScheduler({
+            getIntervalMs: () => STEP_MS,
+            maxBacklogTicks: 2,
+            pulse() {
+                driver.run(epochNow());
+            },
+        });
+        clock.start();
+        return {
+            command: driver.command,
+            close() {
+                clock.stop();
+                driver.close();
+            },
+        };
+    }
     let clockMs = epochNow(),
         round = 0,
         walk = null,
@@ -79,6 +101,10 @@ export function createSimulationRuntime(io, { manual = false, latency = false, r
         }
         if (type === 'start' && !manual) {
             session.send('local', player, { type: 'challenge' });
+            return;
+        }
+        if (type === 'action') {
+            session.send('local', player, message.action);
             return;
         }
         if (type === 'input' || type === 'variant' || type === 'weapon') {

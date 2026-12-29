@@ -3,7 +3,7 @@ import { createWalkRuntime } from './navigation.js';
 import { InputProbe } from './input-probe.js';
 import { createPhysics } from './physics.js';
 import { createBattle, stepBattle, equip } from './core.js';
-import { STEP_MS, TICK_TIME, TRAIL_SIZE, fillTrail, pushTrail, writeFrame } from './frame.js';
+import { STEP_MS, TICK_TIME, TRAIL_SIZE, TRAIL_TICKS, fillTrail, pushTrail, writeFrame } from './frame.js';
 
 /** 온전한 틱은 시뮬레이션을 멈추고, 남은 시간은 화면에만 반영한다. */
 const HIT_STOP_MS = { light: 32, heavy: 65, parry: 100 };
@@ -37,9 +37,9 @@ export function createParticipant(io, { latency = false, clockMs = 0 } = {}) {
         stateTimeMs = 0;
     }
 
-    function publish() {
+    function publish(timestamp = clockMs, trail = TRAIL) {
         io.publish((bytes) => {
-            writeFrame(bytes, { sequence, sampleTimeMs: clockMs, state, stateTimeMs, hitStopMs, battle, trail: TRAIL });
+            writeFrame(bytes, { sequence, sampleTimeMs: timestamp, state, stateTimeMs, hitStopMs, battle, trail });
             probe?.write(bytes);
         });
     }
@@ -309,6 +309,47 @@ export function createParticipant(io, { latency = false, clockMs = 0 } = {}) {
             return state;
         },
 
+        // Render time is local. Preserve the spacing of the replayed samples while
+        // presenting a corrected frame at the receiver's wall-clock time.
+        presentPeer(now) {
+            const stride = TRAIL_SIZE / TRAIL_TICKS;
+            const delta = now - clockMs;
+            const trail = TRAIL.slice();
+            for (let i = 0; i < TRAIL_SIZE; i += stride) {
+                trail[i] += delta;
+            }
+            publish(now, trail);
+        },
+        save() {
+            return {
+                ...structuredClone({
+                    battle,
+                    variant,
+                    selection,
+                    state,
+                    stateTimeMs,
+                    hitStopMs,
+                    input,
+                    nextAttack,
+                    lastHurt,
+                }),
+                navigation: walking.save(),
+                physics: physics?.save() ?? null,
+            };
+        },
+        load(saved, tick, time) {
+            const { physics: scene, navigation, ...values } = saved;
+            const restored = scene ? createPhysics(scene) : undefined;
+            physics?.free();
+            physics = restored;
+            ({ battle, variant, selection, state, stateTimeMs, hitStopMs, input, nextAttack, lastHurt } =
+                structuredClone(values));
+            walking.load(navigation);
+            sequence = tick;
+            clockMs = time;
+            probe?.reset();
+            fillTrail(TRAIL, clockMs, battle);
+        },
         syncClock(now) {
             clockMs = now;
             fillTrail(TRAIL, clockMs, battle);

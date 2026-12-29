@@ -1,3 +1,4 @@
+import { deterministicMath } from '../../vendor/gamekit/deterministic.js';
 import { createMatch } from '../sim/match.js';
 
 // Provisional village patrol. Replace this decision function when hunting arrives.
@@ -10,7 +11,7 @@ export function defaultDecisions(tick, seat, read, state) {
         const { hero, boss } = read().battle;
         const dx = boss.x - hero.x,
             dy = boss.y - hero.y;
-        const d = Math.hypot(dx, dy);
+        const d = deterministicMath.hypot(dx, dy);
         return {
             type: 'input',
             value: {

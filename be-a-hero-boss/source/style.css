@@ -1394,3 +1394,89 @@ body:not(.playing) .arsenal {
 body.touch.playing #hud {
     z-index: 1;
 }
+
+body.online #hud [data-part='pause'] {
+    display: none;
+}
+#network {
+    text-align: center;
+}
+#gate #join {
+    background: #222e30;
+    color: #f4d699;
+    border: 1px solid #937a51;
+}
+#network details {
+    margin-top: 14px;
+    font-size: 14px;
+    color: var(--muted);
+}
+#network summary {
+    cursor: pointer;
+}
+#network input {
+    color: #f2e7cf;
+    background: #141f21;
+    border: 1px solid #78684d;
+    padding: 10px;
+    margin-top: 8px;
+    width: min(80vw, 380px);
+}
+#gate {
+    overflow: auto;
+    align-content: safe center;
+    gap: clamp(10px, 2.6vh, 24px);
+}
+#room {
+    position: fixed;
+    z-index: 12;
+    left: 50%;
+    transform: translateX(-50%);
+    top: 8px;
+    white-space: nowrap;
+    max-width: 92vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    padding: 7px 12px;
+    color: #ffe3b0;
+    background: #141b1dd9;
+    pointer-events: none;
+    font-size: clamp(11px, 1.5vw, 15px);
+    border-left: 2px solid var(--gold);
+}
+body[data-mode='battle'] #room {
+    left: 12px;
+    top: 8px;
+    transform: none;
+    max-width: 25vw;
+}
+#match-end {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    display: grid;
+    place-items: center;
+    align-content: center;
+    text-align: center;
+    background: #080e12e6;
+    color: var(--gold);
+    padding: 28px;
+}
+#match-end strong {
+    font-size: clamp(24px, 4vw, 52px);
+}
+#match-end p {
+    color: white;
+}
+#match-end button {
+    font: inherit;
+    padding: 12px 30px;
+    background: var(--gold);
+    border: 0;
+    cursor: pointer;
+}
+#match-end[hidden],
+#network[hidden],
+#room[hidden] {
+    display: none;
+}

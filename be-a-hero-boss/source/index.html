@@ -147,11 +147,30 @@
         </div>
         <button type="button" id="mute" class="tool">소리 끄기</button>
 
+        <div id="room" hidden></div>
+        <div id="match-end" hidden>
+            <strong></strong>
+            <p></p>
+            <button type="button">처음으로</button>
+        </div>
         <div id="gate">
             <h1>BE A HERO</h1>
             <small id="product"></small>
             <p>잿빛 마을을 여는 중…</p>
             <button type="button" hidden>시작하기</button>
+            <div id="network" hidden>
+                <button id="join" type="button">4인 매칭</button>
+                <details>
+                    <summary>매칭 서버 설정</summary>
+                    <input
+                        id="signaler"
+                        type="url"
+                        autocomplete="off"
+                        aria-label="매칭 서버 주소"
+                        placeholder="wss://…"
+                    />
+                </details>
+            </div>
         </div>
         <script type="module" src="./src/main.js"></script>
     </body>

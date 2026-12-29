@@ -75,6 +75,8 @@ export class Stage {
         this.#add('arena', builder.build(sets.arena.groups.base));
         const { base, statue, empty, bars } = sets.village.groups;
         this.#add('village', builder.build(base));
+        this.villagePeers = new THREE.Group();
+        this.#parts.get('village').add(this.villagePeers);
         this.#add('empty', builder.build(empty));
         this.#add('bars', builder.build(bars));
         sets.village.graves.forEach((parts, i) => this.#add(`grave${i}`, builder.build(parts)));
@@ -95,6 +97,7 @@ export class Stage {
 
     #buildCast(assets, materials) {
         this.hero = createHero(assets, materials);
+        this.hero.source = assets.models.rigs.hero;
         this.#add('hero', this.hero.group);
         this.boss = createBoss(assets, materials, this.lights.ember);
         this.#add('boss', this.boss.group);

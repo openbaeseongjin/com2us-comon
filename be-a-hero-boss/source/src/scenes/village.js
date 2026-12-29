@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { createBattle } from '../sim/core.js';
 import { GRAVE_SLOTS, LANDMARKS, START } from '../sim/village.js';
+import { VillagePeers } from '../view/village-peers.js';
 import { VILLAGE } from '../view/looks.js';
 import { paintColor } from '../view/paint.js';
 import { approach, place, turn } from '../view/space.js';
@@ -34,6 +35,7 @@ export class VillageScene {
     #tilt = turn(CAMERA.pitch);
     /** 용사의 몸짓은 전투용 그림을 그대로 씁니다. 자리와 걸음만 마을의 값을 넣습니다. */
     #stand = createBattle();
+    #peers;
 
     /** @param {import('../view/stage.js').Stage} stage @param {import('../records.js').Records} records */
     constructor(stage, records, walker) {
@@ -94,7 +96,7 @@ export class VillageScene {
     }
 
     /** @param {{ x: number, y: number }} move @param {boolean} busy 창이 열려 있어 장소 표시를 쉬는지 */
-    update(dt, move, busy) {
+    update(dt, move, busy, peers = []) {
         const { stage: STAGE, village: VILLAGE_NOW } = this;
         STAGE.time.value += dt;
         Object.assign(VILLAGE_NOW, this.walker.frame(dt, move));
@@ -105,6 +107,10 @@ export class VillageScene {
         for (const VILLAGER of STAGE.villagers) {
             VILLAGER.tick(AT, STAGE.time.value, dt);
         }
+        if (peers.length) {
+            this.#peers ??= new VillagePeers(STAGE);
+        }
+        this.#peers?.update(dt, peers, VILLAGE_NOW);
         this.#paint(AT, busy);
         this.#focus.lerp(this.#aimFocus(), approach(CAMERA.rate, dt));
         const { camera: VIEW } = STAGE;
