@@ -206,13 +206,14 @@ export class HuntScene {
         this.#field.update(world.open, this.#elapsed);
         this.#creatures.update({ ...hunt, monsters }, this.#elapsed, elapsed, world.open);
         const peers = [];
-        for (const p of world.players) {
+        for (const [index, p] of world.players.entries()) {
             if (p.id === id || p.place !== 'field' || !p.battle) {
                 continue;
             }
             const other = p.battle.hero;
             peers.push({
                 id: p.id,
+                seat: index + 1,
                 x: other.x,
                 y: other.y,
                 angle: other.angle,
@@ -221,7 +222,7 @@ export class HuntScene {
                 battle: p.battle,
             });
         }
-        this.#peers.update(elapsed, peers, hero);
+        this.#peers.update(elapsed, peers, hero, world.players.indexOf(local) + 1);
         this.cameraRig.update(this.#view, elapsed, elapsed, null);
         this.stage.lights.aimShadow(placeInto(this.#dot, hero.x, hero.y));
         this.#drawHits();

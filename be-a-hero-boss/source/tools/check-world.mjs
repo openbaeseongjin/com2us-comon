@@ -1,4 +1,9 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
+import * as THREE from 'three';
+import { VillagePeers } from '../src/view/village-peers.js';
+import { EXITS } from '../src/sim/village.js';
 import { createMatch } from '../src/sim/match.js';
 import { createSessionHost } from '../src/session/inputs.js';
 import { soloSeats } from '../src/session/roster.js';
@@ -214,6 +219,70 @@ try {
     assert.equal(view().hunt.monsters.length, SPAWNS.length);
 } finally {
     match.close();
+}
+// Render one skinned point per cloak to check the real actor pool without a GPU.
+function villageRenderer() {
+    const source = JSON.parse(gunzipSync(readFileSync(new URL('../assets/models.json.gz', import.meta.url)))).rigs.hero;
+    const cloakMaterials = ids.map(() => new THREE.MeshBasicMaterial());
+    const geometry = new THREE.BufferGeometry()
+        .setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0], 3))
+        .setAttribute('skinIndex', new THREE.Uint16BufferAttribute([0, 0, 0, 0], 4))
+        .setAttribute('skinWeight', new THREE.Float32BufferAttribute([1, 0, 0, 0], 4));
+    const group = new THREE.SkinnedMesh(geometry, cloakMaterials[0]);
+    const root = new THREE.Group();
+    const peers = new VillagePeers({ hero: { source, rig: { sole: 0.05 }, group, cloakMaterials } }, root);
+    return (players, reenter = false) => {
+        if (reenter) {
+            peers.sleep();
+        }
+        const [local, ...others] = players;
+        peers.update(0.05, others, local, local.seat);
+        const visible = [];
+        root.traverseVisible((node) => {
+            if (node.isSkinnedMesh) {
+                visible.push(cloakMaterials.indexOf(node.material));
+            }
+        });
+        return visible;
+    };
+}
+const trip = createSessionHost({ matchId: 'separate-travel', seats: soloSeats('local') });
+try {
+    const render = villageRenderer();
+    const advance = (action, n) => {
+        for (let i = 0; i < n; i++) {
+            assert.ok(trip.send('local', 'local', action));
+            trip.step();
+        }
+    };
+    assert.deepEqual(render(trip.summary().players), [1, 2, 3]);
+    advance(go(0, -1), 16);
+    advance(go(1, 0), 37);
+    advance(go(0, 0), 6);
+    advance(input(0, 0), 69);
+    advance(input(0, 1), 10);
+    const before = trip.save();
+    const otherPlayers = () => trip.summary().world.players.slice(1);
+    advance(input(0, -1), 6);
+    assert.equal(trip.summary().world.players[0].place, 'field');
+    const expected = otherPlayers();
+    trip.load(before);
+    advance(input(0, 0), 6);
+    const arrived = trip.summary();
+    assert.deepEqual(otherPlayers(), expected, 'returning must not move or reset another hunter');
+    assert.equal(expected[0].place, 'field');
+    assert.deepEqual(
+        arrived.players.map((p) => p.seat),
+        [1, 3, 4],
+    );
+    const event = trip.snapshot('local').snapshot.events.find((e) => e.type === 'world-return');
+    assert.equal(event.region, 'forest');
+    assert.equal(arrived.players[0].x, EXITS.find((exit) => exit.region === event.region).arrival.x);
+    assert.deepEqual(render(arrived.players, true), [2, 3], 'the absent hunter keeps their cloak');
+    advance(go(0, 0), 180);
+    assert.deepEqual(render(trip.summary().players), [], 'no stale actors after the last peer leaves');
+} finally {
+    trip.close();
 }
 const demo = createSessionHost({ matchId: 'solo', seats: soloSeats('local') });
 try {

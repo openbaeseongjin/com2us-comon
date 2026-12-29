@@ -172,7 +172,7 @@ function travel(p, slot, world, dtMs, emit, requestChallenge) {
         const exit = EXITS.find((e) => e.region === gate.region);
         Object.assign(p, { hp: hero.hp, place: 'village', region: null, battle: null, input: {} });
         slot.actor.command({ type: 'walk', id: slot.walkId, scene: 'village', at: exit.arrival, graves: slot.graves });
-        emit({ type: 'world-return', id: p.id });
+        emit({ type: 'world-return', id: p.id, region: gate.region });
     } else {
         waitAt(p, null, dtMs);
     }

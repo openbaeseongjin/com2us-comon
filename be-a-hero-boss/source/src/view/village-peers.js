@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { RigidBatch } from '../../vendor/gamekit/three-kit.js';
 import { createBattle } from '../sim/core.js';
 import { UNARMED } from '../sim/gear.js';
+import { START } from '../sim/village.js';
 import { BattleMotion } from './battle-motion.js';
 import { HeroView } from './hero-view.js';
 import { CharacterRig } from './rig.js';
@@ -45,21 +46,21 @@ const offsets = [
     [0, -73],
 ];
 export class VillagePeers {
-    #actors = [];
+    #actors = new Map();
     constructor(stage, parent = stage.villagePeers) {
         this.stage = stage;
         this.parent = parent;
     }
     sleep() {
-        for (const actor of this.#actors) {
+        for (const actor of this.#actors.values()) {
             actor.motion?.dispose();
             actor.motion = null;
             actor.group.visible = false;
             actor.id = null;
         }
     }
-    update(dt, peers, local) {
-        for (const actor of this.#actors) {
+    update(dt, peers, local, localSeat) {
+        for (const actor of this.#actors.values()) {
             if (!peers.some((peer) => peer.id === actor.id)) {
                 actor.motion?.dispose();
                 actor.motion = null;
@@ -68,14 +69,12 @@ export class VillagePeers {
             }
         }
         for (const peer of peers) {
-            let actor =
-                this.#actors.find((item) => item.id === peer.id) ?? this.#actors.find((item) => item.id === null);
+            // Reserve each cloak by seat, even while its owner is in another scene.
+            const index = peer.seat - 1 - Number(peer.seat > localSeat);
+            let actor = this.#actors.get(index);
             if (!actor) {
-                if (this.#actors.length === offsets.length) {
-                    break;
-                }
-                actor = makeActor(this.stage, this.#actors.length, this.parent);
-                this.#actors.push(actor);
+                actor = makeActor(this.stage, index, this.parent);
+                this.#actors.set(index, actor);
             }
             const init = actor.id !== peer.id;
             actor.id = peer.id;
@@ -86,6 +85,10 @@ export class VillagePeers {
                 if (other.id !== peer.id) {
                     distance = Math.min(distance, Math.hypot(peer.x - other.x, peer.y - other.y));
                 }
+            }
+            // Keep waiting heroes in their own spots when the local player walks past the spawn.
+            if (!peer.battle) {
+                distance = Math.min(distance, Math.hypot(peer.x - START.x, peer.y - START.y));
             }
             const spread = 1 - THREE.MathUtils.smoothstep(distance, 2, 34);
             const { pose, view } = actor;
