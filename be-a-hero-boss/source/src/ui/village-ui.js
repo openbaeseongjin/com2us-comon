@@ -1,4 +1,5 @@
 // 마을의 글자와 창입니다. 장소 이름표, 말 걸기 안내, 이름 입력, 무덤과 영웅의 목록을 그립니다.
+import { powerOf } from '../sim/world.js';
 import { NAME_LIMIT } from '../records.js';
 import { Parts, toScreen } from './parts.js';
 
@@ -214,10 +215,14 @@ export class VillageUi {
      * @param {import('../records.js').Records} records
      * @param {{ fade: number, touch: boolean, dt: number }} state fade는 장면이 바뀔 때의 어둠
      */
-    update(scene, records, { fade, touch, dt }) {
+    update(scene, records, { adventurer, fade, touch, dt }) {
         const { data: DATA, displayName: NAME } = records;
         const HERO = DATA.champion ? `마을의 영웅 ${DATA.champion.name}` : '아직 영웅이 없습니다';
-        this.parts.set('round', 'text', `안전 지역 · 테스트 회차 ${DATA.testRound}`);
+        this.parts.set(
+            'round',
+            'text',
+            adventurer ? `체력 ${adventurer.hp} · 공격력 +${powerOf(adventurer)}% · 동쪽 사냥터 →` : '안전 지역',
+        );
         this.parts.set('name', 'text', NAME);
         this.parts.set('summary', 'text', `무덤 ${DATA.graves.length} · ${HERO}`);
         this.parts.fade('fade', fade);

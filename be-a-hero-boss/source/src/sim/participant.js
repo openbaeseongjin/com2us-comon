@@ -50,10 +50,15 @@ export function createParticipant(io, { latency = false, clockMs = 0 } = {}) {
         }
     }
 
-    function start() {
+    function start({ gear } = {}) {
         physics?.free();
         physics = undefined;
         battle = createBattle();
+        if (gear) {
+            selection = gear.weapon;
+            battle.hero.hp = gear.hp;
+            battle.hero.power = gear.power;
+        }
         equip(battle.hero, selection);
 
         battle.variant = variant;
@@ -305,6 +310,12 @@ export function createParticipant(io, { latency = false, clockMs = 0 } = {}) {
     return {
         tick,
         publish,
+        get location() {
+            return walking.sample();
+        },
+        get weapon() {
+            return selection;
+        },
         get state() {
             return state;
         },

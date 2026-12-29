@@ -6,6 +6,7 @@ import { DEBUG_SCENES } from './debug-scenes.js';
 import { WalkHost } from './modes/walk-host.js';
 import { BattleMode } from './modes/battle-mode.js';
 import { EndingMode, IntroMode } from './modes/film-modes.js';
+import { HuntMode } from './modes/hunt-mode.js';
 import { VillageMode } from './modes/village-mode.js';
 import { Records } from './records.js';
 import { createSound } from './sound.js';
@@ -55,6 +56,7 @@ export class Game {
         this.modes = {
             battle: this.battle,
             village: new VillageMode(this),
+            hunt: new HuntMode(this),
             intro: new IntroMode(this),
             ending: new EndingMode(this),
         };
@@ -62,7 +64,7 @@ export class Game {
         this.controls = createControls({
             canvas,
             touchLayer: document.querySelector('#touch'),
-            isFighting: () => BATTLE.fighting,
+            isFighting: () => BATTLE.fighting || this.modes.hunt.fighting,
             scene: BATTLE.scene,
             latency: this.latency,
             send: (input) => BATTLE.send(input),
@@ -85,7 +87,7 @@ export class Game {
         this.#showMute();
     }
 
-    /** @param {'intro' | 'village' | 'battle' | 'ending'} name */
+    /** @param {'intro' | 'village' | 'hunt' | 'battle' | 'ending'} name */
     go(name) {
         this.current?.exit();
         this.#name = name;
@@ -98,11 +100,12 @@ export class Game {
     #dressPage() {
         const { classList: CLASSES, dataset: DATA } = document.body;
         DATA.mode = this.#name;
-        CLASSES.toggle('playing', this.battle.fighting);
+        CLASSES.toggle('playing', this.battle.fighting || this.modes.hunt.fighting);
         CLASSES.toggle('walking', this.current.walking);
     }
 
     frame(dt) {
+        this.modes.hunt.sync(dt, this.#name);
         this.current.frame(dt);
         this.#dressPage();
         this.stage.render();
@@ -116,7 +119,7 @@ export class Game {
             mode: this.#name,
             product: { ...document.querySelector('#product').dataset },
             latency: this.latency?.snapshot(),
-            motion: motion && { hero: motion.hero.action, boss: motion.boss.action },
+            motion: motion && { hero: motion.hero.action, boss: motion.boss?.action },
             simulation: this.battle.host.mode,
             match: structuredClone(this.battle.match),
             draws: this.stage.stats.snapshot(),

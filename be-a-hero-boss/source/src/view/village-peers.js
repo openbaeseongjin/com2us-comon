@@ -1,13 +1,14 @@
 import * as THREE from 'three';
 import { RigidBatch } from '../../vendor/gamekit/three-kit.js';
 import { createBattle } from '../sim/core.js';
+import { BattleMotion } from './battle-motion.js';
 import { HeroView } from './hero-view.js';
 import { CharacterRig } from './rig.js';
 import { approach } from './space.js';
 
 // Each remote body has its own skeleton. Stage.dispose deduplicates shared
 // geometry, materials and textures, including those in the hidden village.
-function makeActor({ hero, villagePeers }, index) {
+function makeActor({ hero }, index, parent) {
     const skin = new RigidBatch(THREE);
     for (let i = 0; i < hero.source.joints.length; i++) {
         skin.add();
@@ -25,7 +26,7 @@ function makeActor({ hero, villagePeers }, index) {
     });
     const group = new THREE.Group();
     group.add(rig.root, skin.root);
-    villagePeers.add(group);
+    parent.add(group);
     return {
         group,
         offset: offsets[index],
@@ -44,12 +45,23 @@ const offsets = [
 ];
 export class VillagePeers {
     #actors = [];
-    constructor(stage) {
+    constructor(stage, parent = stage.villagePeers) {
         this.stage = stage;
+        this.parent = parent;
+    }
+    sleep() {
+        for (const actor of this.#actors) {
+            actor.motion?.dispose();
+            actor.motion = null;
+            actor.group.visible = false;
+            actor.id = null;
+        }
     }
     update(dt, peers, local) {
         for (const actor of this.#actors) {
             if (!peers.some((peer) => peer.id === actor.id)) {
+                actor.motion?.dispose();
+                actor.motion = null;
                 actor.group.visible = false;
                 actor.id = null;
             }
@@ -61,7 +73,7 @@ export class VillagePeers {
                 if (this.#actors.length === offsets.length) {
                     break;
                 }
-                actor = makeActor(this.stage, this.#actors.length);
+                actor = makeActor(this.stage, this.#actors.length, this.parent);
                 this.#actors.push(actor);
             }
             const init = actor.id !== peer.id;
@@ -77,15 +89,24 @@ export class VillagePeers {
             const spread = 1 - THREE.MathUtils.smoothstep(distance, 2, 34);
             const { pose, view } = actor;
             const blend = init ? 1 : approach(22, dt);
+            const previousX = pose.hero.x,
+                previousY = pose.hero.y;
+            if (peer.battle) {
+                actor.motion ??= new BattleMotion({ hero: this.stage.motion.hero });
+                Object.assign(pose.hero, peer.battle.hero);
+                pose.state = 'playing';
+                pose.status = 'fighting';
+            }
             pose.timeMs = peer.timeMs;
-            pose.hero.x = THREE.MathUtils.lerp(pose.hero.x, peer.x + dx * spread, blend);
-            pose.hero.y = THREE.MathUtils.lerp(pose.hero.y, peer.y + dy * spread, blend);
+            pose.hero.x = THREE.MathUtils.lerp(previousX, peer.x + dx * spread, blend);
+            pose.hero.y = THREE.MathUtils.lerp(previousY, peer.y + dy * spread, blend);
             pose.hero.angle = peer.angle;
             pose.hero.walk = peer.walk;
             if (init) {
                 view.reset(pose);
             }
-            view.tick(pose, dt);
+            actor.motion?.update(pose, dt, dt);
+            view.tick(pose, dt, actor.motion?.hero);
         }
     }
 }

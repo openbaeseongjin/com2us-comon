@@ -1480,3 +1480,347 @@ body[data-mode='battle'] #room {
 #room[hidden] {
     display: none;
 }
+
+/* Hunting HUD. Reuse boss combat's Arsenal, palette and controls. */
+#hunt-ui {
+    --weapon-font: clamp(12px, min(1.08vw, 1.8vh), 18px);
+    --weapon-floor: calc(max(14px, 2.8vh) + env(safe-area-inset-bottom));
+    --weapon-edge: clamp(12px, 2vw, 40px);
+    --top: calc(var(--weapon-edge) + env(safe-area-inset-top));
+    --left: calc(var(--weapon-edge) + env(safe-area-inset-left));
+    --right: calc(var(--weapon-edge) + env(safe-area-inset-right));
+    --map: clamp(152px, 15vw, 260px);
+    font-size: var(--weapon-font);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    text-shadow: 0 1px 3px black;
+    z-index: 1;
+}
+#hunt-ui .weapon-tools {
+    display: none;
+}
+#hunt-ui .weapon-dock {
+    width: min(41vw, 610px);
+}
+#hunt-ui .hunt-profile,
+#hunt-ui .hunt-map,
+#hunt-ui .hunt-use,
+#hunt-ui .hunt-view {
+    position: absolute;
+    background: linear-gradient(100deg, #060c0af2, #111610d6);
+    border: 1px solid #e5d9b94d;
+    color: var(--ink);
+    border-radius: 4px;
+}
+#hunt-ui .hunt-profile {
+    top: var(--top);
+    left: var(--left);
+    width: clamp(236px, 22vw, 380px);
+    padding: 0.78em 1em;
+    border-left: 3px solid var(--gold);
+}
+#hunt-ui header,
+#hunt-ui .hunt-bag,
+#hunt-ui .hunt-map > div {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+#hunt-ui header {
+    margin-bottom: 0.5em;
+}
+#hunt-ui header strong {
+    font-size: 1.42em;
+}
+#hunt-ui header b,
+#hunt-ui .hunt-bag b,
+#hunt-ui .hunt-home {
+    color: var(--gold);
+}
+#hunt-ui .hunt-line {
+    display: flex;
+    align-items: center;
+    gap: 0.7em;
+    margin: 0.22em 0;
+}
+#hunt-ui .hunt-line b {
+    font-size: 0.96em;
+}
+#hunt-ui .bar {
+    box-shadow: 0 0 0 1px #000b;
+    flex: 1;
+    height: 0.66em;
+}
+#hunt-ui .hunt-line:nth-child(3) .bar {
+    --color: #6bba8f;
+}
+#hunt-ui .hunt-bag {
+    border-top: 1px solid #ffffff29;
+    padding-top: 0.5em;
+    margin-top: 0.56em;
+    font-weight: 400;
+}
+#hunt-ui .hunt-power {
+    display: block;
+    color: #99e7c5;
+    margin-top: 0.32em;
+}
+#hunt-ui .hunt-map {
+    width: var(--map);
+    right: var(--right);
+    top: var(--top);
+    padding: 4px;
+}
+#hunt-ui canvas {
+    display: block;
+    width: 100%;
+    border-radius: 2px;
+}
+#hunt-ui .hunt-map > div {
+    padding: 0.35em 0.32em 0.05em;
+    white-space: nowrap;
+    font-size: 0.91em;
+}
+#hunt-ui .hunt-use,
+#hunt-ui .hunt-view {
+    cursor: pointer;
+    text-shadow: inherit;
+}
+#hunt-ui .hunt-use {
+    left: 50%;
+    bottom: calc(var(--weapon-floor) + 8.5em);
+    transform: translateX(-50%);
+    border-color: var(--gold);
+    color: var(--gold);
+    min-height: 42px;
+    padding: 0.45em 1.35em;
+    font-size: 1.14em;
+}
+#hunt-ui .hunt-view {
+    bottom: var(--weapon-floor);
+    left: var(--left);
+    min-height: 34px;
+    padding: 0.4em 0.75em;
+}
+#hunt-ui .hunt-view:hover,
+#hunt-ui .hunt-use:hover {
+    background: #574633;
+}
+#hunt-ui .hunt-view kbd,
+#hunt-ui .hunt-use kbd {
+    padding: 0.08em 0.32em;
+    border: 1px solid currentColor;
+    border-radius: 3px;
+    margin-right: 0.45em;
+}
+#hunt-ui .hunt-tag {
+    position: absolute;
+    transform: translate(-50%, -100%);
+    display: grid;
+    gap: 0.28em;
+    justify-items: center;
+}
+#hunt-ui .hunt-tag span {
+    background: #090a0abf;
+    white-space: nowrap;
+    padding: 0.16em 0.52em;
+    border-radius: 3px;
+}
+#hunt-ui .hunt-tag.warning span {
+    background: #691e11eb;
+    color: #fff1bd;
+}
+#hunt-ui .hunt-tag .bar {
+    width: 6.35em;
+    height: 5px;
+    --color: #ed684e;
+}
+body[data-mode='hunt'] #mute {
+    left: calc(50% - 46px);
+    right: auto;
+    top: var(--u);
+    margin-top: 8px;
+}
+body.online[data-mode='hunt'] #mute {
+    top: 34px;
+}
+@media (max-width: 940px), (pointer: coarse), (max-height: 520px) {
+    #hunt-ui {
+        --weapon-edge: 8px;
+        --weapon-floor: 8px;
+        --weapon-font: 11px;
+        --map: 132px;
+    }
+    #hunt-ui .hunt-profile {
+        width: 178px;
+        padding: 0.47em 0.65em;
+    }
+    #hunt-ui header {
+        margin-bottom: 0.26em;
+    }
+    #hunt-ui header strong {
+        font-size: 1.2em;
+    }
+    #hunt-ui .hunt-bag {
+        font-size: 10.5px;
+        margin-top: 0.4em;
+        padding-top: 0.4em;
+    }
+    #hunt-ui .hunt-map > div {
+        font-size: 10px;
+    }
+    #hunt-ui .hunt-map {
+        padding: 3px;
+    }
+    #hunt-ui .weapon-skill {
+        display: none;
+    }
+    #hunt-ui .weapon-dock {
+        width: min(304px, 55vw);
+        top: auto;
+        bottom: var(--weapon-floor);
+    }
+    #hunt-ui .hunt-use {
+        bottom: calc(var(--weapon-floor) + 86px);
+    }
+    #hunt-ui .hunt-view {
+        top: calc(var(--top) + 132px);
+        bottom: auto;
+        right: var(--right);
+        left: auto;
+    }
+    #hunt-ui .hunt-tag {
+        font-size: 10px;
+    }
+}
+body.touch #hunt-ui .hunt-view kbd,
+body.touch #hunt-ui .hunt-use kbd {
+    display: none;
+}
+@media (pointer: coarse) and (orientation: landscape), (max-height: 450px) {
+    #hunt-ui .weapon-dock {
+        width: clamp(186px, 28vw, 226px);
+        left: 46%;
+        top: calc(var(--top) + 36px);
+        bottom: auto;
+    }
+    #hunt-ui .weapon-dock [data-part='combo'],
+    #hunt-ui .weapon-item b {
+        display: none;
+    }
+    #hunt-ui .weapon-item {
+        height: 36px;
+        align-items: center;
+    }
+    #hunt-ui .hunt-use {
+        left: 46%;
+        bottom: var(--weapon-floor);
+        min-height: 36px;
+    }
+    #hunt-ui .hunt-view {
+        top: calc(var(--top) + 124px);
+        min-height: 28px;
+    }
+    body[data-mode='hunt'] #mute {
+        left: auto;
+        right: calc(149px + env(safe-area-inset-right));
+        top: 8px;
+        min-height: 27px;
+    }
+    body[data-mode='hunt'] #room {
+        left: 46%;
+        max-width: 30vw;
+        top: 8px;
+        font-size: 10px;
+    }
+}
+@media (orientation: portrait) and (max-width: 760px) {
+    #hunt-ui .weapon-dock {
+        top: calc(var(--top) + 160px);
+        width: min(312px, 96vw);
+        bottom: auto;
+    }
+    #hunt-ui .weapon-dock [data-part='combo'] {
+        display: none;
+    }
+    #hunt-ui .hunt-use {
+        bottom: calc(175px + env(safe-area-inset-bottom));
+    }
+    #hunt-ui .hunt-view {
+        left: var(--left);
+        right: auto;
+        top: calc(var(--top) + 114px);
+    }
+    body[data-mode='hunt'] #mute {
+        top: calc(123px + env(safe-area-inset-top));
+        left: auto;
+        right: calc(8px + env(safe-area-inset-right));
+        min-height: 29px;
+    }
+    body[data-mode='hunt'] #room {
+        top: auto;
+        bottom: calc(223px + env(safe-area-inset-bottom));
+    }
+}
+@media (max-width: 340px) {
+    #hunt-ui {
+        --map: 117px;
+    }
+    #hunt-ui .hunt-profile {
+        width: 51vw;
+    }
+}
+
+#field-note {
+    position: fixed;
+    top: 19%;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 25;
+    background: #101816dc;
+    color: #fadd9e;
+    padding: 8px 16px;
+    pointer-events: none;
+    text-align: center;
+    border-bottom: 1px solid #977854;
+    font-size: clamp(12px, 1.4vw, 16px);
+    width: max-content;
+    max-width: 70%;
+}
+#field-fall:not([hidden]) {
+    position: fixed;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    background: #111519ab;
+    z-index: 40;
+    padding: 15px;
+}
+#field-fall section {
+    max-width: 470px;
+    padding: 28px;
+    background: #141b1df5;
+    border: 1px solid #bba678;
+    color: #ece6d5;
+    text-align: center;
+}
+#field-fall small,
+#field-fall h2 {
+    color: var(--gold);
+}
+#field-fall button {
+    background: #efd496;
+    color: #272321;
+    font-weight: bold;
+    padding: 12px 22px;
+    margin: 4px;
+    border: none;
+    cursor: pointer;
+}
+#field-fall button:hover {
+    background: #fff4d1;
+}
+body[data-mode='hunt'] #room {
+    top: 7px;
+    font-size: 12px;
+}

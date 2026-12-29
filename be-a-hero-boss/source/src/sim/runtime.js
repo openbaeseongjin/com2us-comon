@@ -45,7 +45,11 @@ export function createSimulationRuntime(
         });
     }
     let session = open();
+    let active = manual;
     function run(due) {
+        if (!active) {
+            return;
+        }
         for (let i = 0; i < due; i++) {
             clockMs += STEP_MS;
             if (walk) {
@@ -60,7 +64,7 @@ export function createSimulationRuntime(
         }
         session.present(player, clockMs, drift);
         if (reportMatch && due > 0) {
-            io.emit({ type: 'match', value: session.summary() });
+            io.emit({ type: 'match', value: { ...session.summary(), localId: player } });
         }
     }
     const scheduler = createDeadlineScheduler({
@@ -81,6 +85,10 @@ export function createSimulationRuntime(
             return;
         }
         if (type === 'start' || (type === 'walk' && message.scene === 'village')) {
+            if (!active) {
+                clockMs = epochNow();
+                active = true;
+            }
             if (session.ended) {
                 session.close();
                 session = open();
