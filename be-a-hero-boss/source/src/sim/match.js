@@ -77,7 +77,12 @@ export function createMatch({ matchId, ids, output = () => silent, clockMs = 0, 
                 players.push({ ...at, id, seat: index + 1, weapon: player.weapon });
             }
         }
-        return { world: structuredClone(world), players };
+        const contender = winner ?? challenge;
+        return {
+            world: structuredClone(world),
+            players,
+            progress: contender ? slots.get(contender.playerId).actor.progress : null,
+        };
     }
     const summary = () => ({
         matchId,

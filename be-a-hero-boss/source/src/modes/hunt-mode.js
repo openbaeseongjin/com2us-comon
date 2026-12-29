@@ -40,6 +40,12 @@ export class HuntMode {
     get choosing() {
         return this.#choice;
     }
+    finishRound() {
+        this.#choice = false;
+        this.#arrival = null;
+        this.panel.hidden = true;
+        this.note.hidden = true;
+    }
     get fighting() {
         return this.#active && !this.#choice && this.self?.place === 'field';
     }
@@ -66,7 +72,7 @@ export class HuntMode {
             return;
         }
         if (type === 'world-busy') {
-            this.say('다른 용사가 도전 중입니다');
+            this.say('다른 용사가 도전 중입니다. 자리가 나면 움직였다 다시 멈추세요.');
         }
         if (type === 'world-enter') {
             this.#arrival = 'hunt';

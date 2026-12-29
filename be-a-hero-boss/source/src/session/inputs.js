@@ -1,5 +1,5 @@
 import { fieldDecision } from '../sim/hunt-ai.js';
-import { deterministicMath } from '../../vendor/gamekit/deterministic.js';
+import { bossDecision } from '../sim/boss-ai.js';
 import { createMatch } from '../sim/match.js';
 
 export function defaultDecisions(tick, seat, read, state) {
@@ -7,19 +7,7 @@ export function defaultDecisions(tick, seat, read, state) {
         return { type: 'respawn' };
     }
     if (state === 'playing') {
-        const { hero, boss } = read().battle;
-        const dx = boss.x - hero.x,
-            dy = boss.y - hero.y;
-        const d = deterministicMath.hypot(dx, dy);
-        return {
-            type: 'input',
-            value: {
-                aimBoss: true,
-                moveX: d > 72 ? dx / d : 0,
-                moveY: d > 72 ? dy / d : 0,
-                attackPressed: d <= 82 && !hero.attack,
-            },
-        };
+        return { type: 'input', value: bossDecision(seat, read()) };
     }
     if (state !== 'title') {
         return null;

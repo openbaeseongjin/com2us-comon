@@ -11,11 +11,11 @@ export class WalkHost {
     constructor(send) {
         this.send = send;
     }
-    enter(scene, graves = 0) {
+    enter(scene, graves = 0, memorial = false) {
         this.#id++;
         this.#move = null;
         this.#current = this.#target = null;
-        this.send({ type: 'walk', id: this.#id, scene, graves });
+        this.send({ type: 'walk', id: this.#id, scene, graves, memorial });
     }
     leave() {
         this.send({ type: 'walk', id: this.#id });

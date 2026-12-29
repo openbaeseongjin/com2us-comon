@@ -3,7 +3,7 @@ import { GATES, hasLine, returnGate } from './world-map.js';
 import { UNARMED } from './gear.js';
 import { HUNT_TYPES } from './hunt.js';
 import { closest, distance, toward, waypoint } from './field-route.js';
-import { shouldReturn, villageDecision, wantedMaterials } from './village-ai.js';
+import { shouldReturn, villageDecision, wantedMaterials, wantsChallenge } from './village-ai.js';
 
 // Derive each decision from this seat's snapshot. Local scene changes have no part in travel.
 export function fieldDecision(tick, seat, view) {
@@ -22,7 +22,28 @@ export function fieldDecision(tick, seat, view) {
     const { monsters, drops } = world.hunt;
     const input = (value) => ({ type: 'input', value });
     const walk = (goal) => input(toward(hero, waypoint(hero, goal, world.open)));
-    if (shouldReturn(p)) {
+    // During another hero's attempt there is time to defend instead of trading hits.
+    const warning =
+        view.challenge &&
+        monsters.find((m) => m.victim === p.id && m.hp && !m.reaction && m.state === 'windup' && m.timerMs <= 300);
+    if (warning && !hero.dodgeMs) {
+        const facing = { heading: M.atan2(warning.x - hero.x, hero.y - warning.y) };
+        if (warning.timerMs > 100) {
+            return input(facing);
+        }
+        if (
+            warning.pattern !== 'smash' &&
+            (hero.weapon === 0 || hero.weapon === UNARMED) &&
+            !hero.parryCooldownMs &&
+            hero.stamina >= 20
+        ) {
+            return input({ ...facing, parryPressed: true });
+        }
+        if (!hero.parryMs && hero.stamina >= 30) {
+            return input({ ...facing, ...toward(hero, warning), dodge: true });
+        }
+    }
+    if (shouldReturn(p) || wantsChallenge(tick, seat, view, p)) {
         return returnGate(hero) ? input({}) : walk(closest(hero, GATES));
     }
     const wanted = wantedMaterials(p);

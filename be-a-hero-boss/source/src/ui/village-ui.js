@@ -215,14 +215,21 @@ export class VillageUi {
      * @param {import('../records.js').Records} records
      * @param {{ fade: number, touch: boolean, dt: number }} state fade는 장면이 바뀔 때의 어둠
      */
-    update(scene, records, { adventurer, online, fade, touch, dt }) {
+    update(scene, records, { adventurer, occupied, online, fade, touch, dt }) {
         const { data: DATA, displayName: NAME } = records;
         const HERO = DATA.champion ? `마을의 영웅 ${DATA.champion.name}` : '아직 영웅이 없습니다';
+        const memorial = !online && !!DATA.champion;
+        this.parts.set('newRound', 'hidden', !memorial || this.busy);
+        this.parts.set('newRound', 'text', touch ? '새 판 시작' : 'R · 새 판 시작');
         const stats = adventurer && gearStats(adventurer);
         this.parts.set(
             'round',
             'text',
-            adventurer ? `체력 ${adventurer.hp}/${stats.maxHp} · 공격력 +${stats.power}% · 숲 →  폐허 ↓` : '안전 지역',
+            memorial
+                ? '경쟁 종료 · 영웅 기록'
+                : adventurer
+                  ? `체력 ${adventurer.hp}/${stats.maxHp} · 공격력 +${stats.power}% · 숲 →  폐허 ↓`
+                  : '안전 지역',
         );
         this.parts.set('name', 'text', NAME);
         this.parts.set('summary', 'text', `무덤 ${DATA.graves.length} · ${HERO}`);
@@ -230,10 +237,11 @@ export class VillageUi {
 
         const { nearby: NEARBY } = scene;
         const { camera: CAMERA } = scene.stage;
-        const manual = NEARBY?.action && (!NEARBY.title || (NEARBY.id === 'boss' && DATA.champion && !online));
+        const manual = NEARBY?.action && (!NEARBY.title || (NEARBY.id === 'boss' && memorial));
         this.parts.set('prompt', 'hidden', this.busy || !manual);
         if (manual) {
-            this.parts.set('prompt', 'text', touch ? NEARBY.action : `E · ${NEARBY.action}`);
+            const action = memorial && NEARBY.id === 'smith' ? '회차 기록 보기' : NEARBY.action;
+            this.parts.set('prompt', 'text', touch ? action : `E · ${action}`);
         }
         this.parts.set('help', 'hidden', this.busy || touch);
         this.parts.set('help', 'text', HELP);
@@ -250,15 +258,20 @@ export class VillageUi {
                 `translate(${UNDER.x.toFixed(1)}px, ${UNDER.y.toFixed(1)}px) translateX(-50%)`,
             );
         }
-        this.#placeLabels(online ? { ...DATA, champion: null } : DATA, NEARBY, CAMERA, toScreen(BODY, CAMERA));
+        this.#placeLabels(
+            { champion: online ? null : DATA.champion, graves: DATA.graves, occupied },
+            NEARBY,
+            CAMERA,
+            toScreen(BODY, CAMERA),
+        );
         this.#showNotice(records, dt);
     }
 
-    #subtitleOf(landmark, { champion, graves }) {
+    #subtitleOf(landmark, { champion, graves, occupied }) {
         return {
-            boss: champion ? '격파 완료' : '멈추면 보스 도전',
-            hunt: '멈추면 입장',
-            ruins: '멈추면 입장',
+            boss: champion ? '격파 완료' : occupied ? '다른 용사가 도전 중' : '멈추면 보스 도전',
+            hunt: champion ? '경쟁 종료' : '멈추면 입장',
+            ruins: champion ? '경쟁 종료' : '멈추면 입장',
             monument: champion ? champion.name : '아직 영웅이 없다',
             graves: `${graves.length}개의 기록`,
         }[landmark];
