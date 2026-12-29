@@ -1,4 +1,6 @@
 import { WeaponModels } from './weapon-models.js';
+import { WeaponMotion } from './weapon-motion.js';
+import { UNARMED } from '../sim/gear.js';
 import { ATTACKS, SMASH, DODGE_MS, HERO_HURT_MS, PARRY_FLASH_MS } from '../sim/core.js';
 import { PoseWriter } from './rig.js';
 import {
@@ -47,17 +49,14 @@ export class HeroView {
         this.#hipHeading = this.#capeSway = this.#endedForMs = 0;
     }
 
-    tick(view, dt, motion) {
+    tick(view, dt, motion, village = false) {
         const { hero: HERO, status: STATUS } = view;
-        if (motion && Number.isInteger(HERO.weapon)) {
+        this.rig.unarmed = !!(motion || village) && Number.isInteger(HERO.weapon);
+        if (this.rig.unarmed && HERO.weapon !== UNARMED) {
             this.models ??= new WeaponModels(this.rig);
             this.models.update(HERO, dt);
-            this.rig.unarmed = true;
         } else {
-            if (this.models) {
-                this.rig.unarmed = false;
-                this.models.update(null, 0);
-            }
+            this.models?.update(null, 0);
         }
         placeInto(this.#position, HERO.x, HERO.y);
         const RIGHT = dt > 0 ? (this.#position.x - this.#previous.x) / dt : 0;
@@ -141,7 +140,12 @@ export class HeroView {
                 .set('weapon', 156);
             this.#writer.speed = 45;
         }
-        this.rig.apply(this.#writer, dt);
+        if (village && HERO.weapon !== UNARMED) {
+            this.carry ??= new WeaponMotion();
+            this.rig.apply(this.#writer, dt, () => this.carry.apply(this.rig, HERO, dt));
+        } else {
+            this.rig.apply(this.#writer, dt);
+        }
         this.#shine(HERO, STATUS, dt);
     }
 

@@ -1,6 +1,8 @@
 // 전투 이벤트의 불티·섬광·떠오르는 글자와, 매 프레임 그리는 예고·궤적입니다.
 // 예고 모양은 전투 규칙(core.js)의 판정 크기를 그대로 씁니다.
 import * as THREE from 'three';
+import { UNARMED } from '../sim/gear.js';
+import { weaponAttack } from '../sim/weapons.js';
 import { SMASH, ATTACKS, BOSS_ATTACKS, PARRY, PARRY_FLASH_MS } from '../sim/core.js';
 import { LIGHT_SCALE } from './lights.js';
 import { Paint, directionOf, paintColor, withAlpha } from './paint.js';
@@ -21,6 +23,7 @@ const HEAVY_RELEASES = new Set(['smash', 'wave']);
 
 const TEXT_COLORS = {
     damage: 'rgb(255 219 148)',
+    critical: 'rgb(255 166 67)',
     hurt: 'rgb(255 145 133)',
     evade: 'rgb(178 255 219)',
     parry: 'rgb(255 240 153)',
@@ -244,10 +247,20 @@ export class Effects {
                     this.#dust(AT, 30, 0.85, 3, 1);
                     this.#text(above(AT, 2.3), '강인도 붕괴', TEXT_COLORS.parry, 850, 38);
                 }
-                this.#text(above(AT, 3.3), String(event.damage), TEXT_COLORS.damage, 650, event.heavy ? 46 : 32);
+                if (event.critical) {
+                    this.#text(above(AT, 3.3), `치명타 ${event.damage}`, TEXT_COLORS.critical, 780, 48);
+                } else {
+                    this.#text(above(AT, 3.3), String(event.damage), TEXT_COLORS.damage, 650, event.heavy ? 46 : 32);
+                }
                 this.#flashAt(CONTACT, [1, 0.7, 0.4], event.heavy ? 7 : 3);
             },
             hurt: () => {
+                if (event.guarded) {
+                    this.#text(above(AT, 2.2), `순간 가드 −${event.damage}`, TEXT_COLORS.parry, 850, 36);
+                    this.#sparks(above(AT, 1.25), 20, 6, [1, 0.88, 0.42]);
+                    this.#flashAt(above(AT, 1), [1, 0.85, 0.45], 6);
+                    return;
+                }
                 if (!this.cinematic) {
                     this.#text(above(AT, 1.95), `−${event.damage}`, TEXT_COLORS.hurt, 700, 42);
                 }
@@ -318,11 +331,12 @@ export class Effects {
                 this.paint.circle(p, 0.42, 0.5, cyan);
                 this.paint.line(p, above(p, h.z), 0.035, withAlpha(cyan, 0.55));
                 if (h.air === 2) {
-                    this.paint.circle(p, 3.31, 3.4, cyan);
+                    const radius = metres(weaponAttack(h, true, 7).radius);
+                    this.paint.circle(p, radius - 0.09, radius, cyan);
                 }
             }
             if (h.landingMs > 0 && h.air === 0) {
-                const r = (0.33 - h.landingMs / 1000) * 10.6;
+                const r = ((0.33 - h.landingMs / 1000) * metres(weaponAttack(h, true, 7).radius)) / 0.33;
                 this.paint.circle(p, Math.max(0, r - 0.14), r, withAlpha(cyan, (h.landingMs / 1000) * 3));
             }
         }
@@ -336,7 +350,7 @@ export class Effects {
             if (view.status === 'fighting' && view.hero.attack) {
                 this.#introSlash(view.hero);
             }
-        } else if (view.status === 'fighting' && blade && dt > 0) {
+        } else if (view.status === 'fighting' && view.hero.weapon !== UNARMED && blade && dt > 0) {
             this.#blade.draw(this.paint, view.hero, blade, camera, dt);
         } else {
             this.#blade.reset();

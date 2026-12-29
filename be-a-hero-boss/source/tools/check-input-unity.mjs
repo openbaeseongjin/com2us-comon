@@ -3,6 +3,7 @@ import { createValueCodec, hashBytes } from '../vendor/gamekit/deterministic.js'
 import { createPeerSync } from '../src/net/rollback.js';
 import { createReplicaWorld } from '../src/session/replica.js';
 import { STEP_MS } from '../src/sim/frame.js';
+import { equipSword } from './fixtures/sword.mjs';
 
 const ids = ['A', 'B', 'C', 'D'];
 const inputDelayTicks = 2;
@@ -54,6 +55,7 @@ function runSeat(id, local) {
             tape.set(tick, structuredClone(map));
         },
     });
+    equipSword(world, 'B');
     const sync = createPeerSync({
         id,
         ids,

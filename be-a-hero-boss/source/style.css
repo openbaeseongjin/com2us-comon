@@ -1180,7 +1180,7 @@ body.touch #latency {
 }
 .weapon-row {
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(6, minmax(0, 1fr));
     gap: 3px;
     padding: 4px;
     background: #080e0bda;
@@ -1212,6 +1212,25 @@ body.touch #latency {
 .weapon-item b {
     font-size: 0.91em;
     white-space: nowrap;
+}
+.weapon-item:last-child {
+    order: -1;
+}
+.weapon-item[aria-disabled='true'] {
+    color: #999c95 !important;
+}
+.weapon-item[aria-disabled='true'] svg {
+    opacity: 0.58;
+}
+.weapon-item[aria-disabled='true']::after {
+    content: '';
+    position: absolute;
+    top: 3px;
+    right: 3px;
+    width: 10px;
+    height: 12px;
+    background: center / contain no-repeat
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 12'%3E%3Cpath d='M2 6V4a3 3 0 1 1 6 0v2' stroke='%23d0b891' stroke-width='1.5' fill='none'/%3E%3Crect y='5' width='10' height='7' rx='1' fill='%23d0b891'/%3E%3Cpath d='M5 7v3' stroke='%2326231e' stroke-width='1.5'/%3E%3C/svg%3E");
 }
 .weapon-item:hover,
 .weapon-item:focus-visible {
@@ -1354,7 +1373,7 @@ body:not(.playing) .arsenal {
         display: none;
     }
     .weapon-dock {
-        width: 228px;
+        width: min(276px, 42vw);
         z-index: 5;
     }
     .weapon-item svg {
@@ -1362,6 +1381,12 @@ body:not(.playing) .arsenal {
     }
     .weapon-item b {
         font-size: 10px;
+    }
+    .weapon-item[aria-disabled='true']::after {
+        width: 8px;
+        height: 10px;
+        top: 2px;
+        right: 1px;
     }
     .weapon-row {
         gap: 1px;
@@ -1722,8 +1747,8 @@ body.touch #hunt-ui .hunt-use kbd {
 }
 @media (pointer: coarse) and (orientation: landscape), (max-height: 450px) {
     #hunt-ui .weapon-dock {
-        width: clamp(186px, 28vw, 226px);
-        left: 46%;
+        width: clamp(204px, 33vw, 276px);
+        left: 50%;
         top: calc(var(--top) + 36px);
         bottom: auto;
     }
@@ -1732,7 +1757,7 @@ body.touch #hunt-ui .hunt-use kbd {
         display: none;
     }
     #hunt-ui .weapon-item {
-        height: 36px;
+        height: 40px;
         align-items: center;
     }
     #hunt-ui .hunt-use {
@@ -1755,6 +1780,18 @@ body.touch #hunt-ui .hunt-use kbd {
         max-width: 30vw;
         top: 8px;
         font-size: 10px;
+    }
+}
+@media (max-width: 680px) and (orientation: landscape) {
+    #hud .weapon-item b {
+        display: none;
+    }
+    #hud .weapon-item {
+        height: 38px;
+        align-items: center;
+    }
+    #hunt-ui .weapon-dock {
+        left: calc(50% + 23px);
     }
 }
 @media (orientation: portrait) and (max-width: 760px) {
@@ -1796,7 +1833,7 @@ body.touch #hunt-ui .hunt-use kbd {
 
 #field-note {
     position: fixed;
-    top: 19%;
+    top: max(19%, calc(92px + env(safe-area-inset-top)));
     left: 50%;
     transform: translateX(-50%);
     z-index: 25;
@@ -2003,7 +2040,7 @@ body[data-mode='hunt'] #room {
     box-shadow: 0 0 0.4em #e68c48;
 }
 .gear-inventory nav {
-    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-rows: minmax(0, 1fr);
 }
 .gear-loadout {
     display: grid;
@@ -2019,6 +2056,9 @@ body[data-mode='hunt'] #room {
 .gear-loadout small {
     color: var(--muted);
 }
+.gear-bare .gear-blade {
+    display: none;
+}
 .gear-knight {
     grid-area: 1 / 2 / 4 / 3;
     align-self: center;
@@ -2026,9 +2066,18 @@ body[data-mode='hunt'] #room {
     max-height: 100%;
 }
 .gear-totals {
+    grid-column: 1 / -1;
+    border-top: 1px solid var(--line);
+    padding-top: var(--gap);
     justify-content: space-around;
-    gap: 0.2em;
-    font-size: 0.92em;
+    gap: 0.45em;
+    font-size: 1em;
+}
+.gear-totals span {
+    white-space: nowrap;
+}
+.gear-totals b {
+    margin-left: 0.45em;
 }
 .gear-totals b,
 .gear-stat b,

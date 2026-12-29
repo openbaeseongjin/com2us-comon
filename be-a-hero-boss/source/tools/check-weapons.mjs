@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { createBattle, equip, stepBattle } from '../src/sim/core.js';
 import { createPhysics } from '../src/sim/physics.js';
-import { createSimulationRuntime } from '../src/sim/runtime.js';
+import { createMatch } from '../src/sim/match.js';
+import { ITEMS } from '../src/sim/gear.js';
 import { FRAME_BYTES, readFrame, createView, STEP_MS } from '../src/sim/frame.js';
 
 const physics = createPhysics();
@@ -103,7 +104,7 @@ try {
     setup(4);
     tick(light);
     until(() => hero.impactMs > 0);
-    assert.equal(battle.boss.poise, 70);
+    assert.equal(battle.boss.poise, 58);
     tick(special);
     tick(heavy);
     assert.equal(hero.special, 2);
@@ -115,50 +116,61 @@ try {
 const bytes = new Uint8Array(FRAME_BYTES),
     view = createView();
 let blocked = false;
-const runtime = createSimulationRuntime(
-    {
-        publish(write) {
-            write(bytes);
-            readFrame(bytes, view);
-        },
-        emit(message) {
-            if (message.weaponBlocked) {
-                blocked = true;
-            }
-        },
-        emitFrameBoundary() {},
-    },
-    { manual: true },
-);
+const game = createMatch({
+    ids: ['a', 'b', 'c', 'd'],
+    matchId: 'swap',
+    output: (id) =>
+        id === 'a'
+            ? {
+                  publish(write) {
+                      write(bytes);
+                      readFrame(bytes, view);
+                  },
+                  emit(message) {
+                      if (message.weaponBlocked) {
+                          blocked = true;
+                      }
+                  },
+                  emitFrameBoundary() {},
+              }
+            : undefined,
+});
+const initial = game.save();
+const p = initial.content.world.players[0];
+for (const item of ITEMS.filter((i) => i.slot === 'weapon')) {
+    p.gear.levels[item.id] = 0;
+}
+game.load(initial);
+const host = (command) => game.host('a', command);
+function advance(...actions) {
+    game.stepInputs(new Map([['a', actions]]));
+    game.present('a', game.tick * STEP_MS);
+}
 try {
-    runtime.command({ type: 'start' });
-    runtime.command({ type: 'weapon', weapon: 1 });
-    runtime.command({ type: 'input', value: { ...heavy, heavyHeld: true } });
-    runtime.command({ type: 'advance', ticks: 2 });
+    host({ type: 'start' });
+    advance({ type: 'weapon', weapon: 1 }, { type: 'input', value: { ...heavy, heavyHeld: true } });
+    advance();
     assert.ok(view.hero.charging);
-    runtime.command({ type: 'pause' });
-    runtime.command({ type: 'confirm' });
-    runtime.command({ type: 'advance', ticks: 1 });
+    host({ type: 'pause' });
+    host({ type: 'confirm' });
+    advance();
     assert.ok(!view.hero.charging && !view.hero.attack);
-    runtime.command({ type: 'arrange', hero: { hp: 60, stamina: 36, regenDelayMs: 1000, parryCooldownMs: 600 } });
+    host({ type: 'arrange', hero: { hp: 60, stamina: 36, regenDelayMs: 1000, parryCooldownMs: 600 } });
     for (let weapon = 0; weapon < 5; weapon++) {
-        runtime.command({ type: 'weapon', weapon });
-        runtime.command({ type: 'advance', ticks: 1 });
+        advance({ type: 'weapon', weapon });
         assert.equal(view.hero.weapon, weapon);
         assert.equal(view.hero.stamina, 36);
         assert.equal(view.hero.hp, 60);
         assert.equal(view.hero.parryCooldownMs, 600 - STEP_MS * (weapon + 1));
     }
-    runtime.command({ type: 'input', value: light });
-    runtime.command({ type: 'advance', ticks: 1 });
-    runtime.command({ type: 'weapon', weapon: 2 });
-    runtime.command({ type: 'advance', ticks: 1 });
+    advance({ type: 'input', value: light });
+    advance({ type: 'weapon', weapon: 2 });
     assert.ok(blocked);
     assert.equal(view.hero.weapon, 4);
-    runtime.command({ type: 'leave' });
-    runtime.command({ type: 'start' });
+    host({ type: 'leave' });
+    host({ type: 'start' });
     assert.equal(view.hero.weapon, 4);
 } finally {
-    runtime.close();
+    game.close();
 }
-console.log('Five weapons: combos, specials, hit/miss, impulses and runtime switching passed.');
+console.log('Five crafted weapons: combos, specials, hit/miss, impulses and runtime switching passed.');

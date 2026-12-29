@@ -1,4 +1,5 @@
 import { Arsenal } from './arsenal.js';
+import { UNARMED } from '../sim/gear.js';
 // 보스전의 체력·기력·예고 글자와 멈춤·결과 화면입니다.
 import { clock } from '../records.js';
 import { BOSS_ATTACKS, REACTION } from '../sim/core.js';
@@ -20,7 +21,7 @@ function cueOf({ boss, hero }) {
         const { parryable: PARRYABLE } = BOSS_ATTACKS[boss.pattern];
         const NEXT = boss.state === 'windup' && boss.combo > 0 ? ` · 후속 ${boss.combo}회` : '';
         return {
-            text: `${PARRYABLE ? (hero.weapon === 1 && hero.charging && boss.pattern === 'cleave' ? 'F 버티기' : hero.weapon ? '구르기' : '패링 가능') : boss.pattern === 'smash' ? '착지 지점 이탈' : '점프로 넘기'} · ${PATTERN_NAMES[boss.pattern]}${NEXT}`,
+            text: `${PARRYABLE ? (hero.weapon === 1 && hero.charging && boss.pattern === 'cleave' ? 'F 버티기' : hero.weapon === UNARMED ? '순간 가드' : hero.weapon ? '구르기' : '패링 가능') : boss.pattern === 'smash' ? '착지 지점 이탈' : '점프로 넘기'} · ${PATTERN_NAMES[boss.pattern]}${NEXT}`,
             color: PARRYABLE ? COLORS.yellow : COLORS.red,
             timing: boss.state === 'windup' ? 1 - boss.timerMs / boss.durationMs : 0,
         };
@@ -77,13 +78,13 @@ export class Hud {
     }
 
     /** @param {string} name 용사의 이름 */
-    update(view, name, touch, dt, variant = 1, sensitivity = 1) {
+    update(view, name, touch, dt, variant = 1, sensitivity = 1, player) {
         const FIGHTING = view.state !== 'title';
         this.#set('fight', 'hidden', !FIGHTING);
         this.#set('pause', 'hidden', view.state !== 'playing');
         if (FIGHTING) {
             this.#updateFight(view, name);
-            this.arsenal.update(view, variant, touch, sensitivity);
+            this.arsenal.update(view, variant, touch, sensitivity, player);
         }
         this.#updatePanel(view, name, touch);
         this.#flashMs = Math.max(0, this.#flashMs - dt * 1000);
@@ -97,7 +98,11 @@ export class Hud {
         this.#set('phase', 'color', BOSS.phase === 3 ? COLORS.red : 'var(--gold)');
         this.#bar('bossHp', HEALTH);
         this.#bar('poise', BOSS.poise / BOSS.maxPoise);
-        this.#set('poiseLabel', 'text', BOSS.poise ? `강인도 ${BOSS.poise}` : '강인도 붕괴');
+        this.#set(
+            'poiseLabel',
+            'text',
+            !BOSS.poise ? '강인도 붕괴' : BOSS.steady ? '강인도 보호' : `강인도 ${BOSS.poise}`,
+        );
         this.#set('bossPercent', 'text', `${(HEALTH * 100).toFixed(1)}%`);
         this.#set('time', 'text', clock(view.timeMs / 1000));
 
@@ -150,8 +155,8 @@ export class Hud {
                 eyebrow: 'TAKE A BREATH',
                 title: '잠시 숨을 고르세요',
                 body: touch
-                    ? '무기 아이콘으로 교체하고 오른쪽 화면을 끌어 시점을 돌리세요.'
-                    : 'Space 점프 · Shift 구르기 · F 무기 기술\nV 보스 보기 · C 감도 · 휠 거리 · 1~5 무기 교체 · 6~8 공중기\n테스트 · K 즉시 클리어',
+                    ? '맨손이나 제작한 무기를 누르고 오른쪽 화면을 끌어 시점을 돌리세요.'
+                    : 'Space 점프 · Shift 구르기 · F 순간 가드 또는 무기 기술\nV 보스 보기 · C 감도 · 휠 거리 · 0 맨손 · 1~5 제작 무기 · 6~8 무기 공중기\n테스트 · K 즉시 클리어',
                 action: touch ? '화면 터치 · 계속하기' : 'P 또는 클릭 · 계속하기',
             }),
             dead: () => ({

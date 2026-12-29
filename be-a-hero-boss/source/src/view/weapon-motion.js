@@ -1,5 +1,6 @@
 import { Vector3, Quaternion, Matrix4, MathUtils } from 'three';
 import { weaponTarget, gripSpacing } from '../sim/weapon-target.js';
+import { UNARMED } from '../sim/gear.js';
 
 const V = () => new Vector3(),
     Q = () => new Quaternion();
@@ -60,7 +61,7 @@ const inverseRoot = Q(),
 
 // Smooth 20 Hz grip samples without feeding corrections back into physics. A wider
 // head has a longer settling time; the actual inertia is solved in the worker.
-const responseRate = [54, 43, 50, 39, 37];
+const responseRate = [54, 43, 50, 39, 37, 92];
 export class WeaponMotion {
     #position = V();
     #rotation = Q();
@@ -107,7 +108,7 @@ export class WeaponMotion {
                     .sub(j.torso.position);
                 tmp.y += 0.85;
                 hand.lerp(tmp, weight);
-                if (w === 0 && h.rigGuardX !== undefined) {
+                if ((w === 0 || w === UNARMED) && h.rigGuardX !== undefined) {
                     tmp.set(h.rigGuardX, h.rigGuardY, h.rigGuardZ)
                         .applyQuaternion(inverseRoot)
                         .sub(j.body.position)

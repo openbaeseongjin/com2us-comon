@@ -1,4 +1,5 @@
 import { Arsenal } from './arsenal.js';
+import { UNARMED } from '../sim/gear.js';
 import { HUNT_TYPES } from '../sim/hunt.js';
 import { CHEST, GATES, REGIONS, WALLS, regionAt, nearbyField } from '../sim/world-map.js';
 
@@ -208,7 +209,14 @@ export class HuntUI {
         tag.node.classList.toggle('warning', warning);
         tag.node.style.left = point.x * 100 + '%';
         tag.node.style.top = point.y * 100 + '%';
-        const tip = monster.kind === 'ember' || hero.weapon !== 0 ? '회피' : '패링';
+        const tip =
+            monster.kind === 'ember'
+                ? '회피'
+                : hero.weapon === UNARMED
+                  ? '순간 가드'
+                  : hero.weapon === 0
+                    ? '패링'
+                    : '회피';
         text(tag.name, HUNT_TYPES[monster.kind].name + (warning ? ' · ' + tip : ''));
         fill(tag.hp, monster.hp / monster.maxHp);
     }
@@ -250,7 +258,7 @@ export class HuntUI {
             const arrow = '→↘↓↙←↖↑↗'[(8 + Math.round((4 * bearing) / Math.PI)) % 8];
             text(this.home, near === 'village' ? '멈추면 귀환' : '마을 ' + arrow + ' ' + meters + 'm');
         }
-        this.arsenal.update(battle, battle.variant || 1, document.body.classList.contains('touch'), 1);
+        this.arsenal.update(battle, battle.variant || 1, document.body.classList.contains('touch'), 1, player);
         for (const m of hunt.monsters) {
             this.#label(m, hero, project);
         }

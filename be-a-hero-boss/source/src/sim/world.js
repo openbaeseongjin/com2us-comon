@@ -1,26 +1,38 @@
 import { canEquip, createBattle, equip } from './core.js';
-import { changeGear, createGear, gearActionValid, gearGuard, gearPower, gearValue, validGear } from './gear.js';
+import {
+    UNARMED,
+    changeGear,
+    createGear,
+    gearActionValid,
+    gearStats,
+    gearValue,
+    ownsWeapon,
+    validGear,
+} from './gear.js';
 import { createHunt, stepHunt, saveHunt, loadHunt, disposeHunt } from './hunt.js';
 import { EXITS } from './village.js';
 import { GATES, nearbyField, regionAt, returnGate, GATE_WAIT_MS } from './world-map.js';
+import { statelessRandom } from '../../vendor/gamekit/deterministic.js';
 
 const emptyBag = () => ({ fang: 0, shard: 0, heart: 0 });
-export function powerOf(player, weapon = player.weapon) {
-    return gearPower(player, weapon) + player.blessing;
+export function combatGear(p, slot, tick) {
+    return { ...gearStats(p), hp: p.hp, weapon: p.weapon, critSeed: statelessRandom(slot.critSeed, tick) };
+}
+export function matchesGear(p, hero) {
+    return hero?.weapon === p.weapon && Object.entries(gearStats(p)).every(([name, value]) => hero[name] === value);
 }
 function syncGear(p) {
     const hero = p.battle.hero;
     if (hero.weapon !== p.weapon) {
         equip(hero, p.weapon);
     }
-    hero.power = powerOf(p);
-    hero.guard = gearGuard(p);
+    Object.assign(hero, gearStats(p));
 }
-function enter(p, gate, tick) {
+function enter(p, gate, tick, slot) {
     const battle = createBattle();
-    Object.assign(battle.hero, { x: gate.x, y: gate.y - 100, hp: p.hp, angle: -Math.PI / 2 });
+    equip(battle.hero, p.weapon);
+    Object.assign(battle.hero, combatGear(p, slot, tick), { x: gate.x, y: gate.y - 100, angle: -Math.PI / 2 });
     Object.assign(p, { place: 'field', battle, input: {}, lastInput: tick, region: gate.region });
-    syncGear(p);
 }
 function lose(p, source, emit) {
     const timeMs = p.battle?.timeMs ?? 0;
@@ -31,9 +43,10 @@ function lose(p, source, emit) {
         loss: value,
         bag: emptyBag(),
         gear: createGear(),
-        weapon: 0,
+        weapon: UNARMED,
         blessing: 0,
         hp: 100,
+        hpDebt: 0,
         input: {},
         battle: null,
     });
@@ -74,14 +87,26 @@ function manageGear(p, actor, action, emit) {
     } else if (p.place !== 'village' && !(p.place === 'field' && p.battle.hero.hp && canEquip(p.battle.hero))) {
         return;
     }
-    if (changeGear(p, action)) {
-        emit({ type: 'world-gear', id: p.id, item: action.item, intent: action.intent });
+    const before = gearStats(p).maxHp;
+    if (!changeGear(p, action)) {
+        return;
     }
+    const after = gearStats(p).maxHp;
+    if (before !== after) {
+        // Removing armor cannot kill the wearer. Carry any loss below 1 HP across re-equips.
+        const raw = (p.battle?.hero.hp ?? p.hp) + after - before - p.hpDebt;
+        p.hp = Math.max(1, raw);
+        p.hpDebt = p.hp - raw;
+        if (p.battle) {
+            p.battle.hero.hp = p.hp;
+        }
+    }
+    emit({ type: 'world-gear', id: p.id, item: action.item, intent: action.intent });
 }
 function controls(p, action, tick) {
     const hero = p.battle.hero;
     if (action.type === 'weapon') {
-        if (canEquip(hero) && p.weapon !== action.weapon) {
+        if (canEquip(hero) && ownsWeapon(p, action.weapon)) {
             p.weapon = action.weapon;
         }
     } else if (action.type === 'variant') {
@@ -126,6 +151,7 @@ function travel(p, slot, world, dtMs, emit, requestChallenge) {
             p,
             GATES.find((g) => g.region === exit.region),
             world.tick,
+            slot,
         );
         emit({ type: 'world-enter', id: p.id, region: p.region });
     } else if (p.place === 'field' && hero?.hp) {
@@ -169,8 +195,11 @@ export const worldRule = {
                     p.id === ids[i] &&
                     ['fang', 'shard', 'heart'].every((k) => Number.isSafeInteger(p.bag?.[k]) && p.bag[k] >= 0) &&
                     validGear(p.gear, p.weapon) &&
+                    Number.isSafeInteger(p.hpDebt) &&
+                    p.hpDebt >= 0 &&
+                    (p.hpDebt === 0 || p.hp === 1) &&
                     ['village', 'castle', 'field', 'dead'].includes(p.place) &&
-                    (p.place !== 'field' || !!p.battle?.hero),
+                    (p.place !== 'field' || matchesGear(p, p.battle?.hero)),
             ) &&
             !!value.open &&
             Array.isArray(value.hunt?.monsters) &&
@@ -187,7 +216,8 @@ export const worldRule = {
                 place: 'village',
                 region: null,
                 hp: 100,
-                weapon: 0,
+                hpDebt: 0,
+                weapon: UNARMED,
                 gear: createGear(),
                 bag: emptyBag(),
                 blessing: 0,

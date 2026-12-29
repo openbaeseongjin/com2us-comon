@@ -1,5 +1,5 @@
 // 마을의 글자와 창입니다. 장소 이름표, 말 걸기 안내, 이름 입력, 무덤과 영웅의 목록을 그립니다.
-import { powerOf } from '../sim/world.js';
+import { gearStats } from '../sim/gear.js';
 import { NAME_LIMIT } from '../records.js';
 import { Parts, toScreen } from './parts.js';
 
@@ -218,10 +218,11 @@ export class VillageUi {
     update(scene, records, { adventurer, online, fade, touch, dt }) {
         const { data: DATA, displayName: NAME } = records;
         const HERO = DATA.champion ? `마을의 영웅 ${DATA.champion.name}` : '아직 영웅이 없습니다';
+        const stats = adventurer && gearStats(adventurer);
         this.parts.set(
             'round',
             'text',
-            adventurer ? `체력 ${adventurer.hp} · 공격력 +${powerOf(adventurer)}% · 숲 →  폐허 ↓` : '안전 지역',
+            adventurer ? `체력 ${adventurer.hp}/${stats.maxHp} · 공격력 +${stats.power}% · 숲 →  폐허 ↓` : '안전 지역',
         );
         this.parts.set('name', 'text', NAME);
         this.parts.set('summary', 'text', `무덤 ${DATA.graves.length} · ${HERO}`);

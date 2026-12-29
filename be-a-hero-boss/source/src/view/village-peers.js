@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RigidBatch } from '../../vendor/gamekit/three-kit.js';
 import { createBattle } from '../sim/core.js';
+import { UNARMED } from '../sim/gear.js';
 import { BattleMotion } from './battle-motion.js';
 import { HeroView } from './hero-view.js';
 import { CharacterRig } from './rig.js';
@@ -96,6 +97,8 @@ export class VillagePeers {
                 Object.assign(pose.hero, peer.battle.hero);
                 pose.state = 'playing';
                 pose.status = 'fighting';
+            } else {
+                pose.hero.weapon = peer.weapon ?? UNARMED;
             }
             pose.timeMs = peer.timeMs;
             pose.hero.x = THREE.MathUtils.lerp(previousX, peer.x + dx * spread, blend);
@@ -106,7 +109,7 @@ export class VillagePeers {
                 view.reset(pose);
             }
             actor.motion?.update(pose, dt, dt);
-            view.tick(pose, dt, actor.motion?.hero);
+            view.tick(pose, dt, actor.motion?.hero, !peer.battle);
         }
     }
 }

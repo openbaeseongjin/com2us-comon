@@ -1,7 +1,8 @@
 import { contactOf, pressure, stagger } from './contacts.js';
 import { diskHits, sectorHits, sweptHits, waveHits } from './attack-shapes.js';
-import { deterministicMath as M } from '../../vendor/gamekit/deterministic.js';
+import { deterministicMath as M, statelessRandom } from '../../vendor/gamekit/deterministic.js';
 import { weaponAttack } from './weapons.js';
+import { UNARMED } from './gear.js';
 
 export function canEquip(h) {
     return !(
@@ -19,7 +20,7 @@ export function canEquip(h) {
     );
 }
 
-export function equip(h, weapon = 0) {
+export function equip(h, weapon = UNARMED) {
     Object.assign(h, {
         weapon,
         shortGrip: 0,
@@ -200,6 +201,10 @@ function createBattle() {
             maxHp: 100,
             guard: 0,
             power: 0,
+            regen: 0,
+            crit: 0,
+            critSeed: 0,
+            critRoll: 0,
             stamina: 100,
             angle: -M.PI / 2,
             attack: null,
@@ -222,6 +227,7 @@ function createBattle() {
         boss: {
             ...reactionState(),
             poise: BOSS_POISE,
+            steady: false,
             maxPoise: BOSS_POISE,
             z: 0,
             x: 560,
@@ -282,7 +288,7 @@ function advanceReaction(body, dtMs) {
     Object.assign(body, reactionState(), { reaction: next });
 }
 
-// 체력에서 실제로 빠진 만큼만 누적한다. 넘어진 동안의 추가타는 다음 붕괴에 이월하지 않는다.
+// 치명타 추가 피해를 제외한다. 넘어진 동안의 추가타는 다음 붕괴에 이월하지 않는다.
 function breakPoise(body, damage) {
     if (body.reaction >= REACTION.knock) {
         return false;
@@ -296,7 +302,8 @@ function hurtHero(battle, amount, source, boss = battle.boss) {
     if (battle.status !== 'fighting' || hero.invulnerableMs > 0 || hero.reaction) {
         return false;
     }
-    const damage = M.min(hero.hp, M.max(1, M.round((amount * (100 - hero.guard)) / 100)));
+    const guarded = hero.weapon === UNARMED && BOSS_ATTACKS[source]?.parryable && facingGuard(hero, boss);
+    const damage = M.min(hero.hp, M.max(1, M.round((amount * (100 - hero.guard)) / (guarded ? 400 : 100))));
     hero.hp -= damage;
     const hit =
         contactOf(boss, hero) ??
@@ -307,6 +314,13 @@ function hurtHero(battle, amount, source, boss = battle.boss) {
                 ((boss.range ?? BOSS_ATTACKS[source].radius ?? BOSS_ATTACKS[source].length) * 1000) /
                     BOSS_ATTACKS[source].activeMs) / 40,
         );
+    if (guarded && hero.hp > 0) {
+        hero.parryMs = 0;
+        hero.parryFlashMs = PARRY_FLASH_MS;
+        battle.hitsTaken++;
+        emit(battle, 'hurt', hero.x, hero.y, { ...hit, damage, source, reaction: 0, poiseBreak: false, guarded });
+        return true;
+    }
     if (hero.shoulderMs && hero.armor && amount === 20 && BOSS_ATTACKS[source]?.parryable && hero.hp > 0) {
         hero.armor = 0;
         battle.hitsTaken++;
@@ -414,7 +428,7 @@ function updateHero(battle, input, dtMs, motor) {
     hero.parryFlashMs = M.max(0, hero.parryFlashMs - dtMs);
     hero.regenDelayMs = M.max(0, hero.regenDelayMs - dtMs);
     if (hero.regenDelayMs === 0) {
-        hero.stamina = M.min(100, hero.stamina + (29 * dtMs) / 1000);
+        hero.stamina = M.min(100, hero.stamina + (29 * dtMs * (100 + hero.regen)) / 100000);
     }
     for (const field of ['contactMs', 'counterMs', 'berserkMs', 'shoulderMs', 'bounceMs', 'impactMs', 'axeLinkMs']) {
         hero[field] = M.max(0, hero[field] - dtMs);
@@ -496,6 +510,8 @@ function updateHero(battle, input, dtMs, motor) {
     if (
         input.jump &&
         !hero.air &&
+        !hero.landingMs &&
+        !hero.parryRecoveryMs &&
         hero.z <= 0 &&
         !hero.dodgeMs &&
         !hero.attack?.heavy &&
@@ -527,16 +543,28 @@ function updateHero(battle, input, dtMs, motor) {
             hero.vy += (my * 245 - hero.vy) * steer;
             const extra = hero.follow === 7;
             if (pressed && (!extra || input.heavyPressed)) {
-                if (extra && hero.stamina < 21) {
+                const cost = extra
+                    ? weaponAttack(hero, true, 7).cost
+                    : input.heavyPressed || hero.weapon === UNARMED
+                      ? 12
+                      : 0;
+                if (hero.stamina < cost) {
                     hero.tiredMs = 450;
                 } else {
-                    if (extra) {
-                        hero.stamina -= 21;
+                    if (cost) {
+                        hero.stamina -= cost;
                         hero.regenDelayMs = 380;
+                    }
+                    if (extra) {
                         hero.follow = 0;
                         hero.reach = 7;
                     }
-                    const kind = hero.air === 5 ? 2 : input.heavyPressed ? (battle.variant || 1) + 1 : 6;
+                    const kind =
+                        hero.air === 5 || hero.weapon === UNARMED
+                            ? 2
+                            : input.heavyPressed
+                              ? (battle.variant || 1) + 1
+                              : 6;
                     hero.air = kind;
                     hero.moveTimeMs = 0;
                     hero.angle = aimAngle;
@@ -576,7 +604,7 @@ function updateHero(battle, input, dtMs, motor) {
         hero.dodgeBufferMs = 150;
     }
     hero.parryBufferMs = M.max(0, hero.parryBufferMs - dtMs);
-    if (input.parryPressed && hero.weapon === 0) {
+    if (input.parryPressed && (hero.weapon === 0 || hero.weapon === UNARMED)) {
         hero.parryBufferMs = 100;
     }
     const committed =
@@ -638,14 +666,12 @@ function updateHero(battle, input, dtMs, motor) {
         }
         // The runtime owns the single short-lived input slot.
         const a = hero.attack;
-        // 연계가 열리는 시각에 가장 가까운 틱을 쓴다. 160ms를 200ms까지 미루지 않는다.
-        const linkTimeMs = a ? a.timeMs + M.floor(dtMs / 2) : 0;
         const frenzy = hero.weapon === 3 && hero.berserkMs && hero.axeLinkMs && input.attackPressed;
         const link =
             a &&
             (a.heavy
-                ? frenzy || (hero.follow && input.heavyPressed && linkTimeMs >= a.weapon.endMs - 30)
-                : linkTimeMs >= M.max(a.weapon.startMs + 30, a.weapon.durationMs * (a.hit ? 0.48 : 0.59)));
+                ? frenzy || (hero.follow && input.heavyPressed && a.timeMs >= a.weapon.endMs)
+                : a.timeMs >= (a.hit ? a.weapon.linkMs : a.weapon.missMs));
         if (
             pressed &&
             !input.jump &&
@@ -738,28 +764,33 @@ function startSwing(battle, heavy, angle) {
     emit(battle, 'swing', h.x, h.y, { heavy });
 }
 function damageTarget(battle, amount, heavy, move, boss) {
-    if (battle.hero.power) {
-        amount = M.round((amount * (100 + battle.hero.power)) / 100);
-    }
-    const damage = M.min(amount, boss.hp);
+    const h = battle.hero;
+    // Advance once per confirmed contact. Both fields are part of the rolled-back hero.
+    const critical = statelessRandom(h.critSeed, h.critRoll++) / 2 ** 32 < h.crit / 100;
+    const baseDamage = M.round((amount * (100 + h.power)) / 100);
+    const damage = M.min(baseDamage * (critical ? 2 : 1), boss.hp);
     boss.hp -= damage;
     boss.hurtMs = battle.hero.air ? 210 : BOSS_HURT_MS;
     battle.damageDealt += damage;
-    const h = battle.hero;
     if (h.weapon === 3 && !h.berserkMs) {
         h.rage = M.min(100, h.rage + (heavy ? 25 : 16));
     }
     const impact = contactOf(h, boss) ?? pressure(h, boss, M.max(1, M.abs(h.vz), M.hypot(h.vx, h.vy) / 40));
     h.contactMs = 160;
     h.contactForce = impact.impulse / (impact.impulse + 60);
-    const knock = breakPoise(boss, damage * (h.weapon === 4 ? 2 : 1));
+    const knock = !boss.steady && breakPoise(boss, baseDamage * (h.weapon === 4 ? 2 : 1));
     // 강인도가 남은 공격은 이어 간다. 붕괴한 순간에는 예고와 활성 판정, 후속타를 모두 취소한다.
     if (
         boss.hp &&
-        (knock || (!boss.reaction && !boss.parried && (boss.state === 'idle' || boss.state === 'recovery')))
+        (knock ||
+            (!boss.steady && !boss.reaction && !boss.parried && (boss.state === 'idle' || boss.state === 'recovery')))
     ) {
         recoil(boss, h, impact, knock);
         if (knock) {
+            // After getting up the boss has a chance to finish one telegraphed attack.
+            if (boss === battle.boss) {
+                boss.steady = true;
+            }
             boss.parried = false;
             boss.combo = boss.waveRadius = 0;
             boss.attackHit = true;
@@ -770,6 +801,7 @@ function damageTarget(battle, amount, heavy, move, boss) {
     }
     emit(battle, 'hit', boss.x, boss.y, {
         damage,
+        critical,
         heavy,
         move,
         weapon: h.weapon,
@@ -805,27 +837,20 @@ function resolveHero(battle, targets = [battle.boss], hit = damageTarget) {
             (slam || slicing) && !hero.hitAir
                 ? targets.filter((boss) =>
                       slam
-                          ? diskHits(
-                                hero.x,
-                                hero.y,
-                                hero.reach === 7 ? weaponAttack(hero, true, 7).radius : 136,
-                                boss,
-                            ) && hero.z + 1.65 >= boss.z
+                          ? diskHits(hero.x, hero.y, weaponAttack(hero, true, 7).radius, boss) &&
+                            hero.z + 1.65 >= boss.z
                           : !!contactOf(hero, boss),
                   )
                 : [];
         if (struck.length) {
             hero.hitAir = true;
-            const damage =
-                slam && hero.reach === 7
-                    ? weaponAttack(hero, true, 7).damage
-                    : slam
-                      ? 122
-                      : hero.air === 3
-                        ? 95
-                        : hero.air === 6
-                          ? 35
-                          : 52;
+            const damage = slam
+                ? M.round(weaponAttack(hero, true, 7).damage * (hero.reach === 7 ? 1 : 0.7))
+                : hero.air === 3
+                  ? 85
+                  : hero.air === 6
+                    ? 35
+                    : 52;
             for (const target of struck) {
                 hit(battle, damage, true, -1, target);
             }
@@ -894,8 +919,11 @@ function resolveHero(battle, targets = [battle.boss], hit = damageTarget) {
     }
 }
 
-function canParry(hero, boss) {
+function facingGuard(hero, boss) {
     return hero.parryMs > 0 && M.abs(angleDelta(M.atan2(boss.y - hero.y, boss.x - hero.x), hero.angle)) < 1.65;
+}
+function canParry(hero, boss) {
+    return hero.weapon === 0 && facingGuard(hero, boss);
 }
 
 function parryBoss(battle, boss = battle.boss) {
@@ -907,6 +935,7 @@ function parryBoss(battle, boss = battle.boss) {
     hero.counterMs = 1150;
     hero.regenDelayMs = M.min(hero.regenDelayMs, 120);
     battle.parries++;
+    boss.steady = false;
     boss.attackHit = true;
     boss.parried = true;
     boss.combo = 0;
@@ -1018,6 +1047,7 @@ function resolveBoss(battle, previous, impacts) {
         }
     }
     if (boss.timerMs === 0) {
+        boss.steady = false;
         if (boss.combo > 0) {
             boss.combo--;
             beginBossAttack(battle, true);

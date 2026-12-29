@@ -40,6 +40,11 @@ try {
     const initial = game.save();
     assert.equal(initial.tick, 0);
     assert.throws(() => replica.load({ ...initial, matchId: 'stale' }), /roster/);
+    // Restore the sword/axe loadout this mid-combo replay exercises.
+    const player = initial.content.world.players[0];
+    Object.assign(player.gear.levels, { sword: 0, axe: 0 });
+    player.weapon = 0;
+    game.load(initial);
     game.stepInputs(frame([{ type: 'challenge' }]));
     battle(game);
     game.stepInputs(frame([{ type: 'weapon', weapon: 3 }, input({ attackPressed: true, aimBoss: true })]));

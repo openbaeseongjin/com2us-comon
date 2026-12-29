@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createBattle, equip } from '../src/sim/core.js';
 import { createHunt, HUNT_TYPES, stepHunt } from '../src/sim/hunt.js';
 import { STEP_MS } from '../src/sim/frame.js';
+import { UNARMED } from '../src/sim/gear.js';
 
 function actor(id, m, weapon = 0) {
     const battle = createBattle();
@@ -23,7 +24,7 @@ function setup(kind, weapon = 0) {
     return { hunt, m, hero, events, player, step };
 }
 for (const kind of Object.keys(HUNT_TYPES)) {
-    for (let weapon = 0; weapon < 5; weapon++) {
+    for (let weapon = 0; weapon <= UNARMED; weapon++) {
         const { hero, m, step, events, player, hunt } = setup(kind, weapon);
         for (let i = 0; i < 240 && m.hp && hero.hp; i++) {
             const dx = m.x - hero.x,
@@ -31,8 +32,8 @@ for (const kind of Object.keys(HUNT_TYPES)) {
                 d = Math.hypot(dx, dy);
             step({
                 aimBoss: true,
-                moveX: d > 60 ? dx / d : 0,
-                moveY: d > 60 ? dy / d : 0,
+                moveX: d > 48 ? dx / d : 0,
+                moveY: d > 48 ? dy / d : 0,
                 attackPressed: i % 4 === 1,
                 heavyPressed: i % 23 === 5,
             });
@@ -46,6 +47,16 @@ for (const kind of Object.keys(HUNT_TYPES)) {
         assert.equal(hunt.drops.length, spec.amount);
         assert.ok(hunt.drops.every((drop) => drop.item === spec.item && drop.owner === player.id));
     }
+    const bare = setup(kind, UNARMED);
+    for (let i = 0; i < 50; i++) {
+        const timing = bare.m.pattern === 'rush' ? 50 : 100;
+        bare.step({ aimBoss: true, parryPressed: bare.m.state === 'windup' && bare.m.timerMs === timing });
+    }
+    const guarded = bare.events.find((e) => e.type === 'hunt-hurt');
+    assert.equal(!!guarded.guarded, kind !== 'ember');
+    assert.equal(guarded.damage, kind === 'ember' ? 16 : Math.round(bare.m.damage / 4));
+    assert.equal(bare.hero.counterMs, 0);
+    assert.ok(!bare.events.some((e) => e.type === 'hunt-parry'));
     const { step, hero, m, events } = setup(kind);
     for (let i = 0; i < 50; i++) {
         const timing = m.pattern === 'rush' ? 50 : 100;
@@ -139,4 +150,4 @@ for (const kind of Object.keys(HUNT_TYPES)) {
     assert.equal(hero.chain, 1, 'changing direction clears the queued swing');
     assert.equal(m.hp, m.maxHp - 16);
 }
-console.log('Hunt: 15 weapon/species duels, parry, dodge, jump, power, loot priority, growth and rest passed.');
+console.log('Hunt: 18 weapon/species duels, parry, dodge, jump, power, loot priority, growth and rest passed.');
