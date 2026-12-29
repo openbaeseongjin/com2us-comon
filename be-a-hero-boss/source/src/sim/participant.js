@@ -2,7 +2,7 @@ import { deterministicMath } from '../../vendor/gamekit/deterministic.js';
 import { createWalkRuntime } from './navigation.js';
 import { InputProbe } from './input-probe.js';
 import { createPhysics } from './physics.js';
-import { createBattle, stepBattle, equip } from './core.js';
+import { canEquip, createBattle, stepBattle, equip } from './core.js';
 import { STEP_MS, TICK_TIME, TRAIL_SIZE, TRAIL_TICKS, fillTrail, pushTrail, writeFrame } from './frame.js';
 
 /** 온전한 틱은 시뮬레이션을 멈추고, 남은 시간은 화면에만 반영한다. */
@@ -58,6 +58,7 @@ export function createParticipant(io, { latency = false, clockMs = 0 } = {}) {
             selection = gear.weapon;
             battle.hero.hp = gear.hp;
             battle.hero.power = gear.power;
+            battle.hero.guard = gear.guard;
         }
         equip(battle.hero, selection);
 
@@ -229,31 +230,18 @@ export function createParticipant(io, { latency = false, clockMs = 0 } = {}) {
                 battle.variant = n;
             }
         },
-        weapon({ weapon }) {
+        weapon({ weapon, power }) {
             const h = battle.hero;
             if (!Number.isInteger(weapon) || weapon < 0 || weapon >= 5 || weapon === selection) {
                 return;
             }
-            if (
-                state !== 'playing' ||
-                h.attack ||
-                h.recoveryMs ||
-                h.charging ||
-                h.reaction ||
-                h.hurtMs ||
-                h.air ||
-                h.landingMs ||
-                h.dodgeMs ||
-                h.parryMs ||
-                h.parryRecoveryMs ||
-                h.shoulderMs ||
-                hitStopMs
-            ) {
+            if (state !== 'playing' || !canEquip(h) || hitStopMs) {
                 report([], { weaponBlocked: true });
                 return;
             }
             selection = weapon;
             equip(h, selection);
+            h.power = power;
             nextAttack = null;
             clearPresses();
             publish();

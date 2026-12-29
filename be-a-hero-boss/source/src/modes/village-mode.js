@@ -11,11 +11,6 @@ const NOTICES = {
         title: '길을 잃지 마시오.',
         body: '북쪽은 파수꾼의 정원, 동쪽은 잿빛 숲, 남쪽은 잉걸 폐허요. 문 앞에서 잠시 멈추면 길이 열리오.\n광장 한가운데에는 언젠가 영웅의 이름이 새겨질 것이오.',
     },
-    smith: {
-        eyebrow: '대장장이',
-        title: '검을 벼릴 날을 기다리며',
-        body: '새 장비를 만들고 강화할 작업대를 준비하고 있네.\n지금은 처음부터 지급받은 검으로 도전할 수 있소.',
-    },
 };
 
 export class VillageMode {
@@ -51,7 +46,7 @@ export class VillageMode {
 
     /** 가상 조이스틱을 쓸 수 있는 때인지 */
     get walking() {
-        return !this.game.modes.hunt.choosing && !this.ui.busy && this.#leavingFor === null;
+        return !this.game.gear.active && !this.game.modes.hunt.choosing && !this.ui.busy && this.#leavingFor === null;
     }
 
     status() {
@@ -158,6 +153,7 @@ export class VillageMode {
             return;
         }
         const PANELS = {
+            smith: () => this.game.gear.open(true),
             boss: () => this.#showGate(),
             graves: () => this.#showGraves(),
             monument: () => this.#showHeroes(),

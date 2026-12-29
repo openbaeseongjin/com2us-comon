@@ -67,7 +67,7 @@ export const LANDMARKS = [
     { id: 'monument', x: 560, y: 325, radius: 104, action: '영웅 기록 보기' },
     { id: 'graves', x: 300, y: 420, radius: 82, action: '무덤 기록 보기' },
     { id: 'elder', x: 427, y: 552, radius: 76, action: '마을지기와 대화하기' },
-    { id: 'smith', x: 234, y: 283, radius: 65, action: '대장장이와 대화하기' },
+    { id: 'smith', x: 234, y: 283, radius: 65, action: '대장간 · 제작과 강화' },
 ];
 
 export const START = { x: 560, y: 576 };

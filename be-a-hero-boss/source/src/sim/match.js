@@ -1,4 +1,5 @@
 import { powerOf, neutralField } from './world.js';
+import { gearGuard } from './gear.js';
 import { createContent, gameContent } from './content.js';
 import { createAuthoritativeSession } from '../../vendor/gamekit/game-server.js';
 import { STEP_MS } from './frame.js';
@@ -96,14 +97,16 @@ export function createMatch({ matchId, ids, output = () => silent, clockMs = 0, 
         challenge = { id: ++serial, playerId: slot.id };
         slot.actor.command({ type: 'walk', id: slot.walkId });
         p.place = 'castle';
-        slot.actor.command({ type: 'start', gear: { hp: p.hp, power: powerOf(p), weapon: p.weapon } });
+        slot.actor.command({
+            type: 'start',
+            gear: { hp: p.hp, power: powerOf(p), guard: gearGuard(p), weapon: p.weapon },
+        });
         return true;
     }
     function leaveBattle(slot) {
         const p = adventurer(slot.id);
         if (!p.region) {
             p.place = 'village';
-            p.weapon = slot.actor.weapon;
         }
         slot.epoch++;
         if (challenge?.playerId === slot.id) {
@@ -152,8 +155,13 @@ export function createMatch({ matchId, ids, output = () => silent, clockMs = 0, 
                     actor.command({ type: 'walk', id: slot.walkId, move: { x: action.x, y: action.y } });
                 }
                 break;
-            case 'variant':
             case 'weapon':
+                if (actor.state === 'playing') {
+                    actor.command({ type: 'weapon', weapon: action.weapon, power: powerOf(p, action.weapon) });
+                    p.weapon = actor.weapon;
+                }
+                break;
+            case 'variant':
             case 'input':
                 if (actor.state === 'playing') {
                     actor.command(action);
