@@ -327,3 +327,29 @@ const left = collision(400, -22),
     right = collision(400, 22);
 assert.ok(left.x < 0 && right.x > 0);
 console.log('Rush impulse scales with speed, reverses lateral direction and affects both bodies.');
+
+// A restored wall must transfer the same momentum as the original wall,
+// even when the backend attaches a stale parent wrapper to its collider.
+{
+    const battle = createBattle();
+    battle.hero.y = ARENA.y + ARENA.radius - battle.hero.radius - 4;
+    const source = createPhysics();
+    let copy;
+    try {
+        stepBattle(battle, {}, STEP_MS, source);
+        copy = createPhysics(source.save());
+        const replay = structuredClone(battle);
+        for (let i = 0; i < 5; i++) {
+            const action = { moveY: 1, dodge: i === 0 };
+            stepBattle(battle, action, STEP_MS, source);
+            stepBattle(replay, action, STEP_MS, copy);
+            assert.deepEqual(replay, battle, 'wall impulse after restore');
+            if (i === 0) {
+                assert.ok(battle.hero.rigImpulseZ < 0, 'arena wall resists the roll');
+            }
+        }
+    } finally {
+        source.free();
+        copy?.free();
+    }
+}

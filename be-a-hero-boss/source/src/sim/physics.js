@@ -191,7 +191,9 @@ export function createCombatSpace(field, checkpoint) {
         function contacts(row, collider, weapon) {
             world.contactPairsWith(collider, (other) => {
                 const target = owners.get(other.handle);
-                if (!target && other.parent()) {
+                // Rapier may expose a restored fixed collider's parent as handle
+                // zero. The collision group is serialized identically on every peer.
+                if (!target && other.collisionGroups() >>> 16 !== TERRAIN) {
                     return;
                 }
                 if (!target && other.translation().y < 0) {
