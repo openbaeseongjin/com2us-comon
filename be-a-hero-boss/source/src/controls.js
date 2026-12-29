@@ -40,6 +40,7 @@ const KEYS = {
     KeyE: 'interact',
     KeyN: 'name',
     KeyV: 'replay',
+    KeyR: 'newRound',
 };
 /** 조이스틱 중심에서 이 비율 안쪽은 멈춤으로 봅니다. */
 const DEAD_ZONE = 0.18;

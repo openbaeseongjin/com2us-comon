@@ -24,16 +24,19 @@ export class VillageMode {
         this.game = game;
         this.scene = new VillageScene(game.stage, game.records, game.walk);
         this.ui = new VillageUi(document.querySelector('#village'), this.scene.labels);
-        const { prompt, rename, replay } = this.ui.parts.elements;
+        const { prompt, rename, replay, newRound } = this.ui.parts.elements;
         prompt.addEventListener('click', () => this.command('interact'));
         rename.addEventListener('click', () => this.command('name'));
         replay.addEventListener('click', () => this.command('replay'));
+        newRound.addEventListener('click', () => this.command('newRound'));
     }
 
     enter() {
         this.#fade = 1;
         this.#leavingFor = null;
-        this.game.walk.enter('village', this.game.records.data.graves.length);
+        if (this.game.online || this.game.records.data.nickname) {
+            this.#startWalk();
+        }
         const arrival = EXITS.find((exit) => exit.region === this.returnRegion)?.arrival;
         this.returnRegion = null;
         this.scene.enter(arrival);
@@ -41,6 +44,14 @@ export class VillageMode {
         if (!this.game.records.data.nickname) {
             this.#askName();
         }
+    }
+
+    #startWalk() {
+        const { records, walk, online } = this.game;
+        if (!online && records.data.champion) {
+            this.game.battle.match = null;
+        }
+        walk.enter('village', records.data.graves.length, !online && !!records.data.champion);
     }
 
     exit() {
@@ -90,6 +101,7 @@ export class VillageMode {
         );
         this.ui.update(this.scene, GAME.records, {
             adventurer: GAME.modes.hunt.self,
+            occupied: !!GAME.battle.match?.challenge,
             online: !!GAME.online,
             fade: this.#fade,
             touch: GAME.controls.isTouch(),
@@ -104,6 +116,11 @@ export class VillageMode {
         const COMMANDS = {
             interact: () => this.#interact(),
             name: () => this.#askName(),
+            newRound: () => {
+                if (!this.game.online && this.game.records.data.champion) {
+                    this.#openNewRound();
+                }
+            },
             replay: () => {
                 if (!this.game.online) {
                     this.#leave('intro');
@@ -141,12 +158,18 @@ export class VillageMode {
         this.#open({
             eyebrow: 'ASHEN VILLAGE',
             title: '잿빛 마을에 온 낯선 용사여',
-            body: '도전자의 이름을 적어 주세요.\n역사에 남을 이름입니다.',
+            body:
+                NICKNAME || this.game.online
+                    ? '도전자의 이름을 적어 주세요.'
+                    : '세 용사보다 먼저 마왕을 쓰러뜨리세요.\n이름을 정하고 마을에 들어가면 경쟁이 시작됩니다.',
             entry: {
                 value: NICKNAME,
                 submit: (name) => {
                     RECORDS.rename(name);
                     this.ui.close();
+                    if (!NICKNAME && !this.game.online) {
+                        this.#startWalk();
+                    }
                 },
             },
             actions: ACTIONS,
@@ -159,7 +182,8 @@ export class VillageMode {
             return;
         }
         const PANELS = {
-            smith: () => this.game.gear.open(true),
+            smith: () =>
+                this.game.records.data.champion && !this.game.online ? this.#showGate() : this.game.gear.open(true),
             boss: () => this.#showGate(),
             graves: () => this.#showGraves(),
             monument: () => this.#showHeroes(),
@@ -179,20 +203,36 @@ export class VillageMode {
         const [BACK, CLOSE] = this.#backActions();
         this.#open({
             eyebrow: 'A HERO HAS RISEN',
-            title: '마을은 당신을 기억할 것이다',
+            title: HERO.name + '의 동상이 세워졌습니다',
             body: [
                 `${HERO.name} · 격파 시간 ${clock(HERO.seconds)} · 피격 ${HERO.hitsTaken}회 · 패링 ${HERO.parries}회`,
                 '이 회차의 도전은 끝났습니다.',
                 '새 회차를 열어도 이 영웅은 기록에 남습니다.',
             ].join('\n'),
-            actions: [BACK, { label: '개발용 새 도전 회차 (R)', code: 'KeyR', run: () => this.#openNewRound() }, CLOSE],
+            actions: [BACK, { label: '새 판 시작 (R)', code: 'KeyR', run: () => this.#openNewRound() }, CLOSE],
         });
     }
 
     #openNewRound() {
         this.game.records.beginNewRound();
-        this.scene.refresh();
-        this.ui.close();
+        this.game.go('village');
+    }
+
+    showDefeat(name, elapsed) {
+        const champion = this.game.records.data.champion;
+        this.#open({
+            eyebrow: '경쟁 종료 · 패배',
+            title: name + ' 승리',
+            body: [
+                '다른 용사가 먼저 마왕을 쓰러뜨렸습니다.',
+                `한 판 ${clock(elapsed)} · 마왕전 ${clock(champion.seconds)}`,
+                `피격 ${champion.hitsTaken}회 · 패링 ${champion.parries}회`,
+            ].join('\n'),
+            actions: [
+                { label: '새 판 시작 (Enter)', code: 'Enter', run: () => this.#openNewRound() },
+                { label: '동상 보러 가기 (Esc)', code: 'Escape', run: () => this.ui.close() },
+            ],
+        });
     }
 
     #showGraves() {

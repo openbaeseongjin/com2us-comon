@@ -53,6 +53,14 @@ export function createSimulationRuntime(
             run(m.ticks);
             return;
         }
+        // In a completed solo round the village is a place to view the statue.
+        // No new competitors start until the player opens the next round.
+        if (!peer && m.type === 'walk' && m.scene === 'village' && m.memorial) {
+            active = true;
+            ending = true;
+            aisle.command(m);
+            return;
+        }
         if (m.type === 'walk' && m.scene === 'ending') {
             ending = true;
         }

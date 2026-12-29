@@ -3,6 +3,8 @@ import { createSessionHost } from '../src/session/inputs.js';
 import { soloSeats } from '../src/session/roster.js';
 import { EXITS } from '../src/sim/village.js';
 import { shouldReturn } from '../src/sim/village-ai.js';
+import { GATE_WAIT_MS } from '../src/sim/world-map.js';
+import { STEP_MS } from '../src/sim/frame.js';
 
 const seats = soloSeats('player');
 const game = createSessionHost({ matchId: 'smith-roundtrip', seats });
@@ -53,9 +55,42 @@ function trip() {
     assert.equal(players[2].bag.fang, 0);
     return history;
 }
+function contestGate() {
+    const state = game.save();
+    state.match.tick = 1400;
+    for (const seat of [1, 2]) {
+        const p = state.match.content.world.players[seat];
+        p.gear.levels.sword = 0;
+        p.weapon = 0;
+        Object.assign(state.match.slots[seat].actor.navigation.at, { x: 555, y: 150 });
+    }
+    game.load(state);
+    for (let i = 0; i < GATE_WAIT_MS / STEP_MS - 1; i++) {
+        game.step();
+        assert.equal(snapshot(0).challenge, null);
+    }
+    game.step();
+    const v = snapshot(0);
+    const loser = v.events.find((e) => e.type === 'world-busy').id;
+    assert.notEqual(loser, v.challenge.playerId);
+    const before = game.save();
+    game.step();
+    assert.ok(game.snapshot(loser).snapshot.walk.walk > 0, 'loser moves off the gate');
+    for (let i = 0; i < 100 && game.snapshot(loser).snapshot.walk; i++) {
+        game.step();
+    }
+    assert.equal(game.snapshot(loser).snapshot.content.world.players.find((p) => p.id === loser).place, 'field');
+    game.load(before);
+    game.control(v.challenge.playerId, { type: 'leave' });
+    for (let i = 0; i < 12 && !snapshot(0).challenge; i++) {
+        game.step();
+    }
+    assert.equal(snapshot(0).challenge.playerId, loser, 'a free gate can be retried after a lost draw');
+}
 try {
     // Start all three agents at their normal return points after the opening stagger.
     const initial = game.save();
+    contestGate();
     initial.match.tick = 320;
     arrival(initial, 1, 'ruins', { shard: 4 });
     arrival(initial, 2, 'forest', { fang: 18 });

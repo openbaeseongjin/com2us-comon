@@ -1475,6 +1475,14 @@ body.online #hud [data-part='pause'] {
     align-content: safe center;
     gap: clamp(10px, 2.6vh, 24px);
 }
+#village .new-round {
+    position: absolute;
+    top: calc(24 * var(--u) + env(safe-area-inset-top));
+    left: 50%;
+    transform: translateX(-50%);
+    color: var(--gold);
+    border-color: var(--gold);
+}
 #room {
     position: fixed;
     z-index: 12;
@@ -1883,6 +1891,11 @@ body.touch #hunt-ui .hunt-use kbd {
 body[data-mode='hunt'] #room {
     top: 7px;
     font-size: 12px;
+}
+@media (min-height: 451px) and (pointer: fine) {
+    body[data-mode='hunt'] #room {
+        top: calc(48px + env(safe-area-inset-top));
+    }
 }
 
 /* 장비와 대장간 */

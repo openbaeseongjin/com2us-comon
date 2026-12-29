@@ -12,6 +12,7 @@ import { Records } from './records.js';
 import { createSound } from './sound.js';
 import { FilmUi } from './ui/film-ui.js';
 import { GearMenu } from './ui/gear-menu.js';
+import { SoloRace } from './ui/solo-race.js';
 import { InputLatency } from './ui/input-latency.js';
 import { fitScreen } from './ui/fit.js';
 import { loadAssets } from './view/assets.js';
@@ -73,6 +74,7 @@ export class Game {
             onGesture: () => sound.unlock(),
         });
         this.gear = new GearMenu(this);
+        this.race = new SoloRace(this);
         this.muteButton = document.querySelector('#mute');
         this.muteButton.addEventListener('click', () => this.toggleMute());
         this.#showMute();
@@ -108,6 +110,7 @@ export class Game {
     }
 
     frame(dt) {
+        this.race.update();
         this.modes.hunt.sync(dt, this.#name);
         this.current.frame(dt);
         this.gear.update();

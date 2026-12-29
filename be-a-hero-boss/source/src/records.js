@@ -113,12 +113,12 @@ export class Records {
         this.#update({ graves: [...this.data.graves, GRAVE] });
     }
 
-    crown({ timeMs, hitsTaken, parries, instant = false }) {
+    crown({ timeMs, hitsTaken, parries, instant = false }, name = this.displayName) {
         if (this.data.champion) {
             return;
         }
         const { testRound } = this.data;
-        const NAME = { name: this.displayName, date: today() };
+        const NAME = { name, date: today() };
         this.#update({
             champion: { ...NAME, seconds: timeMs / 1000, hitsTaken, parries, testRound, test: instant },
         });
