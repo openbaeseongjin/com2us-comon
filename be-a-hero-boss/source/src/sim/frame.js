@@ -15,10 +15,29 @@ const BOSS_STATES = ['idle', 'windup', 'active', 'recovery'];
 
 /** 부드러운 표시를 위해 최근 몇 틱의 위치를 함께 보냅니다. */
 export const TRAIL_TICKS = TICK_TIME.ceilTicks(200) + 1;
-const TRAIL_FIELDS = 15;
+const POSE_FIELDS = [
+    'rigLeanX',
+    'rigLeanZ',
+    'rigWeight',
+    'rigGuardX',
+    'rigGuardY',
+    'rigGuardZ',
+    'rigGripX',
+    'rigGripY',
+    'rigGripZ',
+    'rigShaftX',
+    'rigShaftY',
+    'rigShaftZ',
+    'rigFaceX',
+    'rigFaceY',
+    'rigFaceZ',
+];
+const TRAIL_FIELDS = 16 + POSE_FIELDS.length * 2;
 export const TRAIL_SIZE = TRAIL_TICKS * TRAIL_FIELDS;
-
+const IMPULSE_FIELDS = ['rigImpulseX', 'rigImpulseZ'];
 const HERO_FIELDS = [
+    ...POSE_FIELDS,
+    ...IMPULSE_FIELDS,
     'weapon',
     'contactMs',
     'contactForce',
@@ -69,6 +88,8 @@ const HERO_FIELDS = [
     'walk',
 ];
 const BOSS_FIELDS = [
+    ...POSE_FIELDS,
+    ...IMPULSE_FIELDS,
     'poise',
     'maxPoise',
     'reaction',
@@ -113,14 +134,14 @@ export function writeFrame(bytes, { sequence, sampleTimeMs, state, stateTimeMs, 
     put(battle.damageDealt);
     put(HERO.attack ? 1 : 0);
     for (const NAME of HERO_FIELDS) {
-        put(HERO[NAME]);
+        put(HERO[NAME] ?? 0);
     }
     put(HERO.attack?.timeMs ?? 0);
     put(HERO.attack?.durationMs ?? 0);
     put(HERO.attack?.angle ?? 0);
     put(HERO.attack?.heavy ? 1 : 0);
     for (const NAME of BOSS_FIELDS) {
-        put(BOSS[NAME]);
+        put(BOSS[NAME] ?? 0);
     }
     put(BOSS_STATES.indexOf(BOSS.state));
     put(PATTERNS.indexOf(BOSS.pattern));
@@ -200,6 +221,9 @@ export function pushTrail(trail, sampleTimeMs, { hero, boss }) {
             hero.dodgeMs,
             // 대기 0, 평타 양수, 스매시 음수. 0타 스매시도 대기와 구별한다.
             hero.attack ? (hero.attack.heavy ? -1 - hero.reach : hero.chain) : 0,
+            hero.weapon ?? 0,
+            ...POSE_FIELDS.map((key) => hero[key] ?? 0),
+            ...POSE_FIELDS.map((key) => boss[key] ?? 0),
         ],
         trail.length - TRAIL_FIELDS,
     );
@@ -229,6 +253,20 @@ export function applyTrail(view, sampleTimeMs) {
     HERO.z = mix(5);
     BOSS.z = mix(6);
     HERO.walk = mix(7);
+    // Hand pose and contact lean share the root's sample clock. Do not
+    // interpolate a dropped weapon into a different weapon or a missing pose.
+    if (T[from + 15] === HERO.weapon && T[TO + 15] === HERO.weapon) {
+        const weightIndex = 16 + POSE_FIELDS.indexOf('rigWeight');
+        const valid = T[from + weightIndex] > 0 && T[TO + weightIndex] > 0;
+        for (let i = 0; i < POSE_FIELDS.length; i++) {
+            const k = 16 + i;
+            HERO[POSE_FIELDS[i]] = valid || i < 2 ? mix(k) : T[TO + k];
+        }
+    }
+    const offset = 16 + POSE_FIELDS.length;
+    for (const [i, key] of POSE_FIELDS.entries()) {
+        BOSS[key] = i < 2 || (T[from + offset + 2] && T[TO + offset + 2]) ? mix(offset + i) : T[TO + offset + i];
+    }
     // 새 동작으로 넘어갈 때 이전 동작의 시간을 섞지 않는다.
     // 다음 표본이 올 때까지 같은 view를 여러 번 그린다. 이미 보간한 attack.time과
     // 비교하면 첫 프레임 뒤에 진행이 멎으므로 원본 기록만 기준으로 삼는다.

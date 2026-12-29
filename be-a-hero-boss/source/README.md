@@ -33,7 +33,7 @@ npm start
 | 지형과 몬스터의 외형                       | [지형](src/view/hunt-terrain.js)과 [몬스터](src/view/hunt-creatures.js) |
 | 입력과 이동 결정                           | [용사 AI](src/sim/hunt-ai.js)와 [사냥터 조작](src/modes/hunt-mode.js)   |
 
-기존 보스전의 무기·구르기·패링·피해 판정을 공유합니다. 사냥터는 평면 지형을 전제로 한 틱에 세 번 이동과 반동을 계산합니다. 시각적으로 경사가 있는 곳도 판정 높이는 같습니다. [월드 재생 검사](tools/check-world-rollback.mjs)는 한 명이 늑대를 사냥하고 다른 한 명이 마왕전에 들어가는 동안 싱글과 네 피어의 상태를 비교합니다.
+사냥터와 보스전은 같은 Rapier 강체 계산과 무기·구르기·패링 규칙을 씁니다. 사냥터의 바닥은 평면이며 벽과 중앙 봉인은 고정 충돌체입니다. [월드 재생 검사](tools/check-world-rollback.mjs)는 한 명이 늑대를 사냥하고 다른 한 명이 마왕전에 들어가는 동안 싱글과 네 피어의 상태를 비교합니다.
 
 ### 세션을 수정할 때
 
@@ -55,7 +55,15 @@ npm start
 
 전투 시간은 밀리초로 관리합니다. [전투 틱 설정](src/sim/frame.js)의 `TICK_RATE`는 20Hz이고, 한 틱 안에서 Rapier 3D가 1/60초씩 세 번 움직임을 계산합니다. `bearoStatus().view.timeMs`는 전투 경과 시간, `sampleTimeMs`는 화면 보간용 표본 시각입니다.
 
-몸통 충돌과 중력, 착지는 `src/sim/physics.js`가 맡습니다. 검이 닿는 범위와 패링 시간은 `src/sim/core.js`에서 판정하고, 성공했을 때 보이는 효과는 `src/view/`에서 다룹니다.
+### 전투에서 무엇을 물리로 계산하나
+
+[공통 물리 월드](src/sim/physics.js)는 용사와 적의 이동, 착지와 충돌을 60Hz로 계산합니다. 늑대는 앞뒤로 긴 캡슐, 사람은 세운 원통을 씁니다. 두 용사는 서로의 진로를 막지 않습니다. [접촉 기록](src/sim/contacts.js)에 힘이 작용한 지점과 충격량을 남겨 몸의 기울기와 밀려나는 방향을 계산합니다.
+
+용사의 [모션 신경망](src/sim/weapon-target.js)이 손의 목표 위치와 무기 방향을 내면 [무기 강체](src/sim/weapon-rig.js)가 힘과 회전력으로 따라갑니다. 손잡이가 벽에 걸리면 손과 팔도 달라집니다. 화면은 물리 결과에 맞춰 팔꿈치를 굽히고 상체의 반동을 그립니다. 모든 손가락과 관절을 각각 충돌체로 쓰지는 않습니다.
+
+근접 공격은 유효 시간 안의 무기 접촉으로 판정하고, 충격파·낙인 등 범위 효과는 [Rapier 형상 검사](src/sim/attack-shapes.js)로 확인합니다. 체력 피해량, 강인도, 패링과 무적 시간은 전투 규칙에서 정합니다. 롤백 시에는 강체와 손잡이 관절을 포함한 물리 월드도 복원합니다.
+
+`npm run check:session`에 [돌진과 연쇄 충돌](tools/check-rigid-combat.mjs), [무기와 손의 궤적](tools/check-weapon-motion.mjs), [피격 자세](tools/check-physical-pose.mjs) 검사가 포함됩니다.
 
 보스전에서 기술을 선택하면 [동작 신경망](tools/motion/README.md)이 용사와 파수꾼의 관절을 구동합니다. `src/view/battle-motion.js`는 60Hz로 두 골격을 계산합니다. 피격으로 밀려나는 거리와 무적 시간은 전투 실행부가 정하므로 화면 속도에 따라 판정이 바뀌지 않습니다. 브라우저 콘솔에서 `bearoStatus().motion`을 실행하면 두 캐릭터의 현재 동작을 확인할 수 있습니다.
 

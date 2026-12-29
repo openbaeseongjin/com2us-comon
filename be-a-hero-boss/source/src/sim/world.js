@@ -1,5 +1,5 @@
 import { createBattle, equip } from './core.js';
-import { createHunt, stepHunt } from './hunt.js';
+import { createHunt, stepHunt, saveHunt, loadHunt, disposeHunt } from './hunt.js';
 import { EXITS } from './village.js';
 import { GATES, nearbyField, regionAt, returnGate, GATE_WAIT_MS } from './world-map.js';
 
@@ -137,8 +137,16 @@ function travel(p, slot, world, dtMs, emit, begin) {
 }
 export const worldRule = {
     key: 'world',
+    checkpoint: (world) => saveHunt(world.hunt),
+    restore: (world, solver) => loadHunt(world.hunt, solver),
+    dispose: (world) => disposeHunt(world.hunt),
     validate(value, ids) {
         return (
+            (!value?.solver ||
+                (value.solver.bytes instanceof Uint8Array &&
+                    value.solver.bytes.length > 0 &&
+                    Array.isArray(value.solver.handles) &&
+                    value.solver.handles.length <= ids.length + value.hunt.monsters.length)) &&
             value?.players?.length === ids.length &&
             value.players.every(
                 (p, i) =>

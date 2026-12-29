@@ -38,6 +38,21 @@ export function createContent(modules, ids) {
         save() {
             return structuredClone(state);
         },
+        // Keep physics memory out of the frequently published UI snapshots.
+        checkpoint() {
+            const data = structuredClone(state);
+            for (const [key, rule] of rules) {
+                if (rule.checkpoint) {
+                    data[key].solver = rule.checkpoint(state[key]);
+                }
+            }
+            return data;
+        },
+        dispose() {
+            for (const [key, rule] of rules) {
+                rule.dispose?.(state[key]);
+            }
+        },
         validate(value) {
             if (!value || typeof value !== 'object' || Object.keys(value).length !== rules.size) {
                 return false;
@@ -50,7 +65,14 @@ export function createContent(modules, ids) {
             return true;
         },
         load(value) {
+            this.dispose();
             state = structuredClone(value);
+            for (const [key, rule] of rules) {
+                if (rule.restore) {
+                    rule.restore(state[key], state[key].solver);
+                    delete state[key].solver;
+                }
+            }
             for (const actions of inboxes.values()) {
                 actions.length = 0;
             }

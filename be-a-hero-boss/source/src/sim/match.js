@@ -317,7 +317,7 @@ export function createMatch({ matchId, ids, output = () => silent, clockMs = 0, 
             serial,
             challenge: challenge && { ...challenge },
             winner: winner && { ...winner },
-            content: features.save(),
+            content: features.checkpoint(),
             slots: Array.from(slots.values(), ({ id, lifeId, walkId, graves, epoch, events, actor }) => ({
                 id,
                 lifeId,
@@ -567,6 +567,7 @@ export function createMatch({ matchId, ids, output = () => silent, clockMs = 0, 
             if (!closed) {
                 closed = true;
                 session.dispose();
+                features.dispose();
                 world.dispose();
             }
         },

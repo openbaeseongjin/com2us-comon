@@ -1,3 +1,4 @@
+import { alignEnemyBlade } from './enemy-blade.js';
 import * as THREE from 'three';
 import { WeaponMotion } from './weapon-motion.js';
 import RAPIER from '../../vendor/rapier.js';
@@ -55,7 +56,26 @@ class MotionBody {
     #blend = 0;
     #cape = -0.28;
     alpha = 0;
-    #impact = 0;
+    renderDt = 0;
+    #impact = new THREE.Vector3();
+    #point = new THREE.Vector3();
+    #impulse = new THREE.Vector3();
+    #offset = new THREE.Vector3();
+    #toLocal = new THREE.Quaternion();
+    #axis = new THREE.Vector3();
+    #lean = new THREE.Vector3();
+    #leanRotation = new THREE.Quaternion();
+    #mass;
+    #torso;
+    // Body is the local parent of the chest. Keep the feet planted while
+    // tilting the shoulders, then solve both hands from these shoulders.
+    #applyLean = () => {
+        const angle = this.#lean.length();
+        if (angle > 1e-6) {
+            this.#axis.copy(this.#lean).applyQuaternion(this.#toLocal).normalize();
+            this.#torso.premultiply(this.#leanRotation.setFromAxisAngle(this.#axis, angle));
+        }
+    };
     #lead = new THREE.Vector3();
     #inverse = new THREE.Quaternion();
     action = '';
@@ -66,6 +86,7 @@ class MotionBody {
         this.models = models;
         this.select = select;
         this.rig = models.idle.rig;
+        this.#mass = this.rig.reduce((sum, part) => sum + part.mass, 0);
         this.physical = createMotionRig({ world, rig: this.rig, three: THREE, rapier: RAPIER });
         this.actual = this.rig.flatMap((b) => b.rest);
         this.goals = this.rig.map(() => ({
@@ -103,10 +124,15 @@ class MotionBody {
         this.#cape += ((this.action === 'run' ? -0.74 : -0.28) - this.#cape) * CAPE_BLEND;
     }
 
-    // 이동은 전투 월드가 처리한다. 여기서는 맞은 쪽 어깨와 팔이 뒤늦게 따라오는 회전만 더한다.
-    strike(side, strength) {
-        this.#impact = strength;
-        this.side = side;
+    // The physics event is already signed in world coordinates. Convert it
+    // once, in the frame actually used to display this combatant.
+    strike(event) {
+        this.#impulse.set(event.impulseX ?? 0, event.impulseY ?? 0, event.impulseZ ?? 0);
+        if (!this.#impulse.lengthSq()) {
+            return;
+        }
+        this.#impact.add(this.#impulse.applyQuaternion(this.#toLocal));
+        this.#point.set(event.contactX ?? 0, event.contactY ?? 0, event.contactZ ?? 0).applyQuaternion(this.#toLocal);
     }
 
     drive(id, durationMs = 0, timeMs = 0) {
@@ -184,19 +210,22 @@ class MotionBody {
                   }
                 : drive,
         );
-        if (this.#impact) {
+        if (this.#impact.lengthSq()) {
+            const origin = bodies[0].translation();
+            this.#point.add(origin);
+            // Distribute the measured change in velocity across the exposed
+            // upper-body masses. The joint solver carries the rest of the load.
+            const dv = this.#impact.divideScalar(this.#mass).clampLength(0, drive.maxSpeed ?? 12);
             for (const [i, part] of this.rig.entries()) {
-                const weight = part.name === 'Torso' ? 1 : part.name.startsWith('Arm ') ? 0.65 : 0;
-                if (!weight) {
+                if (part.name !== 'Torso' && !part.name.startsWith('Arm ')) {
                     continue;
                 }
-                const body = bodies[i];
-                const speed = weight * this.#impact;
-                const v = body.angvel();
-                body.setAngvel({ x: v.x + speed, y: v.y + speed * this.side, z: v.z + speed * this.side * 0.55 }, true);
-                body.applyImpulse({ x: 0, y: 0, z: speed * 0.32 * body.mass() }, true);
+                const body = bodies[i],
+                    centre = body.translation();
+                const at = this.#offset.subVectors(this.#point, centre).clampLength(0, part.radius).add(centre);
+                body.applyImpulseAtPoint(this.#impulse.copy(dv).multiplyScalar(body.mass()), at, true);
             }
-            this.#impact = 0;
+            this.#impact.set(0, 0, 0);
         }
     }
 
@@ -218,8 +247,20 @@ class MotionBody {
             }
         }
         cape.rotation.x = this.#cape;
-        if (this.weaponPose && this.viewHero) {
-            this.weaponPose.apply(rig, this.viewHero, this.renderDt);
+        this.#torso = rig.joints.torso.quaternion;
+        this.#toLocal.copy(rig.root.quaternion).invert();
+        // Up rotated about (Z,0,-X) points along the solver's horizontal lean.
+        const actor = this.actor;
+        this.#axis.set(actor?.rigLeanZ ?? 0, 0, -(actor?.rigLeanX ?? 0));
+        this.#lean.lerp(this.#axis, 1 - Math.exp(-0.5 * PHYSICS_HZ * this.renderDt));
+        if (this.weaponPose && actor) {
+            this.weaponPose.apply(rig, actor, this.renderDt, this.#applyLean);
+        } else {
+            this.#applyLean();
+            if (!this.weaponPose) {
+                const { armR, foreR, weapon } = rig.joints;
+                alignEnemyBlade(actor, rig.root, armR, foreR, weapon, 1.75);
+            }
         }
         rig.root.updateMatrixWorld(true);
         rig.writeBones();
@@ -240,20 +281,19 @@ export class BattleMotion {
         this.boss = boss ? new MotionBody(this.#world, boss, selectBoss) : null;
     }
 
-    hit(event, view) {
-        const heroHit = event.type === 'hurt';
-        const target = heroHit ? view.hero : view.boss;
-        const attacker = heroHit ? view.boss : view.hero;
-        const direction = Math.atan2(attacker.y - target.y, attacker.x - target.x);
-        const side = Math.sin(direction - target.angle) >= 0 ? 1 : -1;
-        (heroHit ? this.hero : this.boss)?.strike(side, event.poiseBreak ? 11 : event.heavy ? 5 : 3);
+    hit(event) {
+        (event.type === 'hurt' ? this.hero : this.boss)?.strike(event);
     }
 
     update(view, dt, actionDt) {
         if (view.status !== 'fighting' || view.state === 'paused') {
             return;
         }
-        this.hero.viewHero = view.hero;
+        this.hero.actor = view.hero;
+        if (this.boss) {
+            this.boss.actor = view.boss;
+            this.boss.renderDt = dt;
+        }
         this.hero.renderDt = dt;
         this.#pendingMs += dt * 1000;
         const rate = dt ? actionDt / dt : 1;

@@ -1,19 +1,11 @@
+import { contactOf } from './contacts.js';
 // Open-field combat shares the boss game's weapon, hit, dodge and poise paths.
 // Each spawn owns its territory and its target. An attack cannot be dragged
 // across a bystander to turn a PvE enemy into a PvP projectile.
 import { deterministicMath as M } from '../../vendor/gamekit/deterministic.js';
-import {
-    updateHero,
-    resolveHero,
-    damageTarget,
-    hurtHero,
-    advanceReaction,
-    sectorHits,
-    segmentDistance,
-    canParry,
-    parryBoss,
-    REACTION,
-} from './core.js';
+import { updateHero, resolveHero, damageTarget, hurtHero, advanceReaction, canParry, parryBoss } from './core.js';
+import { createCombatSpace } from './physics.js';
+import { diskHits } from './attack-shapes.js';
 import { STEP_MS } from './frame.js';
 import { REGIONS, SPAWNS, clampField, hasLine } from './world-map.js';
 
@@ -26,6 +18,7 @@ export const HUNT_TYPES = {
         damage: 8,
         pattern: 'rush',
         radius: 24,
+        halfLength: 22,
         range: 26,
         halfAngle: 0,
         windupMs: 1150,
@@ -94,6 +87,7 @@ function spawn(site, level) {
         damage: spec.damage + level - 1,
         pattern: spec.pattern,
         radius: spec.radius,
+        halfLength: spec.halfLength ?? 0,
         range: spec.range,
         halfAngle: spec.halfAngle,
         originX: site.x,
@@ -184,33 +178,8 @@ function collect(hunt, hunters, tick, emit, open) {
     });
 }
 
-// Free flight on a flat field has no persistent contact manifold. The three
-// fixed substeps only depend on the actor's saved velocity and position.
-function flight(body, open) {
-    const pushed = body.reaction === REACTION.hit || body.reaction === REACTION.knock;
-    if (!pushed && !body.air) {
-        return;
-    }
-    const dt = STEP_MS / 3000;
-    for (let i = 0; i < 3; i++) {
-        if (pushed) {
-            const from = pos(body);
-            body.x += body.pushX * 40 * dt;
-            body.y += body.pushY * 40 * dt;
-            clampField(body, open, from);
-            body.pushZ -= 30 * dt;
-            body.z = M.max(0, body.z + body.pushZ * dt);
-            const damping = M.exp(-(body.z > 0 ? 1.5 : 12) * dt);
-            body.pushX *= damping;
-            body.pushY *= damping;
-        } else {
-            body.vz -= body.gravity * dt;
-            body.z = M.max(0, body.z + body.vz * dt);
-        }
-    }
-}
-function advanceHunter(hunt, hunter, tick, emit, open) {
-    const { battle, id, input } = hunter;
+function planHunter(hunt, hunter, tick, open, motor) {
+    const { battle, input } = hunter;
     const h = battle.hero;
     battle.timeMs += STEP_MS;
     battle.events = [];
@@ -240,28 +209,27 @@ function advanceHunter(hunt, hunter, tick, emit, open) {
     } else {
         battle.queued = null;
     }
-    const from = pos(h);
+
     battle.boss.reaction = target && distance(target, h) < 145 ? target.reaction : 0;
-    updateHero(battle, value, STEP_MS, (actor) => clampField(actor, open, from));
-    flight(h, open);
-    const candidates = near.filter((m) => hasLine(h, m, open));
-    if (!h.dodgeMs && h.air !== 3 && !h.reaction) {
-        for (const m of candidates) {
-            const d = distance(h, m),
-                r = h.radius + m.radius;
-            if ((m.victim && m.victim !== id) || d >= r || (m.pattern === 'rush' && m.state === 'active')) {
-                continue;
-            }
-            const angle = d ? M.atan2(h.y - m.y, h.x - m.x) : h.angle + M.PI;
-            h.x = m.x + M.cos(angle) * r;
-            h.y = m.y + M.sin(angle) * r;
-            clampField(h, open, from);
-        }
-    }
+    updateHero(battle, value, STEP_MS, motor);
+}
+function resolveHunter(hunt, hunter, tick, emit, open) {
+    const { id, battle } = hunter;
+    const h = battle.hero;
+    const candidates = hunt.monsters.filter((m) => m.hp && hasLine(h, m, open));
     resolveHero(battle, candidates, (b, amount, heavy, move, m) => {
         const damage = damageTarget(b, amount, heavy, move, m);
         m.hurtMs = 180;
-        emit({ type: 'hunt-hit', id, monster: m.id, x: m.x, y: m.y, damage, heavy });
+        emit({
+            ...b.events.findLast((e) => e.type === 'hit'),
+            type: 'hunt-hit',
+            id,
+            monster: m.id,
+            x: m.x,
+            y: m.y,
+            damage,
+            heavy,
+        });
         if (!m.hp) {
             reward(hunt, m, id, tick, open);
             emit({ type: 'hunt-kill', id, monster: m.id, x: m.x, y: m.y, item: HUNT_TYPES[m.kind].item });
@@ -271,13 +239,11 @@ function advanceHunter(hunt, hunter, tick, emit, open) {
         battle.queued = null;
     }
 }
-function moveToward(m, target, speed, open) {
-    const prev = pos(m);
+function moveToward(m, target, speed, motor) {
     m.angle = M.atan2(target.y - m.y, target.x - m.x);
-    const delta = M.min(distance(target, m), (speed * STEP_MS) / 1000);
-    m.x += M.cos(m.angle) * delta;
-    m.y += M.sin(m.angle) * delta;
-    clampField(m, open, prev);
+    const delta = M.min((distance(target, m) * 1000) / STEP_MS, speed);
+    motor.x = M.cos(m.angle) * delta;
+    motor.y = M.sin(m.angle) * delta;
 }
 function windup(m, hero, spec, open) {
     m.originX = m.x;
@@ -293,30 +259,18 @@ function windup(m, hero, spec, open) {
     m.targetY = aim.y;
     phase(m, 'windup', spec.windupMs);
 }
-function strike(m, hunter, open, emit) {
+function strike(m, hunter, open, emit, impacts) {
     const { id, battle } = hunter,
         h = battle.hero;
-    const before = pos(m);
-    if (m.pattern === 'rush') {
-        const t = 1 - m.timerMs / m.durationMs;
-        m.x = m.originX + (m.targetX - m.originX) * t;
-        m.y = m.originY + (m.targetY - m.originY) * t;
-        const x = m.x,
-            y = m.y;
-        clampField(m, open, before);
-        if (m.x !== x || m.y !== y) {
-            m.timerMs = 0;
-        }
-    }
     if (m.attackHit || !h.hp || !hasLine(m, h, open)) {
         return;
     }
     const zone =
         m.pattern === 'cleave'
-            ? sectorHits(m, h, m.range, m.halfAngle, m.angle)
+            ? !!contactOf(m, h)
             : m.pattern === 'rush'
-              ? segmentDistance(h, before, m) <= m.range + h.radius
-              : M.hypot(h.x - m.targetX, h.y - m.targetY) <= m.range + h.radius;
+              ? impacts.get(m) === h
+              : diskHits(m.targetX, m.targetY, m.range, h);
     if (!zone || h.z > (m.pattern === 'smash' ? 5 : 1.45)) {
         return;
     }
@@ -326,17 +280,25 @@ function strike(m, hunter, open, emit) {
     } else if (hurtHero(battle, m.damage, m.pattern, m)) {
         m.attackHit = true;
         battle.queued = null;
-        emit({ type: 'hunt-hurt', id, monster: m.id, x: h.x, y: h.y, damage: m.damage });
+        emit({
+            ...battle.events.findLast((e) => e.type === 'hurt'),
+            type: 'hunt-hurt',
+            id,
+            monster: m.id,
+            x: h.x,
+            y: h.y,
+            damage: m.damage,
+        });
     }
 }
-function advanceMonster(m, hunters, open, emit) {
+function planMonster(m, hunters, open, motor) {
     const spec = HUNT_TYPES[m.kind],
         home = spawnById.get(m.id);
     m.hurtMs = M.max(0, m.hurtMs - STEP_MS);
+    const remainingMs = m.timerMs;
     m.timerMs = M.max(0, m.timerMs - STEP_MS);
     advanceReaction(m, STEP_MS);
     if (m.reaction) {
-        flight(m, open);
         return;
     }
     if (m.state === 'recovery') {
@@ -361,14 +323,14 @@ function advanceMonster(m, hunters, open, emit) {
             m.victim = null;
             phase(m, 'idle');
             if (distance(m, home) > 1) {
-                moveToward(m, home, 130, open);
+                moveToward(m, home, 130, motor);
             }
             return;
         }
         m.victim = hunter.id;
         if (closest > spec.engage) {
             phase(m, 'chase');
-            moveToward(m, hunter.battle.hero, spec.speed, open);
+            moveToward(m, hunter.battle.hero, spec.speed, motor);
         } else {
             windup(m, hunter.battle.hero, spec, open);
         }
@@ -382,23 +344,46 @@ function advanceMonster(m, hunters, open, emit) {
     if (m.state === 'windup' && m.timerMs === 0) {
         phase(m, 'active', spec.activeMs);
     }
-    if (m.state === 'active') {
-        strike(m, target, open, emit);
-        if (!m.timerMs) {
-            phase(m, 'recovery', spec.recoveryMs);
-        }
+    if (m.state === 'active' && m.pattern === 'rush') {
+        const t = (M.min(remainingMs, STEP_MS) * 1000) / (m.durationMs * STEP_MS);
+        motor.x = (m.targetX - m.originX) * t;
+        motor.y = (m.targetY - m.originY) * t;
+    }
+}
+function resolveMonster(m, hunters, open, emit, impacts) {
+    if (!m.hp || m.reaction || m.state !== 'active') {
+        return;
+    }
+    const target = hunters.find((h) => h.id === m.victim && h.battle.hero.hp);
+    if (target) {
+        strike(m, target, open, emit, impacts);
+    }
+    if (m.state === 'active' && (!target || !m.timerMs || impacts.has(m))) {
+        phase(m, 'recovery', HUNT_TYPES[m.kind].recoveryMs);
     }
 }
 
+// Keep WASM allocations outside serializable actor state. Only rollback
+// checkpoints contain solver state; a HUD snapshot never copies the WASM world.
+const spaces = new WeakMap();
+export function disposeHunt(hunt) {
+    spaces.get(hunt)?.free();
+    spaces.delete(hunt);
+}
+export function saveHunt(hunt) {
+    return spaces.get(hunt)?.save() ?? null;
+}
+export function loadHunt(hunt, checkpoint) {
+    if (checkpoint) {
+        spaces.set(hunt, createCombatSpace(true, checkpoint));
+    }
+}
 export function stepHunt(hunt, hunters, tick, emit, open) {
     for (const region of Object.values(hunt.regions)) {
         if (region.level > 1 && (tick - region.lastKill) * STEP_MS >= REST_MS) {
             region.level--;
             region.lastKill = tick;
         }
-    }
-    for (const hunter of hunters) {
-        advanceHunter(hunt, hunter, tick, emit, open);
     }
     for (let i = 0; i < hunt.monsters.length; i++) {
         const m = hunt.monsters[i];
@@ -413,10 +398,50 @@ export function stepHunt(hunt, hunters, tick, emit, open) {
         if (!m.hp) {
             m.timerMs -= STEP_MS;
             if (m.timerMs <= 0) {
-                hunt.monsters[i] = spawn(spawnById.get(m.id), hunt.regions[m.region].level);
+                const home = spawnById.get(m.id);
+                const occupied =
+                    hunters.some(
+                        (p) => distance(p.battle.hero, home) <= p.battle.hero.radius + m.radius + m.halfLength,
+                    ) ||
+                    hunt.monsters.some(
+                        (other) =>
+                            other.hp &&
+                            distance(other, home) <= other.radius + other.halfLength + m.radius + m.halfLength,
+                    );
+                if (!occupied) {
+                    hunt.monsters[i] = spawn(home, level);
+                }
             }
-        } else {
-            advanceMonster(m, hunters, open, emit);
+        }
+    }
+    const living = hunt.monsters.filter((m) => m.hp > 0);
+    if (
+        !hunters.length &&
+        living.every((m) => !m.reaction && m.state === 'idle' && distance(m, spawnById.get(m.id)) <= 1)
+    ) {
+        disposeHunt(hunt);
+    } else {
+        if (!spaces.has(hunt)) {
+            spaces.set(hunt, createCombatSpace(true));
+        }
+        const space = spaces.get(hunt);
+        const entries = [
+            ...hunters.map((h) => ({ key: 'hero/' + h.id, kind: 'hero', actor: h.battle.hero })),
+            ...living.map((m) => ({ key: 'monster/' + m.id, kind: m.kind, actor: m })),
+        ];
+        const motors = space.begin(entries, open.shortcut);
+        for (const hunter of hunters) {
+            planHunter(hunt, hunter, tick, open, motors.get(hunter.battle.hero));
+        }
+        for (const m of living) {
+            planMonster(m, hunters, open, motors.get(m));
+        }
+        const impacts = space.advance();
+        for (const hunter of hunters) {
+            resolveHunter(hunt, hunter, tick, emit, open);
+        }
+        for (const m of living) {
+            resolveMonster(m, hunters, open, emit, impacts);
         }
     }
     collect(hunt, hunters, tick, emit, open);

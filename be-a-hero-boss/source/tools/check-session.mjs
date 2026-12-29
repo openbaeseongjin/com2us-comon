@@ -44,7 +44,8 @@ function simulate(seats) {
                         angle: Math.PI / 2,
                         state: tick === 1 ? 'active' : 'recovery',
                         pattern: 'cleave',
-                        timerMs: 1000,
+                        // Begin inside the live sweep, where the physical blade reaches the fixture.
+                        timerMs: 900,
                         durationMs: 1000,
                         hp: tick === 1 ? 900 : 1,
                     },
@@ -161,7 +162,8 @@ try {
             angle: Math.PI / 2,
             state: 'active',
             pattern: 'cleave',
-            timerMs: 1000,
+            // Begin inside the live sweep, where the physical blade reaches the fixture.
+            timerMs: 900,
             durationMs: 1000,
         },
     });
