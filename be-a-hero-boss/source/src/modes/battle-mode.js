@@ -55,9 +55,16 @@ export class BattleMode {
             workerUrl: fileUrl('vendor/gamekit/simulation-host-worker.js'),
             frameBytes: this.game.latency ? PROBE_BYTES : FRAME_BYTES,
             mode: 'auto',
-            init: { latency: Boolean(this.game.latency) },
-            onEvent: (event) =>
-                event.type === 'walk' ? this.game.walk.receive(event) : this.#active && this.#handle(event),
+            init: { latency: Boolean(this.game.latency), reportMatch: true },
+            onEvent: (event) => {
+                if (event.type === 'match') {
+                    this.match = event.value;
+                } else if (event.type === 'walk') {
+                    this.game.walk.receive(event);
+                } else if (this.#active) {
+                    this.#handle(event);
+                }
+            },
             onError,
         });
         if (this.host.mode === 'inline') {

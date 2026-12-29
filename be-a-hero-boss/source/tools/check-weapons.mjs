@@ -140,19 +140,22 @@ try {
     runtime.command({ type: 'confirm' });
     runtime.command({ type: 'advance', ticks: 1 });
     assert.ok(!view.hero.charging && !view.hero.attack);
-    runtime.command({ type: 'arrange', hero: { hp: 60, stamina: 36, parryCooldownMs: 600 } });
+    runtime.command({ type: 'arrange', hero: { hp: 60, stamina: 36, regenDelayMs: 1000, parryCooldownMs: 600 } });
     for (let weapon = 0; weapon < 5; weapon++) {
         runtime.command({ type: 'weapon', weapon });
+        runtime.command({ type: 'advance', ticks: 1 });
         assert.equal(view.hero.weapon, weapon);
         assert.equal(view.hero.stamina, 36);
         assert.equal(view.hero.hp, 60);
-        assert.equal(view.hero.parryCooldownMs, 600);
+        assert.equal(view.hero.parryCooldownMs, 600 - STEP_MS * (weapon + 1));
     }
     runtime.command({ type: 'input', value: light });
     runtime.command({ type: 'advance', ticks: 1 });
     runtime.command({ type: 'weapon', weapon: 2 });
+    runtime.command({ type: 'advance', ticks: 1 });
     assert.ok(blocked);
     assert.equal(view.hero.weapon, 4);
+    runtime.command({ type: 'leave' });
     runtime.command({ type: 'start' });
     assert.equal(view.hero.weapon, 4);
 } finally {
