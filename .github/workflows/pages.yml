@@ -41,6 +41,7 @@ jobs:
       - name: Build and verify release
         run: |
           npm run vendor
+          npm run check:session
           npm run build
           npm run check:release
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5

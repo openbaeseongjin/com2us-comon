@@ -71,6 +71,14 @@ export function createWalkRuntime(io) {
         io.emit({ type: 'walk', id: session.id, value: session.sim.sample() });
     }
     return {
+        sample() {
+            return session?.sim.sample() ?? null;
+        },
+        stop() {
+            if (session) {
+                session.move = { x: 0, y: 0, fast: false };
+            }
+        },
         command({ id, scene, graves, move }) {
             if (scene) {
                 session = { id, sim: new Navigation(scene, graves), move: { x: 0, y: 0, fast: false } };

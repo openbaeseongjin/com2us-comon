@@ -111,6 +111,7 @@ export class Game {
             latency: this.latency?.snapshot(),
             motion: motion && { hero: motion.hero.action, boss: motion.boss.action },
             simulation: this.battle.host.mode,
+            match: structuredClone(this.battle.match),
             draws: this.stage.stats.snapshot(),
             droppedPaint: this.stage.effects.paint.dropped,
             sound: this.sound.snapshot(),

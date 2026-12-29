@@ -22,6 +22,14 @@ npm start
 
 마을과 엔딩의 이동, 보스전은 GameKit의 시뮬레이션 호스트 하나를 공유합니다. Worker에서 50ms마다 이동과 충돌, 상호작용 가능 여부를 판정합니다. 화면은 받은 위치를 보간해 초당 60프레임을 목표로 그립니다. Worker를 쓸 수 없는 환경에서는 콘솔과 `bearoStatus().simulation`에서 실행 방식을 확인할 수 있습니다.
 
+### 세션을 수정할 때
+
+[단일 시뮬레이션 원칙](../../docs/prd/simulation.md)을 먼저 확인합니다. [매칭](src/session/roster.js)이 네 자리를 정하면 [입력 어댑터](src/session/inputs.js)는 자리별로 명령을 받습니다. [한 판](src/sim/match.js)은 명령의 출처를 모르며, [참가자](src/sim/participant.js)의 이동과 전투를 같은 시계로 갱신합니다.
+
+현재 본편은 로컬 한 자리와 마을을 순찰하는 AI 세 자리로 시작합니다. 온라인 연결과 다른 참가자의 화면 표시는 아직 구현 전입니다. `bearoStatus().match`에서 판 ID, 틱, 네 자리, 현재 도전자와 승자를 확인할 수 있습니다.
+
+`npm run vendor` 후 `npm run check:session`으로 입장과 이탈, 입력 경로별 상태 일치, 사망 후 재시작, 조작권 인계와 무기 전환을 검사합니다. GitHub에서도 같은 검사를 실행합니다.
+
 전투 시간은 밀리초로 관리합니다. [전투 틱 설정](src/sim/frame.js)의 `TICK_RATE`는 20Hz이고, 한 틱 안에서 Rapier 3D가 1/60초씩 세 번 움직임을 계산합니다. `bearoStatus().view.timeMs`는 전투 경과 시간, `sampleTimeMs`는 화면 보간용 표본 시각입니다.
 
 몸통 충돌과 중력, 착지는 `src/sim/physics.js`가 맡습니다. 검이 닿는 범위와 패링 시간은 `src/sim/core.js`에서 판정하고, 성공했을 때 보이는 효과는 `src/view/`에서 다룹니다.

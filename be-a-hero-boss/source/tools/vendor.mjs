@@ -12,6 +12,7 @@ const MODULES = [
     'simulation-host',
     'simulation-host-worker',
     'simloop',
+    'game-server',
     'deterministic',
     'input',
     'audio',
