@@ -1,6 +1,7 @@
 import { deterministicMath as M } from '../../vendor/gamekit/deterministic.js';
 import { GATES, hasLine, returnGate } from './world-map.js';
-import { UNARMED } from './gear.js';
+import { ITEMS, UNARMED, levelOf } from './gear.js';
+import { canEquip } from './core.js';
 import { HUNT_TYPES } from './hunt.js';
 import { closest, distance, toward, waypoint } from './field-route.js';
 import { shouldReturn, villageDecision, wantedMaterials, wantsChallenge } from './village-ai.js';
@@ -11,6 +12,16 @@ export function fieldDecision(tick, seat, view) {
     const p = world.players[seat];
     if (p.pending) {
         return { type: 'world', intent: 'choose', option: world.open.shortcut ? 'treasure' : 'shortcut' };
+    }
+    // Loot never forces a swap. A rival can spend a normal action to fill an empty slot.
+    if (p.place === 'village' || (p.place === 'field' && canEquip(p.battle.hero))) {
+        const available = ITEMS.find(
+            (item) =>
+                levelOf(p, item) >= 0 && (item.slot === 'weapon' ? p.weapon === UNARMED : !p.gear.worn[item.slot]),
+        );
+        if (available) {
+            return { type: 'world', intent: 'equip', item: available.id, level: levelOf(p, available) };
+        }
     }
     if (p.place === 'village' && view.walk) {
         return tick < seat * 100 ? null : villageDecision(tick, seat, view, p);

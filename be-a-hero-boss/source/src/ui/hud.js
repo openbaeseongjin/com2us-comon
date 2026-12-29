@@ -52,6 +52,7 @@ export class Hud {
     #flashMs = 0;
     /** 용사를 쓰러뜨린 공격의 이름 */
     deathCause = '';
+    shadowLoot = '';
 
     /** @param {HTMLElement} root index.html의 #hud */
     constructor(root, measuring = false) {
@@ -63,6 +64,9 @@ export class Hud {
 
     set shown(value) {
         this.root.hidden = !value;
+        if (!value) {
+            this.shadowLoot = '';
+        }
     }
 
     #set(name, property, value) {
@@ -130,6 +134,9 @@ export class Hud {
             return;
         }
         this.#set('panel', '--accent', PANEL.accent ?? 'var(--gold)');
+        const transfers = view.state === 'dead' && this.shadowLoot;
+        this.#set('shadowLoot', 'hidden', !transfers);
+        this.#set('shadowLoot', 'text', transfers || '');
         for (const NAME of ['eyebrow', 'title', 'body', 'action']) {
             this.#set(NAME, 'text', PANEL[NAME]);
         }

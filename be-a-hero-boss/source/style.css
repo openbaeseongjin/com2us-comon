@@ -1933,6 +1933,65 @@ body[data-mode='hunt'] #room {
     left: 50%;
     transform: translateX(-50%);
     z-index: 2;
+    width: max-content;
+}
+#shadow-join small {
+    display: block;
+    color: #e9cdb1;
+    font-size: max(11px, 0.8em);
+    letter-spacing: -0.03em;
+    font-weight: 500;
+    margin-top: 1px;
+}
+#shadow-join:disabled small {
+    color: var(--muted);
+}
+.shadow-contribution {
+    margin-top: 0.36em;
+    padding-top: 0.36em;
+    border-top: 1px solid #c9abef59;
+    color: #f9ebff;
+    font-size: 0.9em;
+    font-weight: 600;
+    word-break: keep-all;
+}
+#shadow-loot {
+    position: fixed;
+    top: max(19%, calc(100px + env(safe-area-inset-top)));
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 26;
+    display: grid;
+    gap: 2px;
+    background: #121016ed;
+    border: 1px solid #c9abef66;
+    border-bottom: 2px solid var(--gold);
+    padding: 0.55em 1em;
+    pointer-events: none;
+    text-align: center;
+    color: #e9d9ff;
+    font-size: clamp(12px, 1.25vw, 16px);
+    width: max-content;
+    font-variant-numeric: tabular-nums;
+}
+#shadow-loot strong {
+    color: var(--gold);
+    font-size: 1.12em;
+}
+body:has(#shadow-loot:not([hidden])) #field-note {
+    display: none;
+}
+.shadow-transfers {
+    font-size: clamp(12px, calc(20 * var(--u)), 22px);
+    color: var(--gold);
+    white-space: pre-line;
+    line-height: 1.55;
+    word-break: keep-all;
+}
+@media (orientation: portrait) and (max-width: 760px) {
+    #shadow-loot {
+        top: calc(286px + env(safe-area-inset-top));
+    }
 }
 #shadow-join:disabled {
     background: #141719f2;
@@ -2102,6 +2161,7 @@ body[data-mode='shadow'] #room {
 @media (orientation: landscape) and (max-width: 680px) {
     #village #shadow-join {
         top: calc(130 * var(--u) + env(safe-area-inset-top));
+        left: max(50%, calc(352px + env(safe-area-inset-left)));
     }
 }
 body.online #shadow-hud footer {

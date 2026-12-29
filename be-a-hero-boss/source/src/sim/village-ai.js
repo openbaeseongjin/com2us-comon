@@ -112,12 +112,6 @@ function northGate(walk, p) {
 export function villageDecision(tick, seat, view, p) {
     const { walk } = view;
     const { x, y, nearby } = walk;
-    if (p.weapon === UNARMED) {
-        const available = ITEMS.find((i) => i.slot === 'weapon' && levelOf(p, i) >= 0);
-        if (available) {
-            return { type: 'weapon', weapon: available.weapon };
-        }
-    }
     const item = order(p);
     if (item) {
         if (nearby === 'smith') {

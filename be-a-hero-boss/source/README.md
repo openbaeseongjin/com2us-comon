@@ -70,6 +70,8 @@ npm start
 
 변경한 부분에 따라 [소환과 복귀](tools/check-shadows.mjs), [공격과 회피](tools/check-shadow-combat.mjs), [AI 개입](tools/check-shadow-ai.mjs) 검사를 확인하세요.
 
+[분신 기여도와 전리품](src/sim/shadow-loot.js)은 도전별 전투 상태에 피해를 누적합니다. 도전자 사망 틱에 사냥터 사망까지 처리한 뒤 착용 장비를 분배하고 도전자 장비를 초기화합니다. [정산 검사](tools/check-shadow-loot.mjs)는 `npm run check:session`에 포함됩니다. 파밍과 개입을 비교하려면 [전리품 실험](docs/loot-balance.md)대로 `npm run check:loot-race`를 실행하세요.
+
 ### 전투에서 무엇을 물리로 계산하나
 
 마을 출발부터 파수꾼 처치까지는 `npm run check:match`로 비교합니다. [무기별 완주 시간과 실험 조건](docs/match-balance.md)에 사냥, 제작, 방어 실수를 어떻게 계산하는지 정리했습니다.

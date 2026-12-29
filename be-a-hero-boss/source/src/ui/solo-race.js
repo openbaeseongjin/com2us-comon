@@ -2,7 +2,7 @@ import { UNARMED } from '../sim/gear.js';
 import { STEP_SECONDS } from '../sim/frame.js';
 import { wantsChallenge } from '../sim/village-ai.js';
 
-const rivals = ['붉은 용사', '푸른 용사', '황금 용사'];
+export const rivals = ['붉은 용사', '푸른 용사', '황금 용사'];
 
 export class SoloRace {
     constructor(game) {

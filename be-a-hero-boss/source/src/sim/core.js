@@ -2,6 +2,7 @@ import { contactOf, pressure, stagger } from './contacts.js';
 import { diskHits, sectorHits, sweptHits, waveHits } from './attack-shapes.js';
 import { deterministicMath as M, statelessRandom } from '../../vendor/gamekit/deterministic.js';
 import { weaponAttack } from './weapons.js';
+import { recordContribution } from './shadow-loot.js';
 import { UNARMED } from './gear.js';
 import { SHADOW_ATTACKS, finishShadow, shadowStrike, updateShadow } from './shadow-combat.js';
 
@@ -177,6 +178,7 @@ function createBattle() {
         damageDealt: 0,
         nextEvent: 0,
         shadows: [],
+        contributions: [],
         hero: {
             ...equip({}),
             ...reactionState(),
@@ -315,6 +317,7 @@ function hurtHero(battle, amount, source, boss = battle.boss) {
     if (boss.shadow) {
         boss.hits++;
         boss.damageDealt += damage;
+        recordContribution(battle, boss, damage);
     }
     const hit =
         contactOf(boss, hero) ??
