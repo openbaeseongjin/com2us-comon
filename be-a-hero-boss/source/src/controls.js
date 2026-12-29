@@ -16,9 +16,19 @@ const KEYS = {
     KeyF: 'parry',
     Space: 'jump',
     KeyC: 'sensitivity',
-    Digit1: 'air1',
-    Digit2: 'air2',
-    Digit3: 'air3',
+    Digit1: 'weapon1',
+    Digit2: 'weapon2',
+    Digit3: 'weapon3',
+    Digit4: 'weapon4',
+    Digit5: 'weapon5',
+    Numpad1: 'weapon1',
+    Numpad2: 'weapon2',
+    Numpad3: 'weapon3',
+    Numpad4: 'weapon4',
+    Numpad5: 'weapon5',
+    Digit6: 'air1',
+    Digit7: 'air2',
+    Digit8: 'air3',
     Enter: 'confirm',
     NumpadEnter: 'confirm',
     KeyP: 'pause',
@@ -40,6 +50,11 @@ const COMMANDS = new Set([
     'clear',
     'replay',
     'sensitivity',
+    'weapon1',
+    'weapon2',
+    'weapon3',
+    'weapon4',
+    'weapon5',
     'air1',
     'air2',
     'air3',
@@ -284,7 +299,7 @@ export function createControls({ canvas, touchLayer, isFighting, scene, send, on
 
     function sample() {
         const { x: moveX, y: moveY } = move();
-        return { moveX, moveY, aimBoss: touch };
+        return { moveX, moveY, aimBoss: touch, heavyHeld: isHeld('heavy') };
     }
     function press(action) {
         if (Object.hasOwn(PRESS_FIELDS, action)) {

@@ -213,83 +213,8 @@ body.playing:not(.touch) #stage {
     left: 12px;
 }
 
-.battle-actions {
-    position: absolute;
-    left: 50%;
-    transform: translateX(-50%);
-    bottom: calc(40 * var(--u) + env(safe-area-inset-bottom));
-    padding: calc(10 * var(--u)) calc(20 * var(--u));
-    text-align: center;
-    background: var(--panel);
-    font-size: clamp(11px, calc(18 * var(--u)), 15px);
-    white-space: nowrap;
-}
-.battle-actions strong {
-    display: block;
-    margin-bottom: 4px;
-    font-size: 1.15em;
-    color: var(--gold);
-}
-.battle-actions button {
-    padding: 0;
-    color: inherit;
-    background: none;
-    border: 0;
-}
-.battle-actions span {
-    margin-left: 1em;
-    color: var(--muted);
-}
-body:not(.playing) .battle-actions,
-body:not(.playing) #bossDir,
-body.touch .battle-actions span {
+body:not(.playing) #bossDir {
     display: none;
-}
-body.touch .battle-actions {
-    bottom: auto;
-    top: calc(84px + env(safe-area-inset-top));
-    left: calc(10px + env(safe-area-inset-left));
-    transform: none;
-    width: 136px;
-    white-space: normal;
-    padding: 5px;
-    z-index: 1;
-}
-body.touch .battle-actions strong {
-    font-size: 12px;
-}
-body.touch .battle-actions button {
-    border: 1px solid var(--muted);
-    min-height: 32px;
-    font-size: 12px;
-    padding: 4px;
-    width: 100%;
-}
-@media (max-aspect-ratio: 4/3) {
-    .battle-actions span,
-    .test {
-        display: none;
-    }
-    body:not(.touch) .battle-actions {
-        left: auto;
-        right: 3%;
-        transform: none;
-    }
-}
-@media (orientation: portrait) {
-    body.touch .battle-actions {
-        left: auto;
-        top: auto;
-        bottom: calc(198px + env(safe-area-inset-bottom));
-        right: calc(12px + env(safe-area-inset-right));
-    }
-}
-
-.test {
-    position: absolute;
-    right: calc(46 * var(--u));
-    bottom: calc(46 * var(--u));
-    color: var(--muted);
 }
 
 .flash {
@@ -945,11 +870,6 @@ body.touch .boss {
     width: min(calc(920 * var(--u)), 54vw);
 }
 
-body.touch .test {
-    display: none;
-}
-
-/* 왕좌에 앉는 버튼이 이동 스틱을 가리지 않게 위로 올립니다. */
 body.touch #film .prompt {
     bottom: calc(190px + env(safe-area-inset-bottom));
     width: max-content;
@@ -1136,4 +1056,341 @@ body.touch #latency {
     font-size: 20px;
     font-weight: 700;
     cursor: pointer;
+}
+
+/* Combat weapon selection and active ability. */
+#hud {
+    --weapon-edge: clamp(14px, 2.2vw, 46px);
+    --weapon-floor: calc(max(16px, 3vh) + env(safe-area-inset-bottom));
+    --weapon-font: clamp(12px, min(1.08vw, 1.8vh), 18px);
+    --weapon-ink: #f8f1da;
+}
+#hud .battle-actions {
+    display: none;
+}
+#hud .arsenal {
+    font:
+        600 var(--weapon-font)/1.4 'Malgun Gothic',
+        'Apple SD Gothic Neo',
+        sans-serif;
+    color: var(--weapon-ink);
+    text-shadow: 0 1px 3px #000;
+}
+.arsenal button {
+    border: none;
+    color: inherit;
+    cursor: pointer;
+    background: #08100eed;
+    padding: 0;
+    text-shadow: inherit;
+}
+.arsenal kbd {
+    display: inline-grid;
+    place-items: center;
+    min-width: 1.58em;
+    height: 1.58em;
+    font:
+        700 0.86em/1 system-ui,
+        sans-serif;
+    background: #fff1;
+    color: inherit;
+    border: 1px solid #fffc;
+    border-color: color-mix(in srgb, currentColor 40%, transparent);
+    border-radius: 3px;
+}
+.weapon-tools {
+    position: absolute;
+    left: var(--weapon-edge);
+    top: calc(26 * var(--u) + env(safe-area-inset-top));
+    display: grid;
+    grid-template-columns: auto;
+    gap: 0.4em;
+}
+.weapon-tools button {
+    display: flex;
+    align-items: center;
+    gap: 0.5em;
+    padding: 0.48em 0.72em;
+    border: 1px solid #fff3;
+    background: #0a100edb;
+    border-radius: 3px;
+}
+.weapon-tools button:first-child {
+    color: var(--gold);
+}
+.weapon-tools button:hover {
+    background: #26352f;
+}
+.weapon-tools [data-part='variant'] {
+    grid-column: 1/-1;
+    justify-self: start;
+    color: #ebe5d5;
+    font-size: 0.94em;
+}
+.weapon-tools [data-part='camera'] {
+    grid-column: 1/-1;
+    font-size: 0.9em;
+    color: #ddd9cd;
+    white-space: pre;
+}
+#hud .boss {
+    width: min(42vw, calc(840 * var(--u)));
+    font-size: var(--weapon-font);
+}
+#hud .boss strong {
+    font-size: 1.4em;
+}
+#hud .boss .boss-bar {
+    height: max(8px, calc(14 * var(--u)));
+}
+#hud .cue {
+    top: max(83px, calc(135 * var(--u)));
+    font-size: calc(1.35 * var(--weapon-font));
+}
+.weapon-dock {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: var(--weapon-floor);
+    width: min(39vw, 640px);
+    text-align: center;
+}
+.weapon-row {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 3px;
+    padding: 4px;
+    background: #080e0bda;
+    border-radius: 6px;
+    border: 1px solid #e5d9b944;
+}
+.weapon-item {
+    display: grid;
+    justify-items: center;
+    gap: 0.24em;
+    position: relative;
+    padding: 0.36em 0.1em 0.5em !important;
+    border: 1px solid transparent !important;
+    border-radius: 3px;
+    color: #cac7b9 !important;
+    background: linear-gradient(#ffffff09, #ffffff05) !important;
+}
+.weapon-item kbd {
+    position: absolute;
+    left: 0.4em;
+    top: 0.4em;
+    font-size: 0.76em;
+}
+.weapon-item svg {
+    width: 2em;
+    height: 2em;
+    margin-left: 0.5em;
+}
+.weapon-item b {
+    font-size: 0.91em;
+    white-space: nowrap;
+}
+.weapon-item:hover,
+.weapon-item:focus-visible {
+    background: #ffffff18 !important;
+    color: white !important;
+}
+.weapon-item[aria-pressed='true'] {
+    color: var(--weapon) !important;
+    border-color: currentColor !important;
+    background: linear-gradient(transparent, color-mix(in srgb, var(--weapon) 23%, transparent)) !important;
+    box-shadow: inset 0 -2px var(--weapon);
+}
+.weapon-dock [data-part='combo'] {
+    display: inline-block;
+    margin-bottom: 0.35em;
+    padding: 0.28em 1.6em;
+    white-space: nowrap;
+    background: linear-gradient(90deg, transparent, #060b0adb 18% 82%, transparent);
+    color: #fff7e0;
+    font-size: 1.08em;
+}
+.weapon-skill,
+body:not(.touch) #hud .hero {
+    position: absolute;
+    bottom: var(--weapon-floor);
+    padding: 0.85em 1.1em;
+    width: min(26vw, 400px);
+    background: linear-gradient(110deg, #040b09e6, #0a110fbc);
+    border: 1px solid #fff2;
+    border-radius: 5px;
+    font-size: var(--weapon-font);
+}
+.weapon-skill {
+    right: var(--weapon-edge);
+    border-left: 2px solid var(--weapon);
+}
+.weapon-skill > div:first-child {
+    display: flex;
+    align-items: center;
+    gap: 0.6em;
+}
+.weapon-skill kbd,
+.weapon-skill strong {
+    color: var(--weapon);
+}
+.weapon-skill b {
+    font-size: 1.12em;
+}
+.weapon-skill strong {
+    margin-left: auto;
+    font-size: 0.97em;
+    font-variant-numeric: tabular-nums;
+}
+.weapon-skill p {
+    color: #eee9dc;
+    font-size: 0.94em;
+    word-break: keep-all;
+}
+.weapon-gauge {
+    height: 4px;
+    background: #ffffff2b;
+    margin: 0.65em 0;
+}
+.weapon-gauge i {
+    display: block;
+    height: 100%;
+    background: var(--weapon);
+    transform-origin: left;
+}
+.weapon-ready .weapon-gauge i {
+    box-shadow: 0 0 7px var(--weapon);
+}
+.weapon-ready .weapon-skill {
+    background: linear-gradient(90deg, color-mix(in srgb, var(--weapon) 23%, #070c0a), #060c0bea);
+}
+body:not(.touch) #hud .hero {
+    left: var(--weapon-edge);
+    border-left: 2px solid #d16f61;
+}
+body:not(.touch) #hud .hero strong {
+    display: none;
+}
+body:not(.touch) #hud .box {
+    margin: 0;
+    background: none;
+    padding: 0;
+}
+body:not(.touch) #hud .gauge {
+    grid-template-columns: 3em 1fr;
+    height: 1.58em;
+    color: #f0e9d9;
+}
+body:not(.touch) #hud .hero-hp {
+    height: 1.22em;
+}
+body:not(.touch) #hud .hp-value {
+    font-size: 0.9em;
+}
+body:not(.touch) #hud .hero .row {
+    font-size: 0.88em;
+    color: #d1dace;
+    margin-top: 0.22em;
+}
+body:not(.touch) #hud .bar {
+    box-shadow: 0 0 0 1px #000b;
+}
+body:not(.touch) #hud .bar::before {
+    background: var(--color);
+}
+body:not(.playing) .arsenal {
+    display: none;
+}
+@media (max-width: 1040px) {
+    .weapon-item svg {
+        width: 1.7em;
+        height: 1.7em;
+    }
+    .weapon-item kbd {
+        font-size: 0.72em;
+        left: 0.1em;
+        top: 0.2em;
+    }
+    .weapon-skill {
+        padding: 0.65em;
+    }
+    .weapon-skill p {
+        font-size: 0.86em;
+    }
+}
+@media (max-width: 760px), (pointer: coarse) {
+    #hud {
+        --weapon-font: 11px;
+        --weapon-edge: 8px;
+        --weapon-floor: 8px;
+    }
+    .weapon-item kbd,
+    .weapon-skill kbd,
+    .weapon-tools kbd,
+    .weapon-tools [data-part='camera'] {
+        display: none;
+    }
+    .weapon-dock {
+        width: 228px;
+        z-index: 5;
+    }
+    .weapon-item svg {
+        margin: 0;
+    }
+    .weapon-item b {
+        font-size: 10px;
+    }
+    .weapon-row {
+        gap: 1px;
+        padding: 2px;
+    }
+    .weapon-tools {
+        top: 86px;
+        gap: 2px;
+    }
+    .weapon-tools button {
+        padding: 0.45em;
+    }
+    .weapon-skill {
+        right: 8px;
+        top: 94px;
+        bottom: auto;
+        width: 166px;
+    }
+    .weapon-skill p {
+        display: none;
+    }
+    .weapon-gauge {
+        margin-bottom: 0;
+    }
+    #hud .boss {
+        font-size: 11px;
+        width: 45vw;
+    }
+    #hud .cue {
+        font-size: 12px;
+    }
+}
+@media (max-width: 760px) and (orientation: portrait) {
+    #hud .boss {
+        width: 90vw;
+        top: 88px;
+    }
+    #hud .cue {
+        top: 157px;
+    }
+    .weapon-skill {
+        top: 193px;
+    }
+    .weapon-tools {
+        top: 193px;
+    }
+    .weapon-dock {
+        top: 254px;
+        bottom: auto;
+    }
+}
+/* Keep weapon buttons above the virtual stick hit area. */
+body.touch.playing #hud {
+    z-index: 1;
 }

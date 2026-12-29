@@ -1,3 +1,4 @@
+import { WeaponModels } from './weapon-models.js';
 import { ATTACKS, SMASH, DODGE_MS, HERO_HURT_MS, PARRY_FLASH_MS } from '../sim/core.js';
 import { PoseWriter } from './rig.js';
 import {
@@ -40,6 +41,7 @@ export class HeroView {
 
     reset({ hero }) {
         this.rig.reset();
+        this.models?.update(null, 0);
         placeInto(this.#previous, hero.x, hero.y);
         this.#heading = this.#wantedHeading = headingOf(hero.angle);
         this.#hipHeading = this.#capeSway = this.#endedForMs = 0;
@@ -47,6 +49,16 @@ export class HeroView {
 
     tick(view, dt, motion) {
         const { hero: HERO, status: STATUS } = view;
+        if (motion && Number.isInteger(HERO.weapon)) {
+            this.models ??= new WeaponModels(this.rig);
+            this.models.update(HERO, dt);
+            this.rig.unarmed = true;
+        } else {
+            if (this.models) {
+                this.rig.unarmed = false;
+                this.models.update(null, 0);
+            }
+        }
         placeInto(this.#position, HERO.x, HERO.y);
         const RIGHT = dt > 0 ? (this.#position.x - this.#previous.x) / dt : 0;
         const AHEAD = dt > 0 ? -(this.#position.z - this.#previous.z) / dt : 0;
@@ -61,6 +73,9 @@ export class HeroView {
             motion &&
             STATUS === 'fighting' &&
             !HERO.attack &&
+            !HERO.charging &&
+            !HERO.shoulderMs &&
+            !HERO.bounceMs &&
             !HERO.reaction &&
             !HERO.dodgeMs &&
             !HERO.parryMs &&

@@ -11,6 +11,7 @@ const SOURCES = ['style.css', 'src', 'vendor', 'assets'];
 /** Worker는 import map과 묶음을 함께 쓰지 못하므로 전투 실행부는 원래 파일로 둡니다. */
 const KEPT = new Set([
     'src/sim/core.js',
+    'src/sim/weapons.js',
     'src/sim/frame.js',
     'src/sim/runtime.js',
     'src/sim/input-probe.js',

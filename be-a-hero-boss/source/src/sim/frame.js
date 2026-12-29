@@ -19,6 +19,25 @@ const TRAIL_FIELDS = 15;
 export const TRAIL_SIZE = TRAIL_TICKS * TRAIL_FIELDS;
 
 const HERO_FIELDS = [
+    'weapon',
+    'contactMs',
+    'contactForce',
+    'activeGrip',
+    'shortGrip',
+    'berserkMs',
+    'rage',
+    'chargeMs',
+    'charging',
+    'bounceMs',
+    'impactMs',
+    'shoulderMs',
+    'counterMs',
+    'special',
+    'strikeStart',
+    'strikeEnd',
+    'strikeHits',
+    'tip',
+    'axeLinkMs',
     'poise',
     'maxPoise',
     'reaction',
@@ -223,6 +242,9 @@ export function applyTrail(view, sampleTimeMs) {
         T[TO + 8] <= T[last + 8]
     ) {
         HERO.attack.timeMs = mix(8);
+    } else if (HERO.attack && T[last + 8] === STEP_MS) {
+        // Display the wind-up during the very first physics sample, not a still pose at 50ms.
+        HERO.attack.timeMs = Math.max(0, Math.min(STEP_MS, sampleTimeMs + DISPLAY_DELAY_MS - T[last]));
     }
     if (
         T[from + 11] === T[TO + 11] &&

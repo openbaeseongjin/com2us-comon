@@ -1,5 +1,38 @@
-// 보스전의 공격, 패링, 회피와 피해 판정을 계산합니다.
 import { deterministicMath as M } from '../../vendor/gamekit/deterministic.js';
+import { weaponAttack } from './weapons.js';
+export function equip(h, weapon = 0) {
+    Object.assign(h, {
+        weapon,
+        shortGrip: 0,
+        activeGrip: 0,
+        berserkMs: 0,
+        rage: 0,
+        chargeMs: 0,
+        charging: 0,
+        bounceMs: 0,
+        impactMs: 0,
+        shoulderMs: 0,
+        counterMs: 0,
+        special: 0,
+        strikeStart: 0,
+        strikeEnd: 0,
+        strikeHits: 1,
+        tip: 0,
+        chain: 0,
+        follow: 0,
+        chainTimeMs: 0,
+        attack: null,
+        contactMs: 0,
+        contactForce: 0,
+        reach: 0,
+        dodgeBufferMs: 0,
+        parryBufferMs: 0,
+        armor: 0,
+        axeLinkMs: 0,
+    });
+    return h;
+}
+// 보스전의 공격, 패링, 회피와 피해 판정을 계산합니다.
 
 const DODGE_MS = 220;
 const PARRY_FLASH_MS = 350;
@@ -123,6 +156,7 @@ function createBattle() {
         damageDealt: 0,
         nextEvent: 0,
         hero: {
+            ...equip({}),
             ...reactionState(),
             poise: HERO_POISE,
             maxPoise: HERO_POISE,
@@ -246,6 +280,21 @@ function hurtHero(battle, amount, source) {
     }
     const damage = M.min(hero.hp, amount);
     hero.hp -= damage;
+    if (hero.shoulderMs && hero.armor && amount === 20 && BOSS_ATTACKS[source]?.parryable && hero.hp > 0) {
+        hero.armor = 0;
+        battle.hitsTaken++;
+        hero.hurtMs = 120;
+        emit(battle, 'hurt', hero.x, hero.y, { damage, source, reaction: 0, poiseBreak: false });
+        return true;
+    }
+    hero.charging =
+        hero.chargeMs =
+        hero.counterMs =
+        hero.shoulderMs =
+        hero.impactMs =
+        hero.bounceMs =
+        hero.axeLinkMs =
+            0;
     const knock = breakPoise(hero, damage);
     hero.hurtMs = HERO_HURT_MS;
     clearCombo(hero);
@@ -371,6 +420,12 @@ function updateHero(battle, input, dtMs) {
     if (hero.regenDelayMs === 0) {
         hero.stamina = M.min(100, hero.stamina + (29 * dtMs) / 1000);
     }
+    for (const field of ['contactMs', 'counterMs', 'berserkMs', 'shoulderMs', 'bounceMs', 'impactMs', 'axeLinkMs']) {
+        hero[field] = M.max(0, hero[field] - dtMs);
+    }
+    if (!hero.contactMs) {
+        hero.contactForce = 0;
+    }
     advanceReaction(hero, dtMs);
     if (hero.reaction) {
         return;
@@ -394,6 +449,51 @@ function updateHero(battle, input, dtMs) {
         clearCombo(hero);
     }
     const pressed = !!(input.attackPressed || input.heavyPressed);
+    if (input.jump || input.dodge) {
+        hero.counterMs = hero.impactMs = hero.bounceMs = hero.axeLinkMs = 0;
+    }
+    if (input.parryPressed && !hero.air && !hero.dodgeMs && !input.dodge && !input.jump) {
+        if (hero.weapon === 2) {
+            hero.shortGrip = 1 - hero.shortGrip;
+        }
+        if (hero.weapon === 3 && hero.rage >= 100 && !hero.berserkMs) {
+            hero.rage = 0;
+            hero.berserkMs = 6000;
+        }
+        if (hero.weapon === 4 && hero.impactMs > 0) {
+            hero.impactMs = 0;
+            hero.bounceMs = 850;
+            hero.attack = null;
+            hero.recoveryMs = 0;
+            clearCombo(hero);
+        }
+        if (hero.weapon === 1 && !hero.parryCooldownMs && (!hero.attack || !hero.attack.heavy) && hero.stamina >= 12) {
+            hero.shoulderMs = 300;
+            hero.armor = 1;
+            hero.parryCooldownMs = 850;
+            hero.stamina -= 12;
+            hero.attack = null;
+            hero.recoveryMs = 0;
+            hero.regenDelayMs = 380;
+        }
+    }
+    if (hero.shoulderMs > 0) {
+        hero.x += M.cos(aimAngle) * dtMs * 0.18;
+        hero.y += M.sin(aimAngle) * dtMs * 0.18;
+        clampToArena(hero);
+    }
+    if (hero.charging) {
+        if (input.dodge && !hero.dodgeCooldownMs && hero.stamina >= 30) {
+            hero.charging = hero.chargeMs = hero.shoulderMs = 0;
+        } else if (input.heavyHeld) {
+            hero.chargeMs = M.min(750, hero.chargeMs + dtMs);
+            hero.chainTimeMs = 800;
+            return;
+        } else {
+            hero.charging = 0;
+            startSwing(battle, true, aimAngle);
+        }
+    }
     const retreat = hero.attack && mx * M.cos(hero.attack.angle) + my * M.sin(hero.attack.angle) < -0.25;
     if (retreat && !hero.attack.heavy) {
         hero.attack.brake = true;
@@ -415,6 +515,8 @@ function updateHero(battle, input, dtMs) {
         hero.stamina -= 12;
         hero.regenDelayMs = 220;
         hero.vz = 13.2;
+        hero.reach = 0;
+        hero.special = 0;
         hero.air = 1;
         hero.vx = mx * 250;
         hero.vy = my * 250;
@@ -479,10 +581,11 @@ function updateHero(battle, input, dtMs) {
         hero.dodgeBufferMs = 150;
     }
     hero.parryBufferMs = M.max(0, hero.parryBufferMs - dtMs);
-    if (input.parryPressed) {
+    if (input.parryPressed && hero.weapon === 0) {
         hero.parryBufferMs = 100;
     }
-    const committed = hero.attack?.heavy && (hero.reach === 3 || hero.attack.timeMs < SMASH[hero.reach].endMs);
+    const committed =
+        hero.attack?.heavy && (hero.weapon === 1 || hero.reach === 3 || hero.attack.timeMs < hero.attack.weapon.endMs);
     const canDefend = !committed && hero.dodgeMs <= 0 && hero.parryRecoveryMs <= 0;
     if (hero.dodgeBufferMs > 0 && canDefend && hero.dodgeCooldownMs <= 0 && hero.stamina >= 30) {
         clearCombo(hero);
@@ -542,44 +645,36 @@ function updateHero(battle, input, dtMs) {
         const a = hero.attack;
         // 연계가 열리는 시각에 가장 가까운 틱을 쓴다. 160ms를 200ms까지 미루지 않는다.
         const linkTimeMs = a ? a.timeMs + M.floor(dtMs / 2) : 0;
+        const frenzy = hero.weapon === 3 && hero.berserkMs && hero.axeLinkMs && input.attackPressed;
         const link =
             a &&
             (a.heavy
-                ? hero.follow && input.heavyPressed && linkTimeMs >= SMASH[hero.reach].endMs - 45
-                : linkTimeMs >= (a.hit ? 115 : 160));
+                ? frenzy || (hero.follow && input.heavyPressed && linkTimeMs >= a.weapon.endMs - 30)
+                : linkTimeMs >= M.max(a.weapon.startMs + 30, a.weapon.durationMs * (a.hit ? 0.48 : 0.59)));
         if (
             pressed &&
             !input.jump &&
             !input.dodge &&
             !input.parryPressed &&
-            hero.parryRecoveryMs === 0 &&
-            ((!a && hero.recoveryMs === 0) || link)
+            !hero.parryRecoveryMs &&
+            ((!a && !hero.recoveryMs) || link)
         ) {
             const heavy = !!input.heavyPressed;
-            const index = heavy ? hero.follow || hero.chain : 0;
-            const weapon = heavy ? SMASH[index] : ATTACKS.light;
-            if (hero.stamina < weapon.cost) {
-                hero.tiredMs = 500;
+            if (hero.weapon === 1 && heavy && !hero.follow && input.heavyHeld) {
+                hero.charging = 1;
+                hero.chargeMs = 0;
+                hero.chainTimeMs = 800;
+                hero.attack = null;
+                hero.recoveryMs = 0;
             } else {
-                hero.angle = aimAngle;
-                hero.chain = heavy ? 0 : (hero.chain % 4) + 1;
-                hero.follow = heavy && [1, 2].includes(index) ? index + 4 : 0;
-                hero.chainTimeMs = weapon.durationMs + 720;
-                hero.reach = index;
-                hero.attack = { timeMs: 0, durationMs: weapon.durationMs, heavy, angle: aimAngle, hit: false };
-                hero.stamina -= weapon.cost;
-                if (heavy) {
-                    hero.regenDelayMs = 440;
-                }
-                hero.recoveryMs = weapon.durationMs;
-                emit(battle, 'swing', hero.x, hero.y, { heavy });
+                startSwing(battle, heavy, aimAngle);
             }
         }
     }
     clampToArena(hero);
     if (hero.attack) {
         const attack = hero.attack;
-        const weapon = attack.heavy ? SMASH[hero.reach] : ATTACKS.light;
+        const weapon = attack.weapon;
         const curve = (tMs) => {
             const p = clamp((tMs - weapon.startMs * 0.36) / (weapon.endMs - weapon.startMs * 0.36), 0, 1);
             return p * p * (3 - 2 * p);
@@ -596,13 +691,72 @@ function updateHero(battle, input, dtMs) {
     }
 }
 
+function startSwing(battle, heavy, angle) {
+    const h = battle.hero;
+    const index = heavy ? h.follow || h.chain : (h.chain % 4) + 1;
+    const special = !heavy
+        ? 0
+        : h.weapon === 0 && h.counterMs
+          ? 1
+          : h.weapon === 4 && h.bounceMs
+            ? 2
+            : h.weapon === 2 && h.follow && h.tip
+              ? 3
+              : h.weapon === 4 && h.follow && battle.boss.reaction >= REACTION.knock
+                ? 4
+                : 0;
+    const grip = heavy && h.follow ? h.activeGrip : h.shortGrip;
+    const charge = heavy && !h.follow && h.weapon === 1 ? h.chargeMs : 0;
+    const w = weaponAttack({ ...h, special, shortGrip: grip, chargeMs: charge }, heavy, index);
+    const cost = w.cost + (!heavy && h.berserkMs && h.axeLinkMs ? 6 : 0);
+    if (h.stamina < cost) {
+        h.tiredMs = 500;
+        h.chargeMs = 0;
+        return;
+    }
+    Object.assign(h, {
+        angle,
+        activeGrip: grip,
+        special,
+        chargeMs: charge,
+        chain: heavy ? 0 : index,
+        reach: heavy ? index : 0,
+        follow: heavy && [1, 2].includes(index) && h.weapon !== 3 ? index + 4 : 0,
+        chainTimeMs: w.durationMs + 720,
+        contactMs: 0,
+        contactForce: 0,
+        strikeStart: w.startMs,
+        strikeEnd: w.endMs,
+        strikeHits: w.hits || 1,
+        tip: 0,
+        impactMs: 0,
+        bounceMs: 0,
+        counterMs: 0,
+        axeLinkMs: 0,
+        recoveryMs: w.durationMs,
+        attack: { timeMs: 0, durationMs: w.durationMs, heavy, angle, hit: false, weapon: w, lastHit: -1 },
+    });
+    h.stamina -= cost;
+    if (heavy || cost) {
+        h.regenDelayMs = 440;
+    }
+    emit(battle, 'swing', h.x, h.y, { heavy });
+}
 function damageBoss(battle, amount, heavy, move) {
     const boss = battle.boss;
     const damage = M.min(amount, boss.hp);
     boss.hp -= damage;
     boss.hurtMs = battle.hero.air ? 210 : BOSS_HURT_MS;
     battle.damageDealt += damage;
-    const knock = breakPoise(boss, damage);
+    const h = battle.hero;
+    if (h.weapon === 3 && !h.berserkMs) {
+        h.rage = M.min(100, h.rage + (heavy ? 25 : 16));
+    }
+    // Only a resolved contact supplies an impulse. Normalize per impact.
+    const impulse = [0.88, 1.13, 0.92, 1.08, 1.18][h.weapon] * (h.weapon === 2 && h.activeGrip ? 0.85 : 1);
+    h.contactMs = 160;
+    h.contactForce = clamp(impulse * (heavy ? 0.68 : 0.32) + damage / 600, 0, 1);
+    const knock = breakPoise(boss, damage * (h.weapon === 4 ? 2 : 1));
     // 강인도가 남은 공격은 이어 간다. 붕괴한 순간에는 예고와 활성 판정, 후속타를 모두 취소한다.
     if (
         boss.hp &&
@@ -610,7 +764,13 @@ function damageBoss(battle, amount, heavy, move) {
     ) {
         const hero = battle.hero;
         const angle = M.atan2(boss.y - hero.y, boss.x - hero.x);
-        recoil(boss, hero, angle, knock ? 7.8 : heavy ? 1.75 : 0.85, knock ? 8.8 : 0);
+        recoil(
+            boss,
+            hero,
+            angle,
+            (knock ? 7.8 : heavy ? 1.75 : 0.85) * impulse,
+            knock ? 8.8 * (1 + (impulse - 1) * 0.35) : 0,
+        );
         if (knock) {
             boss.parried = false;
             boss.combo = boss.waveRadius = 0;
@@ -620,7 +780,15 @@ function damageBoss(battle, amount, heavy, move) {
             battle.events = battle.events.filter((event) => event.type !== 'warning' && event.type !== 'release');
         }
     }
-    emit(battle, 'hit', boss.x, boss.y, { damage, heavy, move, reaction: boss.reaction, poiseBreak: knock });
+    emit(battle, 'hit', boss.x, boss.y, {
+        damage,
+        heavy,
+        move,
+        weapon: h.weapon,
+        contactForce: h.contactForce,
+        reaction: boss.reaction,
+        poiseBreak: knock,
+    });
     if (!boss.hp) {
         Object.assign(boss, reactionState(), { z: 0 });
         battle.status = 'won';
@@ -644,12 +812,21 @@ function resolveHero(battle) {
         if (
             (slam || slicing) &&
             !hero.hitAir &&
-            distance(hero, boss) < (slam ? 136 : 110) &&
+            distance(hero, boss) < (slam ? (hero.reach === 7 ? weaponAttack(hero, true, 7).radius : 136) : 110) &&
             hero.z <= boss.z + 3.55 &&
             hero.z + 1.65 >= boss.z
         ) {
             hero.hitAir = true;
-            const damage = slam ? 122 : hero.air === 3 ? 95 : hero.air === 6 ? 35 : 52;
+            const damage =
+                slam && hero.reach === 7
+                    ? weaponAttack(hero, true, 7).damage
+                    : slam
+                      ? 122
+                      : hero.air === 3
+                        ? 95
+                        : hero.air === 6
+                          ? 35
+                          : 52;
             damageBoss(battle, damage, true, -1);
         }
         if (land) {
@@ -663,19 +840,47 @@ function resolveHero(battle) {
     }
     if (hero.attack) {
         const attack = hero.attack;
-        const weapon = attack.heavy ? SMASH[hero.reach] : ATTACKS.light;
+        const weapon = attack.weapon;
         if (
-            !attack.hit &&
+            attack.lastHit <
+                M.min(
+                    hero.strikeHits - 1,
+                    M.floor(((attack.timeMs - weapon.startMs) * hero.strikeHits) / (weapon.endMs - weapon.startMs + 1)),
+                ) &&
             attack.timeMs >= weapon.startMs &&
             attack.timeMs <= weapon.endMs &&
             boss.z < 1.5 + hero.z &&
             sectorHits(hero, boss, weapon.radius, weapon.halfAngle, attack.angle)
         ) {
+            attack.lastHit = M.min(
+                hero.strikeHits - 1,
+                M.floor(((attack.timeMs - weapon.startMs) * hero.strikeHits) / (weapon.endMs - weapon.startMs + 1)),
+            );
+            if (!attack.hit && hero.weapon === 4 && (!attack.heavy || [1, 2].includes(hero.reach))) {
+                hero.impactMs = 300;
+            }
+            if (hero.weapon === 3 && attack.heavy && [1, 2].includes(hero.reach)) {
+                hero.follow = hero.reach + 4;
+                if (hero.berserkMs) {
+                    hero.axeLinkMs = 500;
+                }
+            }
+            if (
+                !attack.hit &&
+                hero.weapon === 2 &&
+                attack.heavy &&
+                !hero.activeGrip &&
+                hero.follow &&
+                distance(hero, boss) >= weapon.radius * 0.68
+            ) {
+                hero.tip = 1;
+            }
             attack.hit = true;
             damageBoss(battle, weapon.damage, attack.heavy, attack.heavy ? hero.reach : -1);
         }
         if (attack.timeMs >= attack.durationMs) {
             hero.attack = null;
+            hero.chargeMs = 0;
             if (attack.heavy && hero.reach === 3) {
                 hero.air = 5;
                 hero.vz = 6;
@@ -697,6 +902,7 @@ function parryBoss(battle) {
     hero.parryRecoveryMs = 0;
     hero.recoveryMs = 0;
     hero.parryFlashMs = PARRY_FLASH_MS;
+    hero.counterMs = 1150;
     hero.regenDelayMs = M.min(hero.regenDelayMs, 120);
     battle.parries++;
     boss.attackHit = true;
@@ -807,7 +1013,11 @@ function resolveBoss(battle, previous) {
         emit(battle, 'airClear', hero.x, hero.y);
     }
     if (struck && hero.z <= top && !boss.attackHit) {
-        if (attack.parryable && hero.parryMs > 0) {
+        if (
+            attack.parryable &&
+            hero.parryMs > 0 &&
+            M.abs(angleDelta(M.atan2(boss.y - hero.y, boss.x - hero.x), hero.angle)) < 1.65
+        ) {
             parryBoss(battle);
             return;
         }

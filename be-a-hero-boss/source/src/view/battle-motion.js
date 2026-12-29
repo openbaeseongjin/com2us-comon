@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { WeaponMotion } from './weapon-motion.js';
 import RAPIER from '../../vendor/rapier.js';
 import { createMotionController, createMotionRig, driveMotionRig } from '../../vendor/gamekit/motion-matching.js';
 import { REACTION_MS, DODGE_MS, LANDING_MS } from '../sim/core.js';
@@ -22,7 +23,12 @@ function selectHero(actor, h, moving) {
     } else if (h.parryMs > 0 || h.parryFlashMs > 0 || h.parryRecoveryMs > 0) {
         actor.drive('parry');
     } else if (h.attack) {
-        actor.drive(h.attack.heavy ? 'smash' + h.reach : 'light' + h.chain, h.attack.durationMs, h.attack.timeMs);
+        const action = h.attack.heavy
+            ? h.reach === 7
+                ? 'air3'
+                : 'smash' + h.reach
+            : 'light' + THREE.MathUtils.clamp(h.chain, 1, 4);
+        actor.drive(action, h.attack.durationMs, h.attack.timeMs);
     } else if (h.landingMs > 0) {
         actor.drive('land', LANDING_MS);
     } else {
@@ -212,6 +218,9 @@ class MotionBody {
             }
         }
         cape.rotation.x = this.#cape;
+        if (this.weaponPose && this.viewHero) {
+            this.weaponPose.apply(rig, this.viewHero, this.renderDt);
+        }
         rig.root.updateMatrixWorld(true);
         rig.writeBones();
     }
@@ -227,6 +236,7 @@ export class BattleMotion {
             RAPIER.ColliderDesc.cuboid(10, 0.1, 10).setTranslation(0, -0.1, 0).setCollisionGroups(0x20001),
         );
         this.hero = new MotionBody(this.#world, hero, selectHero);
+        this.hero.weaponPose = new WeaponMotion();
         this.boss = new MotionBody(this.#world, boss, selectBoss);
     }
 
@@ -243,6 +253,8 @@ export class BattleMotion {
         if (view.status !== 'fighting' || view.state === 'paused') {
             return;
         }
+        this.hero.viewHero = view.hero;
+        this.hero.renderDt = dt;
         this.#pendingMs += dt * 1000;
         const rate = dt ? actionDt / dt : 1;
         let first = true;

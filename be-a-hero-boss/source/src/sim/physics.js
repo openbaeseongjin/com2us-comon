@@ -63,7 +63,13 @@ export function createPhysics() {
         world.timestep = dtSeconds / SUBSTEPS;
         const airborne = Boolean(hero.air);
         const pass =
-            hero.dodgeMs > 0 || hero.air === 3 || (hero.attack?.heavy && hero.reach === 5 && hero.attack.timeMs < 320);
+            hero.dodgeMs > 0 ||
+            hero.air === 3 ||
+            (hero.attack?.heavy &&
+                hero.weapon === 2 &&
+                hero.special === 3 &&
+                hero.reach === 5 &&
+                hero.attack.timeMs < 320);
         // 구르기와 관통 공격만 몸통을 통과한다. 무기 피격은 전투 규칙이 별도로 판정한다.
         obstacle.setSensor(pass || (enemy.pattern === 'rush' && enemy.state === 'active'));
         const knocked = Boolean(enemy.reaction);
