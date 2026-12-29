@@ -1,4 +1,6 @@
 // 마을에서 할 수 있는 일: 걷기, 말 걸기, 이름 바꾸기, 기록 보기, 도전하기.
+import { REGIONS } from '../sim/world-map.js';
+import { powerOf } from '../sim/world.js';
 import { clock } from '../records.js';
 import { VillageScene } from '../scenes/village.js';
 import { VillageUi } from '../ui/village-ui.js';
@@ -6,11 +8,6 @@ import { VillageUi } from '../ui/village-ui.js';
 const FADE_RATE = 3;
 const STILL = { x: 0, y: 0 };
 const NOTICES = {
-    hunt: {
-        eyebrow: '사냥터 입구',
-        title: '숲으로 이어지는 길',
-        body: '앞으로 이곳에서 몬스터를 사냥하며 성장할 수 있습니다.\n지금은 사냥터를 준비하고 있습니다.',
-    },
     elder: {
         eyebrow: '마을지기',
         title: '길을 잃지 마시오.',
@@ -56,7 +53,7 @@ export class VillageMode {
 
     /** 가상 조이스틱을 쓸 수 있는 때인지 */
     get walking() {
-        return !this.ui.busy && this.#leavingFor === null;
+        return !this.game.modes.hunt.choosing && !this.ui.busy && this.#leavingFor === null;
     }
 
     status() {
@@ -76,9 +73,14 @@ export class VillageMode {
             dt,
             this.walking ? GAME.controls.move() : STILL,
             this.ui.busy,
-            GAME.online ? GAME.battle.match?.players : undefined,
+            GAME.battle.match?.players?.filter((p) => p.id !== GAME.battle.match.localId),
         );
-        this.ui.update(this.scene, GAME.records, { fade: this.#fade, touch: GAME.controls.isTouch(), dt });
+        this.ui.update(this.scene, GAME.records, {
+            adventurer: GAME.modes.hunt.self,
+            fade: this.#fade,
+            touch: GAME.controls.isTouch(),
+            dt,
+        });
     }
 
     command(action) {
@@ -143,6 +145,7 @@ export class VillageMode {
             return;
         }
         const PANELS = {
+            hunt: () => this.#showFields(),
             boss: () => this.#showGate(),
             graves: () => this.#showGraves(),
             monument: () => this.#showHeroes(),
@@ -154,13 +157,43 @@ export class VillageMode {
         }
     }
 
+    #showFields() {
+        const world = this.game.battle.match?.world;
+        if (!world) {
+            return;
+        }
+        const take = (region) => () => {
+            this.ui.close();
+            this.game.submit({ type: 'world', intent: 'enter', region });
+        };
+        this.#open({
+            eyebrow: '동쪽 관문',
+            title: '어디서 사냥할까?',
+            body:
+                '숲과 폐허는 북쪽과 남쪽 길로 연결됩니다. 사냥터가 강해지면 옆 지역으로 옮겨 보세요.\n' +
+                (world.open.shortcut ? '중앙 지름길이 열렸습니다.' : '중앙 지름길은 용사가 죽을 때 열 수 있습니다.') +
+                ' 마을로 돌아올 땐 금색 문 앞에서 E를 누르세요.',
+            actions: [
+                ...REGIONS.map(({ name, id }, index) => ({
+                    label: name + ' · Lv.' + world.hunt.regions[id].level + ' (' + (index + 1) + ')',
+                    code: 'Digit' + (index + 1),
+                    run: take(id),
+                })),
+                { label: '마을에 남기 (Esc)', code: 'Escape', run: () => this.ui.close() },
+            ],
+        });
+    }
+
     #showGate() {
         const { champion: HERO } = this.game.records.data;
+        const p = this.game.modes.hunt.self;
         if (!HERO || this.game.online) {
             this.#open({
                 eyebrow: 'THE FIRST GUARDIAN',
                 title: '잊힌 자의 정원',
-                body: '잿빛 파수꾼이 기다리고 있습니다.\n돌진과 잿불 낙인은 두 배의 피해를 줍니다.\n체력이 0이 되면 묘지에 이름이 남습니다.',
+                body:
+                    (p ? '현재 체력 ' + p.hp + ' / 100　·　추가 공격력 +' + powerOf(p) + '%\n' : '') +
+                    '잿빛 파수꾼이 기다리고 있습니다.\n돌진과 잿불 낙인은 두 배의 피해를 줍니다.\n체력이 0이 되면 묘지에 이름이 남습니다.',
                 actions: [
                     {
                         label: '파수꾼에게 도전 (Enter)',
@@ -206,7 +239,7 @@ export class VillageMode {
                 .map(({ name, date, seconds, cause, bossHealth }) => [
                     `† ${name}`,
                     `${date} · ${clock(seconds)} · ${cause}`,
-                    `보스 잔여 ${bossHealth}%`,
+                    cause === '사냥터에서 전사' ? '사냥터' : `보스 잔여 ${bossHealth}%`,
                 ])
                 .reverse(),
             empty: '아직 이곳에 잠든 도전자는 없습니다.',

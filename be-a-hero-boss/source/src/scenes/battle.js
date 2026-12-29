@@ -65,9 +65,13 @@ export class BattleScene {
         return { ...input, moveX: x * cos - y * sin, moveY: x * sin + y * cos, heading: this.yaw };
     }
 
-    enter() {
-        this.motion = new BattleMotion(this.stage.motion);
-        this.stage.dress(BATTLE, ['arena', 'hero', 'boss']);
+    enter(fieldLook = null) {
+        const { motion } = this.stage;
+        this.motion = new BattleMotion(fieldLook ? { hero: motion.hero } : motion);
+        this.stage.dress(fieldLook ?? BATTLE, fieldLook ? ['hero'] : ['arena', 'hero', 'boss']);
+        if (this.hint) {
+            this.hint.hidden = true;
+        }
         this.stage.effects.cinematic = false;
         this.stage.hero.rig.unarmed = false;
         this.stage.hero.wearCloak(0);
@@ -83,7 +87,9 @@ export class BattleScene {
     reset(view) {
         const { hero: HERO, boss: BOSS, effects: EFFECTS } = this.stage;
         HERO.view.reset(view);
-        BOSS.view.reset(view);
+        if (this.motion.boss) {
+            BOSS.view.reset(view);
+        }
         EFFECTS.reset();
         this.targetYaw = this.yaw = 0;
         this.targetPitch = this.pitch = CAMERA.pitch;
@@ -108,7 +114,9 @@ export class BattleScene {
         TIME.value += dt;
         this.motion.update(view, dt, actionDt);
         HERO.view.tick(view, actionDt, this.motion.hero);
-        BOSS.view.tick(view, actionDt, this.motion.boss);
+        if (this.motion.boss) {
+            BOSS.view.tick(view, actionDt, this.motion.boss);
+        }
         const delta = this.targetYaw - this.yaw;
         const clamp = THREE.MathUtils.clamp;
         const maxStep = Math.min(dt * (this.recenter ? 3.55 : 5.8), this.recenter ? 0.095 : 0.125);
@@ -142,7 +150,7 @@ export class BattleScene {
             VIEW.updateProjectionMatrix();
         }
         VIEW.updateMatrixWorld();
-        if (this.hint) {
+        if (this.hint && this.motion.boss) {
             this.#showDirection(view, VIEW);
         }
         EFFECTS.tick(view, actionDt, aim, VIEW, actionDt, HERO.rig.joints.weapon.matrixWorld);

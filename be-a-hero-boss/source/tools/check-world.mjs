@@ -1,0 +1,133 @@
+import assert from 'node:assert/strict';
+import { createMatch } from '../src/sim/match.js';
+import { createSessionHost } from '../src/session/inputs.js';
+import { soloSeats } from '../src/session/roster.js';
+import { CHEST, GATES, WALLS, SPAWNS, clampField, hasLine } from '../src/sim/world-map.js';
+const ids = ['a', 'b', 'c', 'd'];
+const match = createMatch({ matchId: 'world-walk', ids });
+const frame = (actions) => match.stepInputs(new Map(Object.entries(actions).map(([id, value]) => [id, [value]])));
+const view = () => match.summary().world;
+const me = () => view().players[0];
+const act = (intent, params = {}) => ({ type: 'world', intent, ...params });
+const gate = act('enter', { region: 'forest' });
+const go = (x, y) => ({ type: 'move', x, y });
+const input = (moveX, moveY) => ({ type: 'input', value: { moveX, moveY } });
+function walkToGate() {
+    for (let i = 0; i < 16; i++) {
+        frame({ a: go(0, -1) });
+    }
+    for (let i = 0; i < 37; i++) {
+        frame({ a: go(1, 0) });
+    }
+    assert.equal(match.snapshot('a').snapshot.walk.nearby, 'hunt');
+    frame({ a: gate });
+    assert.equal(me().place, 'field');
+}
+const fixture = (change) => {
+    const state = match.save();
+    change(state.content.world, state.slots);
+    match.load(state);
+};
+function warp(x, y) {
+    fixture((world) => Object.assign(world.players[0].battle.hero, { x, y }));
+}
+try {
+    frame({ a: gate });
+    assert.equal(me().place, 'village', 'must reach a real gate');
+    walkToGate();
+    assert.equal(me().region, 'forest');
+    assert.equal(view().hunt.monsters.length, SPAWNS.length);
+    // Walk from one exit to the other, no portal or map reload.
+    for (let i = 0; i < 140 && me().battle.hero.x < 1660; i++) {
+        frame({ a: input(1, 0) });
+    }
+    assert.equal(me().region, 'ruins');
+    assert.ok(me().battle.hero.x > 1650);
+    frame({ a: act('interact') });
+    assert.equal(me().place, 'village');
+    walkToGate();
+    // The same central wall is used for collision, vision and opening the route.
+    const from = { x: 1010, y: 800 },
+        to = { x: 1220, y: 800 };
+    assert.equal(hasLine(from, to, view().open), false);
+    warp(from.x, from.y);
+    for (let i = 0; i < 10; i++) {
+        frame({ a: input(1, 0) });
+    }
+    assert.ok(me().battle.hero.x < 1060);
+    for (const x of [...GATES, ...SPAWNS, CHEST]) {
+        const body = { ...x, radius: 20 };
+        clampField(body, view().open);
+        assert.equal(body.x, x.x, x.id);
+        assert.equal(body.y, x.y, x.id);
+    }
+    assert.ok(WALLS.some((w) => w.kind === 'seal'));
+    // B loses a real boss attempt while A remains in the forest.
+    frame({ b: { type: 'challenge' } });
+    match.host('b', {
+        type: 'arrange',
+        hero: { x: 560, y: 450, hp: 1 },
+        boss: {
+            x: 560,
+            y: 380,
+            angle: Math.PI / 2,
+            state: 'active',
+            pattern: 'cleave',
+            timerMs: 1000,
+            durationMs: 1000,
+        },
+    });
+    frame({});
+    assert.equal(view().players[1].pending, true);
+    frame({ b: { type: 'respawn' } });
+    frame({ b: act('choose', { option: 'shortcut' }) });
+    assert.ok(view().open.shortcut);
+    assert.equal(hasLine(from, to, view().open), true);
+    for (let i = 0; i < 20; i++) {
+        frame({ a: input(1, 0) });
+    }
+    assert.equal(me().region, 'ruins');
+    const before = match.life('a');
+    fixture((w) => {
+        w.players[0].battle.hero.hp = 0;
+        w.players[0].bag.fang = 4;
+    });
+    frame({});
+    assert.ok(me().pending);
+    assert.equal(me().bag.fang, 0);
+    frame({ a: act('choose', { option: 'treasure' }) });
+    assert.equal(match.life('a'), before + 1);
+    assert.equal(me().place, 'village');
+    assert.ok(view().open.treasure);
+    walkToGate();
+    warp(CHEST.x, CHEST.y);
+    frame({ a: act('interact') });
+    assert.ok(view().open.claimed);
+    assert.equal(me().blessing, 14);
+    fixture((w) => {
+        w.players[0].battle.hero.hp = 76;
+        w.players[0].bag.fang = 2;
+    });
+    warp(GATES[0].x, GATES[0].y);
+    frame({ a: act('interact') });
+    frame({ a: { type: 'challenge' } });
+    const { hero } = match.snapshot('a').snapshot.battle;
+    assert.equal(hero.hp, 76);
+    assert.equal(hero.power, 16);
+    assert.equal(view().hunt.monsters.length, SPAWNS.length);
+} finally {
+    match.close();
+}
+const demo = createSessionHost({ matchId: 'solo', seats: soloSeats('local') });
+try {
+    demo.send('local', 'local', { type: 'challenge' });
+    for (let i = 0; i < 390; i++) {
+        demo.step();
+    }
+    const w = demo.summary().world;
+    assert.ok(w.players.slice(1).some((p) => p.bag.fang + p.bag.shard + p.bag.heart > 0));
+    assert.ok(Object.values(w.hunt.regions).some((r) => r.level > 1));
+} finally {
+    demo.close();
+}
+console.log('World: loop, gates, shared seals, new life, treasure, stat carry and background hunts passed.');

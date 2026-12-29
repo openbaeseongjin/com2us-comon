@@ -1,0 +1,213 @@
+import { createBattle, equip } from './core.js';
+import { createHunt, stepHunt } from './hunt.js';
+import { GATES, nearbyField, regionAt } from './world-map.js';
+
+const emptyBag = () => ({ fang: 0, shard: 0, heart: 0 });
+export function powerOf(player) {
+    const { fang, shard, heart } = player.bag;
+    return Math.min(25, fang + shard + heart * 2) + player.blessing;
+}
+function enter(p, gate, tick) {
+    const battle = createBattle();
+    equip(battle.hero, p.weapon);
+    Object.assign(battle.hero, { x: gate.x, y: gate.y - 100, hp: p.hp, angle: -Math.PI / 2, power: powerOf(p) });
+    Object.assign(p, { place: 'field', battle, input: {}, lastInput: tick, region: gate.region });
+}
+function lose(p, source, emit) {
+    const timeMs = p.battle?.timeMs ?? 0;
+    const value = p.bag.fang + p.bag.shard + 2 * p.bag.heart;
+    Object.assign(p, {
+        place: 'dead',
+        pending: true,
+        loss: value,
+        bag: emptyBag(),
+        blessing: 0,
+        hp: 100,
+        input: {},
+        battle: null,
+    });
+    emit({ type: 'world-fall', id: p.id, source, value, timeMs });
+}
+function choose(p, option, world, emit) {
+    if (!p.pending) {
+        return;
+    }
+    const { open } = world;
+    if (!open[option]) {
+        open[option] = true;
+        if (option === 'treasure') {
+            open.bonus = 10 + Math.min(10, p.loss);
+        }
+        emit({ type: 'world-unlock', id: p.id, option });
+    } else if (!open.shortcut || !open.treasure) {
+        return;
+    }
+    p.pending = false;
+}
+export function neutralField(p) {
+    p.input = {};
+    if (p.battle) {
+        p.battle.queued = null;
+        const h = p.battle.hero;
+        h.charging = h.chargeMs = h.parryBufferMs = h.dodgeBufferMs = 0;
+    }
+}
+function controls(p, action, tick) {
+    const hero = p.battle.hero;
+    if (action.type === 'weapon') {
+        if (
+            !hero.attack &&
+            !hero.dodgeMs &&
+            !hero.recoveryMs &&
+            !hero.reaction &&
+            !hero.charging &&
+            !hero.air &&
+            p.weapon !== action.weapon
+        ) {
+            p.weapon = action.weapon;
+            equip(hero, p.weapon);
+        }
+    } else if (action.type === 'variant') {
+        p.battle.variant = action.n;
+    } else {
+        const v = action.value;
+        const held = { ...v };
+        for (const k of ['attackPressed', 'heavyPressed', 'parryPressed', 'jump', 'dodge']) {
+            held[k] = !!(v[k] || p.input[k]);
+        }
+        p.input = held;
+        p.lastInput = tick;
+    }
+}
+export const worldRule = {
+    key: 'world',
+    validate(value, ids) {
+        return (
+            value?.players?.length === ids.length &&
+            value.players.every(
+                (p, i) =>
+                    p.id === ids[i] &&
+                    p.bag &&
+                    ['village', 'castle', 'field', 'dead'].includes(p.place) &&
+                    (p.place !== 'field' || !!p.battle?.hero),
+            ) &&
+            !!value.open &&
+            Array.isArray(value.hunt?.monsters) &&
+            Array.isArray(value.hunt?.drops)
+        );
+    },
+    create(ids) {
+        return {
+            tick: 0,
+            open: { shortcut: false, treasure: false, claimed: false, bonus: 0 },
+            hunt: createHunt(),
+            players: ids.map((id) => ({
+                id,
+                place: 'village',
+                region: null,
+                hp: 100,
+                weapon: 0,
+                bag: emptyBag(),
+                blessing: 0,
+                loss: 0,
+                pending: false,
+                battle: null,
+                input: {},
+                lastInput: 0,
+            })),
+        };
+    },
+    valid(action) {
+        return action.intent === 'enter'
+            ? GATES.some((g) => g.region === action.region)
+            : action.intent === 'choose'
+              ? ['shortcut', 'treasure'].includes(action.option)
+              : action.intent === 'interact';
+    },
+    step(world, commands, { tick, emit, slots }) {
+        world.tick = tick;
+        const { open, players, hunt } = world;
+        for (const p of players) {
+            const slot = slots.get(p.id);
+            const { actor } = slot;
+            if (actor.state === 'dead' && p.place === 'castle') {
+                lose(p, 'castle', emit);
+            }
+            if (p.place === 'castle' && actor.state === 'title') {
+                p.place = 'village';
+            }
+            if (p.place === 'dead' && actor.state === 'title' && p.region === null) {
+                p.place = 'village';
+            }
+            if (p.place === 'field' && tick - p.lastInput > 10) {
+                neutralField(p);
+            }
+        }
+        for (const { id, action } of commands) {
+            const p = players.find((v) => v.id === id),
+                slot = slots.get(id);
+            if (action.type !== 'world') {
+                if (p.place === 'field') {
+                    controls(p, action, tick);
+                }
+            } else if (action.intent === 'choose') {
+                if (!p.pending) {
+                    continue;
+                }
+                choose(p, action.option, world, emit);
+                if (p.pending) {
+                    continue;
+                }
+                if (p.place === 'dead' && p.region) {
+                    slot.lifeId++;
+                    slot.epoch++;
+                    p.place = 'village';
+                    p.region = null;
+                    slot.actor.command({ type: 'walk', id: slot.walkId, scene: 'village', graves: slot.graves });
+                    emit({ type: 'world-return', id });
+                }
+            } else if (action.intent === 'enter') {
+                if (p.place !== 'village' || slot.actor.state !== 'title' || slot.actor.location?.nearby !== 'hunt') {
+                    continue;
+                }
+                const gate = GATES.find((g) => g.region === action.region);
+                slot.actor.command({ type: 'walk', id: slot.walkId });
+                enter(p, gate, tick);
+                emit({ type: 'world-enter', id, region: p.region });
+            } else if (action.intent === 'interact' && p.place === 'field') {
+                const hero = p.battle.hero;
+                if (hero.reaction || hero.air || hero.attack) {
+                    continue;
+                }
+                const near = nearbyField(hero, open);
+                if (near === 'village') {
+                    p.hp = hero.hp;
+                    p.place = 'village';
+                    p.region = null;
+                    p.battle = null;
+                    p.input = {};
+                    slot.actor.command({ type: 'walk', id: slot.walkId, scene: 'village', graves: slot.graves });
+                    emit({ type: 'world-return', id });
+                } else if (near === 'treasure') {
+                    open.claimed = true;
+                    p.blessing += open.bonus;
+                    emit({ type: 'world-treasure', id, bonus: open.bonus });
+                }
+            }
+        }
+        const hunters = players.filter((p) => p.place === 'field');
+        stepHunt(hunt, hunters, tick, emit, open);
+        for (const p of hunters) {
+            const h = p.battle.hero;
+            p.hp = h.hp;
+            h.power = powerOf(p);
+            p.region = regionAt(h.x, h.y);
+            for (const k of ['attackPressed', 'heavyPressed', 'parryPressed', 'jump', 'dodge']) {
+                p.input[k] = false;
+            }
+            if (h.hp <= 0) {
+                lose(p, 'field', emit);
+            }
+        }
+    },
+};

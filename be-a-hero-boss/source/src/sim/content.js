@@ -1,5 +1,6 @@
 // Register gameplay here once. See tools/fixtures/README.md for the delayed loot scenario.
-export const gameContent = [];
+import { worldRule } from './world.js';
+export const gameContent = [worldRule];
 
 export function createContent(modules, ids) {
     const rules = new Map(),
@@ -21,13 +22,16 @@ export function createContent(modules, ids) {
         valid(action) {
             return rules.get(action?.type)?.valid(action) === true;
         },
-        collect(id, action) {
-            inboxes.get(action.type).push({ id, action });
+        collect(id, action, key = action.type) {
+            inboxes.get(key).push({ id, action });
         },
-        tick(tick, dtMs, emit) {
+        get(key) {
+            return state[key];
+        },
+        tick(tick, dtMs, emit, slots) {
             for (const [key, rule] of rules) {
                 const actions = inboxes.get(key);
-                rule.step(state[key], actions, { tick, dtMs, ids: seats, emit });
+                rule.step(state[key], actions, { tick, dtMs, ids: seats, emit, slots });
                 actions.length = 0;
             }
         },

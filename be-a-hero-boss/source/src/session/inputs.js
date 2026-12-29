@@ -1,8 +1,7 @@
+import { fieldDecision } from '../sim/hunt-ai.js';
 import { deterministicMath } from '../../vendor/gamekit/deterministic.js';
 import { createMatch } from '../sim/match.js';
 
-// Provisional village patrol. Replace this decision function when hunting arrives.
-// Only emits movement and action requests, including after a disconnect.
 export function defaultDecisions(tick, seat, read, state) {
     if (state === 'dead') {
         return { type: 'respawn' };
@@ -25,8 +24,7 @@ export function defaultDecisions(tick, seat, read, state) {
     if (state !== 'title') {
         return null;
     }
-    const phase = (Math.floor(tick / 30) + seat) % 4;
-    return { type: 'move', x: [1, 0, -1, 0][phase], y: [0, 1, 0, -1][phase] };
+    return fieldDecision(tick, seat, read());
 }
 
 // Only this adapter knows who owns an input stream. A transport must bind the

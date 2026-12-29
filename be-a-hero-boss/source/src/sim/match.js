@@ -1,3 +1,4 @@
+import { powerOf, neutralField } from './world.js';
 import { createContent, gameContent } from './content.js';
 import { createAuthoritativeSession } from '../../vendor/gamekit/game-server.js';
 import { STEP_MS } from './frame.js';
@@ -62,6 +63,18 @@ export function createMatch({ matchId, ids, output = () => silent, clockMs = 0, 
         challenge = null,
         serial = 0,
         closed = false;
+    const adventurer = (id) => features.get('world').players.find((p) => p.id === id);
+    function projected() {
+        const world = features.get('world');
+        const players = [];
+        for (const [index, id] of ids.entries()) {
+            const at = slots.get(id).actor.location;
+            if (at && adventurer(id).place === 'village') {
+                players.push({ ...at, id, seat: index + 1 });
+            }
+        }
+        return { world: structuredClone(world), players };
+    }
     const summary = () => ({
         matchId,
         tick,
@@ -70,19 +83,26 @@ export function createMatch({ matchId, ids, output = () => silent, clockMs = 0, 
         seats: Array.from(slots.values(), ({ id, lifeId, actor }) => ({
             id,
             lifeId,
-            state: actor.state === 'title' ? 'village' : actor.state,
+            state: actor.state === 'title' ? adventurer(id).place : actor.state,
         })),
     });
     function begin(slot) {
-        if (challenge || slot.actor.state !== 'title' || winner) {
+        const p = adventurer(slot.id);
+        if (challenge || slot.actor.state !== 'title' || winner || p.place !== 'village') {
             return false;
         }
         challenge = { id: ++serial, playerId: slot.id };
         slot.actor.command({ type: 'walk', id: slot.walkId });
-        slot.actor.command({ type: 'start' });
+        p.place = 'castle';
+        slot.actor.command({ type: 'start', gear: { hp: p.hp, power: powerOf(p), weapon: p.weapon } });
         return true;
     }
     function leaveBattle(slot) {
+        const p = adventurer(slot.id);
+        if (!p.region) {
+            p.place = 'village';
+            p.weapon = slot.actor.weapon;
+        }
         slot.epoch++;
         if (challenge?.playerId === slot.id) {
             challenge = null;
@@ -100,6 +120,11 @@ export function createMatch({ matchId, ids, output = () => silent, clockMs = 0, 
     }
     function apply(slot, action) {
         const actor = slot.actor;
+        const p = adventurer(slot.id);
+        if (p.place === 'field' && ['input', 'weapon', 'variant'].includes(action.type)) {
+            features.collect(slot.id, action, 'world');
+            return;
+        }
         switch (action.type) {
             case 'challenge':
                 begin(slot);
@@ -175,12 +200,17 @@ export function createMatch({ matchId, ids, output = () => silent, clockMs = 0, 
                 slot.actor.tick(STEP_MS, clockMs);
                 resolve(slot);
             }
-            features.tick(tick, STEP_MS, (event) => {
-                for (const slot of slots.values()) {
-                    slot.events.push(structuredClone(event));
-                    slot.sink.emit({ type: 'content', events: [structuredClone(event)] });
-                }
-            });
+            features.tick(
+                tick,
+                STEP_MS,
+                (event) => {
+                    for (const slot of slots.values()) {
+                        slot.events.push(structuredClone(event));
+                        slot.sink.emit({ type: 'content', events: [structuredClone(event)] });
+                    }
+                },
+                slots,
+            );
         },
         snapshot(id) {
             const slot = slots.get(id);
@@ -459,9 +489,10 @@ export function createMatch({ matchId, ids, output = () => silent, clockMs = 0, 
         neutral(id) {
             const slot = slots.get(id);
             slot.epoch++;
+            neutralField(adventurer(id));
             slot.actor.neutral();
         },
-        summary: () => (final ? structuredClone(finalSummary) : summary()),
+        summary: () => ({ ...(final ? structuredClone(finalSummary) : summary()), ...projected() }),
         snapshot: (id) => (closed ? null : final ? structuredClone(final.get(id) ?? null) : session.snapshot(id)),
         // Only the trusted host may drive scene transitions, presentation or test fixtures.
         // These operations never enter the participant packet decoder.

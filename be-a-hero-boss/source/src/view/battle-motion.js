@@ -237,7 +237,7 @@ export class BattleMotion {
         );
         this.hero = new MotionBody(this.#world, hero, selectHero);
         this.hero.weaponPose = new WeaponMotion();
-        this.boss = new MotionBody(this.#world, boss, selectBoss);
+        this.boss = boss ? new MotionBody(this.#world, boss, selectBoss) : null;
     }
 
     hit(event, view) {
@@ -246,7 +246,7 @@ export class BattleMotion {
         const attacker = heroHit ? view.boss : view.hero;
         const direction = Math.atan2(attacker.y - target.y, attacker.x - target.x);
         const side = Math.sin(direction - target.angle) >= 0 ? 1 : -1;
-        (heroHit ? this.hero : this.boss).strike(side, event.poiseBreak ? 11 : event.heavy ? 5 : 3);
+        (heroHit ? this.hero : this.boss)?.strike(side, event.poiseBreak ? 11 : event.heavy ? 5 : 3);
     }
 
     update(view, dt, actionDt) {
@@ -265,17 +265,20 @@ export class BattleMotion {
                 this.hero.inputId = view.actionId;
             }
             this.hero.step(view.hero, rate, first);
-            this.boss.step(view.boss, rate, first);
+            this.boss?.step(view.boss, rate, first);
             first = false;
             this.#world.step();
             this.#pendingMs -= DT_MS;
         }
-        this.hero.alpha = this.boss.alpha = Math.max(0, this.#pendingMs / DT_MS);
+        this.hero.alpha = Math.max(0, this.#pendingMs / DT_MS);
+        if (this.boss) {
+            this.boss.alpha = this.hero.alpha;
+        }
     }
 
     dispose() {
         this.hero.physical.dispose();
-        this.boss.physical.dispose();
+        this.boss?.physical.dispose();
         this.#world.free();
     }
 }
