@@ -1,3 +1,4 @@
+import { alignEnemyBlade } from './enemy-blade.js';
 import * as T from 'three';
 import { CHEST } from '../sim/world-map.js';
 import { placeInto, metres } from './space.js';
@@ -171,10 +172,10 @@ function wolf(root) {
     }
     tapered(tail, iron, [0, 0, 0], [0, -0.28, -0.697], 0.116, 0.183);
     spike(tail, ruff, 0, -0.317, -0.735, 0.202, 0.648, 0.207, -1.98);
-    return ({ t, phase, run, draw, hit, follow, hurt }) => {
+    return ({ t, phase, run, draw, hit, follow }) => {
         body.position.y = 0.87 + 0.019 * sin(t * 3) + run * 0.048 * Math.abs(sin(phase)) - 0.247 * draw + 0.096 * hit;
-        body.rotation.x = draw * 0.25 - hit * 0.17 + 0.08 * run * cos(phase * 2) - 0.11 * hurt;
-        head.rotation.set(0.078 * sin(t * 2.1) + 0.11 * draw - 0.14 * hit, 0.082 * sin(t * 1.9), hurt * 0.15);
+        body.rotation.x = draw * 0.25 - hit * 0.17 + 0.08 * run * cos(phase * 2);
+        head.rotation.set(0.078 * sin(t * 2.1) + 0.11 * draw - 0.14 * hit, 0.082 * sin(t * 1.9), 0);
         jaw.rotation.x = 0.08 + 0.42 * draw + 0.56 * follow;
         tail.rotation.set(0.1 * sin(t * 2.3) - 0.27 * draw, 0.34 * sin(t * 2.7) + 0.21 * run, 0);
         for (const { upper, lower, side, front } of legs) {
@@ -225,6 +226,7 @@ function challenger(root) {
         stone(fore, ink, 0, -0.306, 0, 0.122, 0.125, 0.12);
         if (s > 0) {
             const sword = joint(fore, 0, -0.282, 0);
+            root.userData.armament = { arm, fore, sword };
             plate(sword, bronze, 0, 0, 0.012, 0.068, 0.071, 0.456);
             plate(sword, gold, 0, 0, 0.191, 0.115, 0.499, 0.082, 0, 0, 0.156);
             plate(sword, steel, 0, 0, 0.802, 0.069, 0.156, 1.21);
@@ -233,10 +235,10 @@ function challenger(root) {
             spark(sword, cyan, 0.04, 0, 0.391, 0.021, 0.047, 0.154);
         }
     }
-    return ({ phase, t, run, draw, hit, follow, hurt }) => {
+    return ({ phase, t, run, draw, hit, follow }) => {
         const swing = draw - 1.25 * follow;
         torso.position.y = 0.88 + 0.014 * sin(t * 3) + 0.035 * run * Math.abs(sin(phase)) - 0.11 * draw;
-        torso.rotation.set(0.096 + 0.15 * run - 0.242 * draw + 0.25 * hit - 0.24 * hurt, 0.7 * swing, 0);
+        torso.rotation.set(0.096 + 0.15 * run - 0.242 * draw + 0.25 * hit, 0.7 * swing, 0);
         helm.rotation.y = -0.49 * swing + 0.07 * sin(t * 2);
         cape.rotation.x = 0.21 + 0.79 * run + 0.05 * sin(4 * t) + draw * 0.23;
         for (const { arm, fore, thigh, shin, s } of limbs) {
@@ -300,13 +302,9 @@ function ember(root) {
         stone(leg, dark, 0, -0.558, 0.106, 0.366, 0.286, 0.419, -0.1, 0.05);
         spark(leg, lava, 0, -0.392, 0.223, 0.21, 0.047, 0.065);
     }
-    return ({ t, run, phase, hit, draw, follow, hurt }) => {
+    return ({ t, run, phase, hit, draw, follow }) => {
         core.position.y = 1.28 + 0.036 * sin(2 * t) + run * 0.049 * Math.abs(cos(phase)) + 0.17 * draw - 0.379 * follow;
-        core.rotation.set(
-            0.08 - 0.21 * draw + 0.49 * follow - 0.107 * hurt,
-            0.091 * run * sin(phase),
-            0.036 * sin(t * 3),
-        );
+        core.rotation.set(0.08 - 0.21 * draw + 0.49 * follow, 0.091 * run * sin(phase), 0.036 * sin(t * 3));
         head.rotation.x = 0.093 * sin(2 * t) + 0.28 * draw;
         for (const { arm, fist, leg, s } of arms) {
             arm.rotation.set(
@@ -440,6 +438,9 @@ function rigFor(m, group) {
     const cue = warning(group);
     const position = placeInto(root.position, m.x, m.y, m.z);
     const dest = new T.Vector3();
+    const lean = new T.Vector3(),
+        axis = new T.Vector3();
+    const tilt = new T.Quaternion();
     const beat = (m.x + m.y) * 0.091;
     let phase = beat,
         run = 0,
@@ -465,7 +466,7 @@ function rigFor(m, group) {
             phase += distance * (m.kind === 'wolf' ? 4.42 : 3.56);
             run += (clamp(distance / (Math.max(dt, 0.001) * 2)) - run) * (1 - Math.exp(-16 * dt));
             angle = PI / 2 - m.angle;
-            root.rotation.y = angle;
+            root.rotation.set(0, angle, 0);
             const draw = m.state === 'windup' ? smooth(p * 1.31) : 0;
             const hit = m.state === 'active' ? 1 : 0;
             const commit = m.state === 'windup' ? 0.25 * smooth(1 - m.timerMs / 130) : 0;
@@ -482,10 +483,22 @@ function rigFor(m, group) {
                 draw: (draw + hit) * (1 - follow),
                 hit: hit * sin(PI * p),
                 follow,
-                hurt,
             });
-            model.rotation.x = -0.34 * hurt - (m.parried ? 0.47 : 0) + fallen * 1.44;
+            // Contact lean is a world-space angle supplied by the combat solver.
+            // Pre-multiply the facing so a turned animal still reacts to the hit direction.
+            axis.set(m.rigLeanZ ?? 0, 0, -(m.rigLeanX ?? 0));
+            lean.lerp(axis, snap ? 1 : 1 - Math.exp(-30 * dt));
+            const magnitude = lean.length();
+            if (magnitude > 1e-6) {
+                root.quaternion.premultiply(tilt.setFromAxisAngle(axis.copy(lean).normalize(), magnitude));
+            }
+            model.rotation.x = fallen * 1.44;
             model.scale.setScalar(1 - smooth((fallen - 0.57) / 0.43));
+            if (model.userData.armament) {
+                const { arm, fore, sword } = model.userData.armament;
+                sword.quaternion.identity();
+                alignEnemyBlade(m, root, arm, fore, sword, 0.95, true);
+            }
             root.updateMatrixWorld(true);
             const flash = 0.78 * hurt ** 2;
             for (const { node, local, shape, color } of shapes) {
