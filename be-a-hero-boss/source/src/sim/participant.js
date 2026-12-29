@@ -303,6 +303,9 @@ export function createParticipant(io, { latency = false, clockMs = 0 } = {}) {
         get weapon() {
             return selection;
         },
+        get arena() {
+            return battle;
+        },
         get progress() {
             return {
                 hp: battle.hero.hp,

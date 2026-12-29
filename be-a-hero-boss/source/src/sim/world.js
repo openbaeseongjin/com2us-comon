@@ -13,6 +13,7 @@ import { createHunt, stepHunt, saveHunt, loadHunt, disposeHunt } from './hunt.js
 import { EXITS } from './village.js';
 import { GATES, nearbyField, regionAt, returnGate, GATE_WAIT_MS } from './world-map.js';
 import { statelessRandom } from '../../vendor/gamekit/deterministic.js';
+import { trackCombat } from './shadows.js';
 
 const emptyBag = () => ({ fang: 0, shard: 0, heart: 0 });
 export function combatGear(p, slot, tick) {
@@ -198,8 +199,12 @@ export const worldRule = {
                     Number.isSafeInteger(p.hpDebt) &&
                     p.hpDebt >= 0 &&
                     (p.hpDebt === 0 || p.hp === 1) &&
-                    ['village', 'castle', 'field', 'dead'].includes(p.place) &&
-                    (p.place !== 'field' || matchesGear(p, p.battle?.hero)),
+                    ['village', 'castle', 'field', 'dead', 'shadow'].includes(p.place) &&
+                    (p.place === 'shadow' ? ['field', 'village'].includes(p.shadowFrom) : p.shadowFrom === null) &&
+                    [p.shadowReadyTick, p.combatUntil, p.lastShadowId].every(
+                        (n) => Number.isSafeInteger(n) && n >= 0,
+                    ) &&
+                    ((p.place !== 'field' && p.shadowFrom !== 'field') || matchesGear(p, p.battle?.hero)),
             ) &&
             !!value.open &&
             Array.isArray(value.hunt?.monsters) &&
@@ -214,6 +219,11 @@ export const worldRule = {
             players: ids.map((id) => ({
                 id,
                 place: 'village',
+                shadowFrom: null,
+                shadowResult: null,
+                shadowReadyTick: 0,
+                lastShadowId: 0,
+                combatUntil: 0,
                 region: null,
                 hp: 100,
                 hpDebt: 0,
@@ -301,6 +311,7 @@ export const worldRule = {
         }
         stepHunt(hunt, hunters, tick, emit, open);
         for (const p of hunters) {
+            trackCombat(world, p);
             const h = p.battle.hero;
             p.hp = h.hp;
             p.region = regionAt(h.x, h.y);

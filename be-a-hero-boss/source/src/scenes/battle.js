@@ -3,10 +3,19 @@ import { deterministicMath as M } from '../../vendor/gamekit/deterministic.js';
 import * as THREE from 'three';
 import { BATTLE } from '../view/looks.js';
 import { BattleMotion } from '../view/battle-motion.js';
+import { ShadowViews } from '../view/shadow-view.js';
 import { approach, placeInto, turn } from '../view/space.js';
 
 const CAMERA = { fov: 54, pitch: 21, distance: 9.4, height: 1.45 };
+const combatPitch = (view) => (view.shadowId ? 29 : CAMERA.pitch);
 const wrap = (a) => M.atan2(M.sin(a), M.cos(a));
+const controlled = (view) =>
+    view.shadowId ? (view.shadows?.find((s) => s.id === view.shadowId) ?? view.hero) : view.hero;
+const headingToTarget = (view) => {
+    const actor = controlled(view);
+    const target = view.shadowId ? view.hero : view.boss;
+    return M.atan2(target.x - actor.x, actor.y - target.y);
+};
 export class BattleScene {
     #focus = new THREE.Vector3();
     #wanted = new THREE.Vector3();
@@ -21,6 +30,7 @@ export class BattleScene {
     /** @param {import('../view/stage.js').Stage} stage */
     constructor(stage) {
         this.stage = stage;
+        this.shadows = new ShadowViews(stage);
         this.hint = globalThis.document?.querySelector('#bossDir');
         this.yaw = 0;
         this.pitch = CAMERA.pitch;
@@ -53,8 +63,8 @@ export class BattleScene {
     }
 
     faceBoss(view) {
-        this.targetYaw = this.yaw + wrap(M.atan2(view.boss.x - view.hero.x, view.hero.y - view.boss.y) - this.yaw);
-        this.targetPitch = CAMERA.pitch;
+        this.targetYaw = this.yaw + wrap(headingToTarget(view) - this.yaw);
+        this.targetPitch = combatPitch(view);
         this.recenter = true;
     }
     relative(input) {
@@ -82,6 +92,7 @@ export class BattleScene {
     }
 
     exit() {
+        this.shadows.hide();
         this.motion.dispose();
         this.motion = null;
     }
@@ -89,22 +100,24 @@ export class BattleScene {
     reset(view) {
         const { hero: HERO, boss: BOSS, effects: EFFECTS } = this.stage;
         HERO.view.reset(view);
+        HERO.wearCloak(view.shadowId ? (view.challengerSeat ?? 0) : 0);
         if (this.motion.boss) {
             BOSS.view.reset(view);
         }
         EFFECTS.reset();
-        this.targetYaw = this.yaw = 0;
-        this.targetPitch = this.pitch = CAMERA.pitch;
+        this.targetYaw = this.yaw = view.shadowId ? headingToTarget(view) : 0;
+        this.targetPitch = this.pitch = combatPitch(view);
         this.recenter = false;
         this.#focus.copy(this.#aimFocus(view));
     }
 
-    #aimFocus({ hero }) {
+    #aimFocus(view) {
+        const hero = controlled(view);
         return placeInto(this.#wanted, hero.x, hero.y, CAMERA.height + Math.max(0, (hero.z || 0) - 0.75) * 0.13);
     }
 
     handle(event, at, view) {
-        if (view && (event.type === 'hit' || event.type === 'hurt')) {
+        if (view && ((event.type === 'hit' && !event.shadowId) || event.type === 'hurt')) {
             this.motion.hit(event, view);
         }
         this.stage.effects.handle(event, at);
@@ -118,6 +131,7 @@ export class BattleScene {
         HERO.view.tick(view, actionDt, this.motion.hero);
         if (this.motion.boss) {
             BOSS.view.tick(view, actionDt, this.motion.boss);
+            this.shadows.update(view, actionDt);
         }
         const delta = this.targetYaw - this.yaw;
         const clamp = THREE.MathUtils.clamp;
@@ -159,10 +173,9 @@ export class BattleScene {
     }
 
     #showDirection(view, camera) {
-        const mark = placeInto(this.#marker, view.boss.x, view.boss.y, 1.5 + view.boss.z).project(camera);
-        const dx = view.boss.x - view.hero.x,
-            dy = view.boss.y - view.hero.y;
-        const bearing = wrap(M.atan2(dx, -dy) - this.yaw);
+        const target = view.shadowId ? view.hero : view.boss;
+        const mark = placeInto(this.#marker, target.x, target.y, 1.5 + target.z).project(camera);
+        const bearing = wrap(headingToTarget(view) - this.yaw);
         const hint = this.hint;
         const away =
             mark.z > 1 || mark.z < -1 || Math.abs(mark.x) > 1.02 || Math.abs(mark.y) > 1.02 || Math.abs(bearing) > 2.0;
@@ -172,7 +185,8 @@ export class BattleScene {
             if (hint.dataset.side !== side) {
                 hint.dataset.side = side;
             }
-            const text = side === 'right' ? 'V  파수꾼  ›' : '‹  파수꾼  V';
+            const label = view.shadowId ? '도전자' : '파수꾼';
+            const text = side === 'right' ? `V  ${label}  ›` : `‹  ${label}  V`;
             if (hint.textContent !== text) {
                 hint.textContent = text;
             }

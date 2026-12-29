@@ -3,6 +3,7 @@ import { diskHits, sectorHits, sweptHits, waveHits } from './attack-shapes.js';
 import { deterministicMath as M, statelessRandom } from '../../vendor/gamekit/deterministic.js';
 import { weaponAttack } from './weapons.js';
 import { UNARMED } from './gear.js';
+import { SHADOW_ATTACKS, finishShadow, shadowStrike, updateShadow } from './shadow-combat.js';
 
 export function canEquip(h) {
     return !(
@@ -175,6 +176,7 @@ function createBattle() {
         parries: 0,
         damageDealt: 0,
         nextEvent: 0,
+        shadows: [],
         hero: {
             ...equip({}),
             ...reactionState(),
@@ -259,8 +261,12 @@ function createBattle() {
     };
 }
 
-function emit(battle, type, x, y, extra = {}) {
-    battle.events.push({ id: battle.nextEvent++, type, x, y, ...extra });
+function emit(battle, type, x, y, extra = {}, source) {
+    const event = { id: battle.nextEvent++, type, x, y, ...extra };
+    if (source?.shadow) {
+        event.shadowId = source.id;
+    }
+    battle.events.push(event);
 }
 
 function recoil(target, attacker, hit, knock) {
@@ -302,30 +308,35 @@ function hurtHero(battle, amount, source, boss = battle.boss) {
     if (battle.status !== 'fighting' || hero.invulnerableMs > 0 || hero.reaction) {
         return false;
     }
-    const guarded = hero.weapon === UNARMED && BOSS_ATTACKS[source]?.parryable && facingGuard(hero, boss);
+    const spec = boss.shadow ? SHADOW_ATTACKS[source] : BOSS_ATTACKS[source];
+    const guarded = hero.weapon === UNARMED && spec?.parryable && facingGuard(hero, boss);
     const damage = M.min(hero.hp, M.max(1, M.round((amount * (100 - hero.guard)) / (guarded ? 400 : 100))));
     hero.hp -= damage;
+    if (boss.shadow) {
+        boss.hits++;
+        boss.damageDealt += damage;
+    }
     const hit =
         contactOf(boss, hero) ??
-        pressure(
-            boss,
-            hero,
-            (BOSS_ATTACKS[source].speed ??
-                ((boss.range ?? BOSS_ATTACKS[source].radius ?? BOSS_ATTACKS[source].length) * 1000) /
-                    BOSS_ATTACKS[source].activeMs) / 40,
-        );
+        pressure(boss, hero, (spec.speed ?? ((boss.range ?? spec.radius ?? spec.length) * 1000) / spec.activeMs) / 40);
     if (guarded && hero.hp > 0) {
         hero.parryMs = 0;
         hero.parryFlashMs = PARRY_FLASH_MS;
         battle.hitsTaken++;
-        emit(battle, 'hurt', hero.x, hero.y, { ...hit, damage, source, reaction: 0, poiseBreak: false, guarded });
+        emit(battle, 'hurt', hero.x, hero.y, { ...hit, damage, source, reaction: 0, poiseBreak: false, guarded }, boss);
         return true;
     }
-    if (hero.shoulderMs && hero.armor && amount === 20 && BOSS_ATTACKS[source]?.parryable && hero.hp > 0) {
+    if (
+        hero.shoulderMs &&
+        hero.armor &&
+        (amount === 20 || (boss.shadow && source === 'cleave')) &&
+        spec?.parryable &&
+        hero.hp > 0
+    ) {
         hero.armor = 0;
         battle.hitsTaken++;
         hero.hurtMs = 120;
-        emit(battle, 'hurt', hero.x, hero.y, { ...hit, damage, source, reaction: 0, poiseBreak: false });
+        emit(battle, 'hurt', hero.x, hero.y, { ...hit, damage, source, reaction: 0, poiseBreak: false }, boss);
         return true;
     }
     hero.charging =
@@ -348,11 +359,11 @@ function hurtHero(battle, amount, source, boss = battle.boss) {
         // 기상 후에도 첫 입력을 받을 시간을 남긴다.
         hero.invulnerableMs = knock ? REACTION_MS[REACTION.knock] + REACTION_MS[REACTION.rise] + 250 : 700;
     }
-    emit(battle, 'hurt', hero.x, hero.y, { ...hit, damage, source, reaction: hero.reaction, poiseBreak: knock });
+    emit(battle, 'hurt', hero.x, hero.y, { ...hit, damage, source, reaction: hero.reaction, poiseBreak: knock }, boss);
     if (hero.hp === 0) {
         battle.status = 'dead';
         hero.z = 0;
-        emit(battle, 'death', hero.x, hero.y);
+        emit(battle, 'death', hero.x, hero.y, {}, boss);
     }
     return true;
 }
@@ -584,6 +595,7 @@ function updateHero(battle, input, dtMs, motor) {
                         hero.vy = vy * 245;
                     }
                     hero.hitAir = false;
+                    hero.hitAirShadows = 0;
                     emit(battle, 'swing', hero.x, hero.y, { heavy: kind !== 6 });
                 }
             }
@@ -771,7 +783,9 @@ function damageTarget(battle, amount, heavy, move, boss) {
     const damage = M.min(baseDamage * (critical ? 2 : 1), boss.hp);
     boss.hp -= damage;
     boss.hurtMs = battle.hero.air ? 210 : BOSS_HURT_MS;
-    battle.damageDealt += damage;
+    if (!boss.shadow) {
+        battle.damageDealt += damage;
+    }
     if (h.weapon === 3 && !h.berserkMs) {
         h.rage = M.min(100, h.rage + (heavy ? 25 : 16));
     }
@@ -790,31 +804,41 @@ function damageTarget(battle, amount, heavy, move, boss) {
             // After getting up the boss has a chance to finish one telegraphed attack.
             if (boss === battle.boss) {
                 boss.steady = true;
+                battle.events = battle.events.filter((event) => event.type !== 'warning' && event.type !== 'release');
             }
             boss.parried = false;
             boss.combo = boss.waveRadius = 0;
             boss.attackHit = true;
             boss.state = 'recovery';
             boss.timerMs = boss.durationMs = REACTION_MS[REACTION.knock] + REACTION_MS[REACTION.rise];
-            battle.events = battle.events.filter((event) => event.type !== 'warning' && event.type !== 'release');
         }
     }
-    emit(battle, 'hit', boss.x, boss.y, {
-        damage,
-        critical,
-        heavy,
-        move,
-        weapon: h.weapon,
-        ...impact,
-        contactForce: h.contactForce,
-        reaction: boss.reaction,
-        poiseBreak: knock,
-    });
+    emit(
+        battle,
+        'hit',
+        boss.x,
+        boss.y,
+        {
+            damage,
+            critical,
+            heavy,
+            move,
+            weapon: h.weapon,
+            ...impact,
+            contactForce: h.contactForce,
+            reaction: boss.reaction,
+            poiseBreak: knock,
+            ...(boss.shadow ? { hp: boss.hp, poise: boss.poise } : {}),
+        },
+        boss,
+    );
     if (!boss.hp) {
         Object.assign(boss, reactionState(), { z: 0 });
         if (boss === battle.boss) {
             battle.status = 'won';
             emit(battle, 'victory', boss.x, boss.y);
+        } else if (boss.shadow) {
+            emit(battle, 'shadow-death', boss.x, boss.y, {}, boss);
         }
     }
     return damage;
@@ -834,16 +858,18 @@ function resolveHero(battle, targets = [battle.boss], hit = damageTarget) {
             emit(battle, 'impact', hero.x, hero.y);
         }
         const struck =
-            (slam || slicing) && !hero.hitAir
-                ? targets.filter((boss) =>
-                      slam
+            slam || slicing
+                ? targets.filter((boss) => {
+                      if (boss.shadow ? hero.hitAirShadows & (1 << boss.seat) : hero.hitAir) {
+                          return false;
+                      }
+                      return slam
                           ? diskHits(hero.x, hero.y, weaponAttack(hero, true, 7).radius, boss) &&
-                            hero.z + 1.65 >= boss.z
-                          : !!contactOf(hero, boss),
-                  )
+                                hero.z + 1.65 >= boss.z
+                          : !!contactOf(hero, boss);
+                  })
                 : [];
         if (struck.length) {
-            hero.hitAir = true;
             const damage = slam
                 ? M.round(weaponAttack(hero, true, 7).damage * (hero.reach === 7 ? 1 : 0.7))
                 : hero.air === 3
@@ -852,6 +878,11 @@ function resolveHero(battle, targets = [battle.boss], hit = damageTarget) {
                     ? 35
                     : 52;
             for (const target of struck) {
+                if (target.shadow) {
+                    hero.hitAirShadows |= 1 << target.seat;
+                } else {
+                    hero.hitAir = true;
+                }
                 hit(battle, damage, true, -1, target);
             }
         }
@@ -872,11 +903,13 @@ function resolveHero(battle, targets = [battle.boss], hit = damageTarget) {
             M.floor(((attack.timeMs - weapon.startMs) * hero.strikeHits) / (weapon.endMs - weapon.startMs + 1)),
         );
         const struck =
-            attack.timeMs >= weapon.startMs && attack.timeMs <= weapon.endMs && attack.lastHit < phase
-                ? targets.filter((boss) => !!contactOf(hero, boss))
+            attack.timeMs >= weapon.startMs && attack.timeMs <= weapon.endMs
+                ? targets.filter((boss) => {
+                      const last = boss.shadow ? (attack.shadowPhases?.[boss.seat] ?? -1) : attack.lastHit;
+                      return last < phase && !!contactOf(hero, boss);
+                  })
                 : [];
         if (struck.length) {
-            attack.lastHit = phase;
             if (!attack.hit && hero.weapon === 4 && (!attack.heavy || [1, 2].includes(hero.reach))) {
                 hero.impactMs = 300;
             }
@@ -898,6 +931,12 @@ function resolveHero(battle, targets = [battle.boss], hit = damageTarget) {
             }
             attack.hit = true;
             for (const target of struck) {
+                if (target.shadow) {
+                    attack.shadowPhases ??= [-1, -1, -1, -1];
+                    attack.shadowPhases[target.seat] = phase;
+                } else {
+                    attack.lastHit = phase;
+                }
                 hit(battle, weapon.damage, attack.heavy, attack.heavy ? hero.reach : -1, target);
             }
         }
@@ -942,7 +981,7 @@ function parryBoss(battle, boss = battle.boss) {
     boss.state = 'recovery';
     boss.durationMs = PARRY.staggerMs;
     boss.timerMs = PARRY.staggerMs;
-    emit(battle, 'parrySuccess', hero.x, hero.y, { pattern: boss.pattern, bossX: boss.x, bossY: boss.y });
+    emit(battle, 'parrySuccess', hero.x, hero.y, { pattern: boss.pattern, bossX: boss.x, bossY: boss.y }, boss);
 }
 
 function updateBoss(battle, dtMs, motor) {
@@ -1030,23 +1069,8 @@ function resolveBoss(battle, previous, impacts) {
             }
         }
     }
-    const top = { wave: 0.57, cross: 0.85, cleave: 1.45, rush: 2.6, smash: 5 }[boss.pattern];
-    if (struck && hero.z > top && !boss.evaded) {
-        boss.evaded = true;
-        emit(battle, 'airClear', hero.x, hero.y);
-    }
-    if (struck && hero.z <= top && !boss.attackHit) {
-        if (attack.parryable && canParry(hero, boss)) {
-            parryBoss(battle);
-            return;
-        }
-        boss.attackHit = hurtHero(battle, attack.damage, boss.pattern);
-        if (!boss.attackHit && !boss.evaded && !hero.reaction && hero.dodgeCooldownMs > 0 && hero.invulnerableMs > 0) {
-            boss.evaded = true;
-            emit(battle, 'evade', hero.x, hero.y, { pattern: boss.pattern });
-        }
-    }
-    if (boss.timerMs === 0) {
+    resolveIncoming(battle, boss, attack, struck);
+    if (boss.state === 'active' && boss.timerMs === 0) {
         boss.steady = false;
         if (boss.combo > 0) {
             boss.combo--;
@@ -1055,6 +1079,26 @@ function resolveBoss(battle, previous, impacts) {
             boss.state = 'recovery';
             boss.durationMs = M.round(attack.recoveryMs * phase.recoveryScale);
             boss.timerMs = boss.durationMs;
+        }
+    }
+}
+
+function resolveIncoming(battle, boss, attack, struck) {
+    const { hero } = battle;
+    const top = { wave: 0.57, cross: 0.85, cleave: 1.45, rush: 2.6, smash: 5 }[boss.pattern];
+    if (struck && hero.z > top && !boss.evaded) {
+        boss.evaded = true;
+        emit(battle, 'airClear', hero.x, hero.y, {}, boss);
+    }
+    if (struck && hero.z <= top && !boss.attackHit) {
+        if (attack.parryable && canParry(hero, boss)) {
+            parryBoss(battle, boss);
+            return;
+        }
+        boss.attackHit = hurtHero(battle, attack.damage, boss.pattern, boss);
+        if (!boss.attackHit && !boss.evaded && !hero.reaction && hero.dodgeCooldownMs > 0 && hero.invulnerableMs > 0) {
+            boss.evaded = true;
+            emit(battle, 'evade', hero.x, hero.y, { pattern: boss.pattern }, boss);
         }
     }
 }
@@ -1077,10 +1121,33 @@ function stepBattle(battle, input, dtMs, physics) {
     const motors = physics.begin(battle);
     updateHero(battle, input, dtMs, motors.get(hero));
     updateBoss(battle, dtMs, motors.get(boss));
+    const targets = [boss];
+    for (const s of battle.shadows) {
+        if (s.spawning || s.hp <= 0) {
+            continue;
+        }
+        advanceReaction(s, dtMs);
+        updateShadow(s, hero, dtMs, motors.get(s));
+        if (!s.dodgeMs) {
+            targets.push(s);
+        }
+    }
     const impacts = physics.advance(battle, dtMs);
-    resolveHero(battle);
+    resolveHero(battle, targets);
     if (previous && boss.state === 'active' && battle.status === 'fighting') {
         resolveBoss(battle, previous, impacts);
+    }
+    for (const s of battle.shadows) {
+        if (battle.status !== 'fighting') {
+            break;
+        }
+        if (s.spawning || !s.hp || s.state !== 'active' || s.reaction) {
+            continue;
+        }
+        resolveIncoming(battle, s, SHADOW_ATTACKS[s.pattern], shadowStrike(s, hero, impacts));
+        if (s.state === 'active') {
+            finishShadow(s, dtMs, impacts);
+        }
     }
     return battle;
 }

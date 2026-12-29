@@ -2,6 +2,41 @@ import { BOSS_ATTACKS } from './core.js';
 import { UNARMED } from './gear.js';
 import { STEP_MS } from './frame.js';
 import { deterministicMath as M } from '../../vendor/gamekit/deterministic.js';
+import { SHADOW_ATTACKS } from './shadow-combat.js';
+
+// Read the announced direction, not future contacts. Leave stamina for the
+// guardian if its attack is about to land.
+function avoidShadow(hero, shadows) {
+    if (!shadows?.length || hero.invulnerableMs || hero.dodgeCooldownMs || hero.stamina < 45) {
+        return null;
+    }
+    for (const s of shadows) {
+        if (s.spawning || !s.hp || s.reaction || s.state !== 'windup' || s.timerMs > STEP_MS) {
+            continue;
+        }
+        const dx = hero.x - s.x,
+            dy = hero.y - s.y;
+        const x = M.cos(s.angle),
+            y = M.sin(s.angle);
+        const forward = dx * x + dy * y,
+            side = x * dy - y * dx;
+        const attack = SHADOW_ATTACKS[s.pattern];
+        if (s.pattern === 'smash') {
+            if (M.hypot(hero.x - s.targetX, hero.y - s.targetY) > attack.radius + hero.radius) {
+                continue;
+            }
+        } else if (s.pattern === 'rush') {
+            if (forward < 0 || forward > attack.range || Math.abs(side) > attack.radius + hero.radius) {
+                continue;
+            }
+        } else if (forward < 0 || M.hypot(dx, dy) > attack.radius + hero.radius) {
+            continue;
+        }
+        const direction = side < 0 ? -1 : 1;
+        return { aimBoss: true, moveX: -y * direction, moveY: x * direction, dodge: true };
+    }
+    return null;
+}
 
 // A transferred seat can decide on the very first tick. Use the current telegraph
 // rather than private counters, wall time or a second random stream.
@@ -16,7 +51,7 @@ export function bossDecision(seat, { battle, hitStopMs }) {
     return bossInput(battle, !commit);
 }
 
-export function bossInput({ hero: h, boss: b }, defend, hypot = M.hypot) {
+export function bossInput({ hero: h, boss: b, shadows }, defend, hypot = M.hypot) {
     const key = { aimBoss: true, moveX: 0, moveY: 0 };
     const active = b.state === 'active';
     if (h.reaction || h.dodgeMs || h.parryRecoveryMs) {
@@ -77,6 +112,12 @@ export function bossInput({ hero: h, boss: b }, defend, hypot = M.hypot) {
             key.jump = true;
         }
         return approach();
+    }
+    if (!windup || b.timerMs > 550) {
+        const evade = avoidShadow(h, shadows);
+        if (evade) {
+            return evade;
+        }
     }
     if (w === 1 && d > 140 && h.stamina > 70 && !h.parryCooldownMs && !windup) {
         key.parryPressed = true;

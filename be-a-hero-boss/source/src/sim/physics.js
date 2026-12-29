@@ -19,6 +19,7 @@ const shapes = {
     hero: { half: 0.85, mass: 75 },
     wolf: { half: 0.625, mass: 60 },
     challenger: { half: 0.95, mass: 92 },
+    shadow: { half: 0.95, mass: 92 },
     ember: { half: 1, mass: 260 },
     boss: { half: 1.75, mass: 480 },
 };
@@ -102,7 +103,10 @@ export function createCombatSpace(field, checkpoint) {
                 .setFriction(0)
                 .setRestitution(0)
                 .setContactSkin(skin)
-                .setCollisionGroups(groups(kind === 'hero' ? HERO : ENEMY)),
+                // Shadows meet the hero and terrain but pass through the boss and one another.
+                .setCollisionGroups(
+                    kind === 'shadow' ? groups(ENEMY) & ~ENEMY : groups(kind === 'hero' ? HERO : ENEMY),
+                ),
             body,
         );
         bodies.set(key, body);
@@ -278,11 +282,17 @@ export function createCombatSpace(field, checkpoint) {
 export function createPhysics(checkpoint) {
     const space = createCombatSpace(false, checkpoint);
     return {
-        begin({ hero, boss }) {
-            return space.begin([
+        begin({ hero, boss, shadows }) {
+            const entries = [
                 { key: 'hero', kind: 'hero', actor: hero },
                 { key: 'boss', kind: 'boss', actor: boss },
-            ]);
+            ];
+            for (const s of shadows) {
+                if (s.hp > 0 && !s.spawning) {
+                    entries.push({ key: 'shadow/' + s.seat, kind: 'shadow', actor: s });
+                }
+            }
+            return space.begin(entries);
         },
         advance({ boss }, dtMs = STEP_MS) {
             const hit = space.advance(dtMs);

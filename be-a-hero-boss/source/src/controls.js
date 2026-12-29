@@ -14,6 +14,7 @@ const KEYS = {
     ShiftLeft: 'shift',
     ShiftRight: 'shift',
     KeyF: 'parry',
+    KeyG: 'shadow',
     Space: 'jump',
     KeyC: 'sensitivity',
     Digit1: 'weapon1',
@@ -46,6 +47,7 @@ const KEYS = {
 const DEAD_ZONE = 0.18;
 /** 전투 중에도 장면이 받는 명령입니다. 나머지는 전투 입력이 됩니다. */
 const COMMANDS = new Set([
+    'shadow',
     'interact',
     'confirm',
     'cancel',

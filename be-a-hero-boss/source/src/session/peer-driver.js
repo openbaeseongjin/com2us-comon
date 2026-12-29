@@ -7,7 +7,7 @@ export function createSessionDriver(io, peer) {
     const { id, ids, local = false, reportMatch = true, manual = false } = peer;
     const actions = [];
     const held = (action) =>
-        action?.type === 'input' &&
+        (action?.type === 'input' || (action?.type === 'shadow' && action.intent === 'control')) &&
         Object.keys(action.value).every((key) => ['heading', 'moveX', 'moveY', 'aimBoss', 'heavyHeld'].includes(key));
     let previousHold = '',
         age = 0;
@@ -95,6 +95,14 @@ export function createSessionDriver(io, peer) {
         }
         switch (m.type) {
             case 'action':
+                if (
+                    m.action.type === 'shadow' &&
+                    m.action.intent === 'control' &&
+                    actions.at(-1)?.type === 'shadow' &&
+                    held(actions.at(-1))
+                ) {
+                    actions.pop();
+                }
                 enqueue(m.action);
                 break;
             case 'leave':
@@ -164,7 +172,7 @@ export function createSessionDriver(io, peer) {
             hold(move);
         }
         const last = actions.at(-1);
-        if (last?.type === 'input') {
+        if (last?.type === 'input' || (last?.type === 'shadow' && last.intent === 'control')) {
             if (!last.trace && held(last)) {
                 hold(actions.pop());
             } else {

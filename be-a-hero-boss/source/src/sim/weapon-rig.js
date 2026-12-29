@@ -144,7 +144,7 @@ function cleaveTarget(row, remainingMs) {
 function profile(row) {
     return row.kind === 'boss'
         ? 5
-        : row.kind === 'challenger'
+        : row.kind === 'challenger' || row.kind === 'shadow'
           ? 6
           : row.actor.weapon === UNARMED
             ? RIGHT_FIST
@@ -213,7 +213,7 @@ export function createWeapons(world, saved = []) {
             h.rigWeight = 0;
             if (
                 r.kind === 'hero' ||
-                ((r.kind === 'boss' || r.kind === 'challenger') &&
+                ((r.kind === 'boss' || r.kind === 'challenger' || r.kind === 'shadow') &&
                     h.pattern === 'cleave' &&
                     (h.state === 'windup' || h.state === 'active') &&
                     !h.reaction)
