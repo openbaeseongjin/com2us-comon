@@ -123,6 +123,9 @@ export function createMatch({ matchId, ids, output = () => silent, clockMs = 0, 
         slot.actor.command({ type: 'walk', id: slot.walkId });
         p.place = 'castle';
         slot.actor.command({ type: 'start', gear: combatGear(p, slot, tick) });
+        slot.actor.arena.challengeId = challenge.id;
+        slot.actor.arena.lootSeed = statelessRandom(drawSeed, challenge.id);
+        features.get('world').lastLoot = null;
         return true;
     }
     function leaveBattle(slot) {
@@ -471,14 +474,39 @@ export function createMatch({ matchId, ids, output = () => silent, clockMs = 0, 
         if (saved.winner && (!ids.includes(saved.winner.playerId) || saved.winner.tick !== saved.tick)) {
             return false;
         }
-        if (saved.challenge && !ids.includes(saved.challenge.playerId)) {
+        if (
+            saved.challenge &&
+            (!ids.includes(saved.challenge.playerId) || saved.challenge.id !== saved.serial || !saved.serial)
+        ) {
             return false;
         }
         // A hidden body and its controlled shadow must restore as a pair.
         const visitors = saved.content.world.players.filter((p) => p.place === 'shadow');
-        const shadows = saved.challenge
-            ? saved.slots[ids.indexOf(saved.challenge.playerId)]?.actor?.battle?.shadows
-            : [];
+        const fight = saved.challenge && saved.slots[ids.indexOf(saved.challenge.playerId)]?.actor?.battle;
+        if (saved.challenge) {
+            const rows = fight?.contributions;
+            if (
+                !Array.isArray(rows) ||
+                rows.length > ids.length - 1 ||
+                fight.challengeId !== saved.challenge.id ||
+                fight.lootSeed !== statelessRandom(drawSeed, fight.challengeId) ||
+                !rows.every(
+                    (row, i) =>
+                        row &&
+                        row.id !== saved.challenge.playerId &&
+                        ids.includes(row.id) &&
+                        saved.slots[ids.indexOf(row.id)]?.lifeId === row.lifeId &&
+                        rows.findIndex((other) => other.id === row.id) === i &&
+                        counter(row.hits) &&
+                        row.hits > 0 &&
+                        counter(row.damage) &&
+                        row.damage >= row.hits,
+                )
+            ) {
+                return false;
+            }
+        }
+        const shadows = saved.challenge ? fight?.shadows : [];
         if (
             !Array.isArray(shadows) ||
             shadows.length !== visitors.length ||
@@ -491,6 +519,7 @@ export function createMatch({ matchId, ids, output = () => silent, clockMs = 0, 
                         (s) =>
                             s?.id === p.id &&
                             s.seat === ids.indexOf(p.id) &&
+                            s.lifeId === saved.slots[s.seat]?.lifeId &&
                             s.shadow === true &&
                             counter(s.spawnUntil) &&
                             counter(s.endTick) &&

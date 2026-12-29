@@ -1,5 +1,30 @@
 import { STEP_MS } from '../sim/frame.js';
 import { shadowBlock } from '../sim/shadows.js';
+import { ITEMS, MATERIALS } from '../sim/gear.js';
+import { lootPool, standings } from '../sim/shadow-loot.js';
+import { rivals } from './solo-race.js';
+
+const itemNames = new Map(ITEMS.map(({ id, name }) => [id, name]));
+function preview(challenger) {
+    const pool = lootPool(challenger);
+    if (!pool.length) {
+        return '도전자 착용 장비 없음';
+    }
+    const first = pool[0];
+    return `도전자 · ${itemNames.get(first.item)} +${first.originalLevel}${pool.length > 1 ? ' 외 ' + (pool.length - 1) + '개' : ''}`;
+}
+function rewardText(reward) {
+    if (!reward) {
+        return '받은 전리품 없음';
+    }
+    if (reward.material) {
+        return `중복 장비 · ${MATERIALS[reward.material].name} ${reward.amount}개 획득`;
+    }
+    const name = itemNames.get(reward.item);
+    return reward.previousLevel < 0
+        ? `${name} +${reward.level} 획득`
+        : `${name} +${reward.previousLevel} → +${reward.level}`;
+}
 
 const seconds = (ms) => (Math.ceil(Math.max(0, ms) / 100) / 10).toFixed(1);
 function text(element, value) {
@@ -25,7 +50,7 @@ export class ShadowUI {
         invite.id = 'shadow-join';
         invite.type = 'button';
         invite.dataset.gamekitUi = '';
-        invite.innerHTML = key('G') + '<span></span>';
+        invite.innerHTML = key('G') + '<span><strong></strong><small></small></span>';
         invite.hidden = true;
         invite.onclick = toggle;
         this.village = document.querySelector('#village');
@@ -53,11 +78,53 @@ export class ShadowUI {
         hud.querySelector('#shadow-return').onclick = toggle;
         hud.querySelector('.shadow-aim').onclick = () => game.current.command('replay');
         this.self = hud.querySelector('.shadow-self');
+        this.contribution = document.createElement('div');
+        this.contribution.className = 'shadow-contribution';
+        this.self.append(this.contribution);
         this.target = hud.querySelector('.shadow-target');
         this.clock = hud.querySelector('.shadow-clock');
         this.hints = hud.querySelectorAll('footer span');
         this.pads = ['attack', 'heavy', 'parry', 'dodge'].map((action) => document.querySelector('#touch .' + action));
-        document.body.append(hud);
+        this.loot = document.createElement('div');
+        this.loot.id = 'shadow-loot';
+        this.loot.hidden = true;
+        this.loot.setAttribute('role', 'status');
+        this.loot.innerHTML = '<span></span><strong></strong>';
+        document.body.append(hud, this.loot);
+        game.contentEvents.addEventListener('confirmed', ({ detail }) => {
+            if (detail.type === 'shadow-loot') {
+                this.settle(detail);
+            }
+        });
+    }
+
+    settle({ challengerId, entries }) {
+        const { battle, modes, online } = this.game;
+        const local = modes.hunt.id;
+        if (challengerId === local) {
+            const transfers = entries
+                .filter((entry) => entry.reward)
+                .map(({ id, reward }) => {
+                    const seat = battle.match.world.players.findIndex((p) => p.id === id);
+                    const recipient = online ? `${seat + 1}번 용사` : rivals[seat - 1];
+                    const item = `${itemNames.get(reward.item)} +${reward.originalLevel}`;
+                    const received = reward.material
+                        ? `${MATERIALS[reward.material].name} ${reward.amount}개`
+                        : `+${reward.level}`;
+                    return `${item} → ${recipient} (${received})`;
+                });
+            battle.hud.shadowLoot = transfers.join('\n');
+            return;
+        }
+        const mine = entries.find(({ id }) => id === local);
+        if (mine) {
+            text(
+                this.loot.querySelector('span'),
+                `분신 기여 ${mine.rank}위 · 누적 피해 ${mine.damage} (${mine.percent}%)`,
+            );
+            text(this.loot.querySelector('strong'), rewardText(mine.reward));
+            this.unread = true;
+        }
     }
 
     update() {
@@ -66,6 +133,16 @@ export class ShadowUI {
         const playing = m?.challenge && !m.winner && !online?.finished && !latency;
         const challenger = playing && m.challenge.playerId === m.localId;
         const p = modes.hunt.self;
+        const canRead =
+            !gear.active &&
+            !modes.village.ui.busy &&
+            !modes.hunt.choosing &&
+            (current === modes.village || current === modes.hunt);
+        if (this.unread && canRead) {
+            this.unread = false;
+            this.until = performance.now() + 3000;
+        }
+        this.loot.hidden = !canRead || !(performance.now() < this.until);
         const offer =
             playing &&
             !challenger &&
@@ -80,7 +157,11 @@ export class ShadowUI {
             }
             const reason = shadowBlock(m.world, p);
             this.invite.disabled = !!reason;
-            text(this.invite.querySelector('span'), reason ? '분신 · ' + reason : '분신으로 개입');
+            text(this.invite.querySelector('strong'), reason ? '분신 · ' + reason : '분신으로 개입');
+            text(
+                this.invite.querySelector('small'),
+                preview(m.world.players.find((other) => other.id === m.challenge.playerId)),
+            );
         }
         const shadows = m?.arena?.shadows ?? [];
         const alert = challenger && current === modes.battle && battle.fighting && shadows.length;
@@ -104,6 +185,13 @@ export class ShadowUI {
             return;
         }
         const { hero, boss } = m.arena;
+        const mine = standings(m.arena).find((entry) => entry.id === m.localId);
+        text(
+            this.contribution,
+            mine
+                ? `누적 피해 ${mine.damage} · 기여 ${mine.percent}% · ${mine.rank}위`
+                : '누적 피해 0 · 기여 0% · 순위 없음',
+        );
         health(this.self, actor);
         health(this.target, hero);
         text(this.self.querySelector('small'), `강인도 ${actor.poise} / ${actor.maxPoise}`);

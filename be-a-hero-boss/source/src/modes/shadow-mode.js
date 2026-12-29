@@ -1,4 +1,5 @@
 import { shadowBlock } from '../sim/shadows.js';
+import { standings } from '../sim/shadow-loot.js';
 
 // A new camera on the ongoing fight. Never start, pause or leave the challenger's session.
 export class ShadowMode {
@@ -51,7 +52,15 @@ export class ShadowMode {
             const result = p.shadowResult;
             if (result) {
                 const reason = { dead: '분신 소멸', timeout: '활동 종료', stopped: '도전자 사망', leave: '용사 복귀' };
-                modes.hunt.say(`${reason[result.reason]} · ${result.hits}회 적중 · 피해 ${result.damage}`);
+                const pending =
+                    m.arena &&
+                    m.challenge?.id === p.lastShadowId &&
+                    standings(m.arena).find((entry) => entry.id === p.id);
+                modes.hunt.say(
+                    pending
+                        ? `${reason[result.reason]} · 누적 피해 ${pending.damage} · 정산 대기`
+                        : `${reason[result.reason]} · ${result.hits}회 적중 · 피해 ${result.damage}`,
+                );
             }
         }
     }

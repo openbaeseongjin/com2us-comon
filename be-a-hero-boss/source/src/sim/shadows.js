@@ -46,6 +46,7 @@ export function joinShadow(world, slot, arena, tick, challengeId) {
         return;
     }
     const shadow = createShadow(arena, p.id, seat, tick);
+    shadow.lifeId = slot.lifeId;
     slot.actor.neutral();
     slot.epoch++;
     p.shadowFrom = p.place;

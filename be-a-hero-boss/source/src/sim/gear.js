@@ -83,20 +83,31 @@ export function gearStats(p, weapon = p.weapon) {
     return stats;
 }
 // Preserve the value of materials already spent for the death reward.
-export function gearValue(p) {
+export function itemValue(item, level) {
+    if (level < 0) {
+        return 0;
+    }
     let total = 0;
-    for (const item of ITEMS) {
-        const level = levelOf(p, item);
-        if (level < 0) {
-            continue;
-        }
-        for (const cost of [item.craft, ...item.costs.slice(0, level)]) {
-            if (cost) {
-                total += (cost.fang ?? 0) + (cost.shard ?? 0) + 2 * (cost.heart ?? 0);
-            }
-        }
+    for (const cost of [item.craft, ...item.costs.slice(0, level)]) {
+        total += (cost.fang ?? 0) + (cost.shard ?? 0) + 2 * (cost.heart ?? 0);
     }
     return total;
+}
+export function gearValue(p) {
+    return ITEMS.reduce((sum, item) => sum + itemValue(item, levelOf(p, item)), 0);
+}
+export function updateMaxHealth(p, before) {
+    const after = gearStats(p).maxHp;
+    if (before === after) {
+        return;
+    }
+    // Removing armor cannot kill the wearer. Carry any loss below 1 HP across re-equips.
+    const raw = (p.battle?.hero.hp ?? p.hp) + after - before - p.hpDebt;
+    p.hp = Math.max(1, raw);
+    p.hpDebt = p.hp - raw;
+    if (p.battle) {
+        p.battle.hero.hp = p.hp;
+    }
 }
 export function gearActionValid(action) {
     const item = catalog.get(action.item);

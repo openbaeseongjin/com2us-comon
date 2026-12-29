@@ -6,6 +6,7 @@ import {
     gearActionValid,
     gearStats,
     gearValue,
+    updateMaxHealth,
     ownsWeapon,
     validGear,
 } from './gear.js';
@@ -14,6 +15,7 @@ import { EXITS } from './village.js';
 import { GATES, nearbyField, regionAt, returnGate, GATE_WAIT_MS } from './world-map.js';
 import { statelessRandom } from '../../vendor/gamekit/deterministic.js';
 import { trackCombat } from './shadows.js';
+import { settleLoot } from './shadow-loot.js';
 
 const emptyBag = () => ({ fang: 0, shard: 0, heart: 0 });
 export function combatGear(p, slot, tick) {
@@ -92,16 +94,7 @@ function manageGear(p, actor, action, emit) {
     if (!changeGear(p, action)) {
         return;
     }
-    const after = gearStats(p).maxHp;
-    if (before !== after) {
-        // Removing armor cannot kill the wearer. Carry any loss below 1 HP across re-equips.
-        const raw = (p.battle?.hero.hp ?? p.hp) + after - before - p.hpDebt;
-        p.hp = Math.max(1, raw);
-        p.hpDebt = p.hp - raw;
-        if (p.battle) {
-            p.battle.hero.hp = p.hp;
-        }
-    }
+    updateMaxHealth(p, before);
     emit({ type: 'world-gear', id: p.id, item: action.item, intent: action.intent });
 }
 function controls(p, action, tick) {
@@ -214,6 +207,7 @@ export const worldRule = {
     create(ids) {
         return {
             tick: 0,
+            lastLoot: null,
             open: { shortcut: false, treasure: false, claimed: false, bonus: 0 },
             hunt: createHunt(),
             players: ids.map((id) => ({
@@ -254,9 +248,6 @@ export const worldRule = {
         for (const p of players) {
             const slot = slots.get(p.id);
             const { actor } = slot;
-            if (actor.state === 'dead' && p.place === 'castle') {
-                lose(p, 'castle', emit);
-            }
             if (p.place === 'castle' && actor.state === 'title') {
                 p.place = 'village';
             }
@@ -320,6 +311,23 @@ export const worldRule = {
             }
             if (h.hp <= 0) {
                 lose(p, 'field', emit);
+                for (const other of players) {
+                    if (other.place === 'castle') {
+                        const arena = slots.get(other.id).actor.arena;
+                        arena.contributions = arena.contributions.filter((e) => e.id !== p.id);
+                    }
+                }
+            }
+        }
+        // Resolve simultaneous field deaths before paying surviving contributors.
+        for (const p of players) {
+            if (p.place !== 'castle') {
+                continue;
+            }
+            const { actor } = slots.get(p.id);
+            if (actor.state === 'dead') {
+                settleLoot(world, slots, p, actor.arena, emit);
+                lose(p, 'castle', emit);
             }
         }
         for (const p of players) {
