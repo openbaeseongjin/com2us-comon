@@ -15,7 +15,10 @@ if (oneHit) {
                 return module;
             }
             const text = Buffer.from(module.source).toString('utf8');
-            const source = text.replace('const damage = M.min(amount, boss.hp);', 'const damage = boss.hp;');
+            const source = text.replace(
+                'const damage = M.min(baseDamage * (critical ? 2 : 1), boss.hp);',
+                'const damage = boss.hp;',
+            );
             assert.notEqual(source, text, 'Update the isolated damage mutation for the new rule definition');
             return { ...module, source };
         },

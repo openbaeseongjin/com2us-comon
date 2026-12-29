@@ -5,6 +5,7 @@ import { createReplicaWorld } from '../src/session/replica.js';
 import { soloSeats } from '../src/session/roster.js';
 import { STEP_MS } from '../src/sim/frame.js';
 import { createValueCodec, hashBytes } from '../vendor/gamekit/deterministic.js';
+import { equipSword } from './fixtures/sword.mjs';
 
 const seats = soloSeats('hunter');
 const ids = seats.map((s) => s.id),
@@ -31,6 +32,7 @@ function action(t, seat) {
     return tape.get(t);
 }
 const solo = createSessionHost({ seats, matchId, decide: (n, i) => action(n + 1, i) });
+equipSword(solo, hunter);
 const codec = createValueCodec();
 function digest(state) {
     return hashBytes(codec.encode(state));
@@ -99,6 +101,7 @@ function peer(id) {
             }
         },
     });
+    equipSword(world, hunter);
     const sync = createPeerSync({
         id,
         ids,

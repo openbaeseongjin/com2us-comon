@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { ARENA, createBattle, stepBattle } from '../src/sim/core.js';
+import { ARENA, createBattle, equip, stepBattle } from '../src/sim/core.js';
 import { createHunt, disposeHunt, stepHunt } from '../src/sim/hunt.js';
 import { createPhysics, PHYSICS_HZ, SUBSTEPS } from '../src/sim/physics.js';
 import { STEP_MS } from '../src/sim/frame.js';
@@ -57,6 +57,7 @@ function fieldDuel(mode) {
     const origin = wolf.y;
     const target = player('A', wolf.x, origin + 125 + wolf.halfLength);
     const h = target.battle.hero;
+    equip(h, 0);
     const { advance, events } = run(hunt, [target]);
     let incoming = false,
         nearest = Infinity,
@@ -89,6 +90,7 @@ function bossDuel(mode) {
     const b = createBattle();
     const physics = createPhysics();
     const { hero: h, boss: m } = b;
+    equip(h, 0);
     Object.assign(h, { x: 560, y: 480 });
     Object.assign(m, {
         x: 560,

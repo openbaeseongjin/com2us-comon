@@ -1,5 +1,7 @@
 import { HuntScene } from '../scenes/hunt.js';
 import { HuntUI } from '../ui/hunt-ui.js';
+import { weaponNotice } from '../ui/arsenal.js';
+import { canEquip } from '../sim/core.js';
 import { REGIONS } from '../sim/world-map.js';
 
 const materials = { fang: '잿빛 송곳니', shard: '부서진 검 조각', heart: '잉걸 심장' };
@@ -162,7 +164,15 @@ export class HuntMode {
             this.scene.faceTarget();
         }
         if (action.startsWith('weapon')) {
-            this.game.submit({ type: 'weapon', weapon: Number(action.at(-1)) - 1 });
+            const weapon = Number(action.at(-1)) - 1;
+            const notice = weaponNotice(this.self, weapon);
+            if (notice) {
+                this.say(notice);
+            } else if (!canEquip(this.self.battle.hero)) {
+                this.say('동작이 끝나면 다시 교체하세요');
+            } else {
+                this.game.submit({ type: 'weapon', weapon });
+            }
         }
         if (action.startsWith('air')) {
             this.game.submit({ type: 'variant', n: Number(action.at(-1)) });

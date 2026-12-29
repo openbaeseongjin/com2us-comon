@@ -1,10 +1,11 @@
 import R from './attack-shapes.js';
 import { deterministicMath as M } from '../../vendor/gamekit/deterministic.js';
-import { weaponTarget, gripSpacing } from './weapon-target.js';
+import { weaponTarget, gripSpacing, strikingRight } from './weapon-target.js';
+import { UNARMED } from './gear.js';
 
 // A weapon is an independent dynamic body. Driven springs hold the grips;
 // only the grip targets and preferred orientation come from the motion model.
-const masses = [1.4, 3.4, 2.6, 4.2, 5.6, 10, 2.6, 3.2];
+const masses = [1.4, 3.4, 2.6, 4.2, 5.6, 10, 2.6, 3.2, 1.1, 1.1];
 const lengths = [1.36, 2.01, 2.36, 2.02, 1.11, 2.8, 1.67];
 export const WEAPON = 8,
     HOSTILE = 16;
@@ -54,6 +55,16 @@ function rotationError(from, to) {
     return l < 1e-8 ? ZERO : mul(v, (2 * M.atan2(l, M.abs(w)) * (w < 0 ? -1 : 1)) / l);
 }
 const SHIELD = 7;
+const RIGHT_FIST = 8,
+    LEFT_FIST = 9;
+const isFist = (w) => w === RIGHT_FIST || w === LEFT_FIST;
+function fistStrike(h, w) {
+    if (!h.attack || h.attack.timeMs < h.strikeStart || h.attack.timeMs > h.strikeEnd) {
+        return false;
+    }
+    const beat = M.floor(((h.attack.timeMs - h.strikeStart) * h.strikeHits) / (h.strikeEnd - h.strikeStart + 1));
+    return strikingRight(h, beat) === (w === RIGHT_FIST);
+}
 function shieldAttack(h) {
     return h.weapon === 0 && h.attack?.heavy && [0, 1, 3].includes(h.reach);
 }
@@ -86,6 +97,9 @@ function handTarget(h, t) {
     return weaponTarget(h, M.max(0, t));
 }
 function dimensions(w, short) {
+    if (isFist(w)) {
+        return [[R.ColliderDesc.ball(0.112), 1]];
+    }
     if (w === SHIELD) {
         return [[R.ColliderDesc.cuboid(0.095, 0.45, 0.305).setTranslation(0.13, 0, 0), 1]];
     }
@@ -128,12 +142,32 @@ function cleaveTarget(row, remainingMs) {
     };
 }
 function profile(row) {
-    return row.kind === 'boss' ? 5 : row.kind === 'challenger' ? 6 : row.actor.weapon;
+    return row.kind === 'boss'
+        ? 5
+        : row.kind === 'challenger'
+          ? 6
+          : row.actor.weapon === UNARMED
+            ? RIGHT_FIST
+            : row.actor.weapon;
+}
+function targetOf(row, w, t, remainingMs = 0, lead = 0) {
+    const h = row.actor;
+    if (isFist(w)) {
+        const target = weaponTarget(h, M.max(0, t + lead));
+        if (w === LEFT_FIST) {
+            target.grip = target.support;
+        }
+        return target;
+    }
+    if (w === SHIELD) {
+        return shieldTarget(h, M.max(0, t));
+    }
+    return w < 5 ? handTarget(h, t + lead) : cleaveTarget(row, remainingMs);
 }
 function create(world, row, short, w = profile(row)) {
-    const { body: torso, actor: h } = row;
+    const { body: torso } = row;
     const m = masses[w];
-    const target = w === SHIELD ? shieldTarget(h, 0) : w < 5 ? handTarget(h, 0) : cleaveTarget(row, 0);
+    const target = targetOf(row, w, 0);
     const p = add(torso.translation(), vec(target.grip));
     const body = world.createRigidBody(
         R.RigidBodyDesc.dynamic()
@@ -185,7 +219,7 @@ export function createWeapons(world, saved = []) {
                     !h.reaction)
             ) {
                 live.set(r.key, r);
-                if (r.kind === 'hero' && h.weapon === 0) {
+                if (r.kind === 'hero' && (h.weapon === 0 || h.weapon === UNARMED)) {
                     live.set('shield/' + r.key, r);
                 }
             }
@@ -201,7 +235,7 @@ export function createWeapons(world, saved = []) {
         for (const [key, row] of live) {
             const h = row.actor;
             const shield = key !== row.key;
-            const index = shield ? SHIELD : profile(row);
+            const index = shield ? (h.weapon === UNARMED ? LEFT_FIST : SHIELD) : profile(row);
             const short = h.weapon === 2 && !!(h.attack ? h.activeGrip : h.shortGrip);
             let rig = rigs.get(key);
             if (!rig || rig.w !== index || rig.short !== short) {
@@ -217,11 +251,13 @@ export function createWeapons(world, saved = []) {
                 row.weapon = rig;
             }
             const enemy = row.kind !== 'hero';
-            const active = enemy
-                ? h.state === 'active'
-                : shield
-                  ? shieldAttack(h)
-                  : !!(h.attack || [3, 4, 6].includes(h.air));
+            const active = isFist(index)
+                ? fistStrike(h, index)
+                : enemy
+                  ? h.state === 'active'
+                  : shield
+                    ? shieldAttack(h)
+                    : !!(h.attack || [3, 4, 6].includes(h.air));
             const mask = 4 | (active ? (enemy ? 1 : 2) : 0);
             for (let i = 0; i < rig.body.numColliders(); i++) {
                 rig.body.collider(i).setCollisionGroups(((enemy ? HOSTILE : WEAPON) << 16) | mask);
@@ -232,12 +268,7 @@ export function createWeapons(world, saved = []) {
         const h = row.actor,
             { body, joints, w } = rig;
         const t = (h.attack?.timeMs ?? 0) - remainingMs;
-        const target =
-            w === SHIELD
-                ? shieldTarget(h, M.max(0, t))
-                : w < 5
-                  ? handTarget(h, t + dt * 1000 * 0.55)
-                  : cleaveTarget(row, remainingMs);
+        const target = targetOf(row, w, t, remainingMs, dt * 1000 * 0.55);
         const grip = vec(target.grip);
         let shaft = vec(target.shaft),
             edge = vec(target.face);
@@ -270,7 +301,7 @@ export function createWeapons(world, saved = []) {
         const desiredCenter = add(add(row.body.translation(), grip), rotate(goal, body.localCom()));
         const speed = add(row.body.linvel(), add(desiredCenter, body.worldCom(), -1), 0.76 / dt);
 
-        const swinging = h.attack || (w >= 5 && w !== SHIELD);
+        const swinging = h.attack || row.kind !== 'hero';
         const force = bound(mul(add(speed, body.linvel(), -1), body.mass()), (swinging ? 16000 : 1800) * dt);
         body.applyImpulse(force, true);
         // Internal arm forces cannot propel a character floating in the air.

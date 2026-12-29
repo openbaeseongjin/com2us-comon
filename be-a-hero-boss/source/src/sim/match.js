@@ -1,5 +1,5 @@
-import { powerOf, neutralField } from './world.js';
-import { gearGuard } from './gear.js';
+import { combatGear, matchesGear, neutralField } from './world.js';
+import { UNARMED, gearStats, ownsWeapon } from './gear.js';
 import { createContent, gameContent } from './content.js';
 import { createAuthoritativeSession } from '../../vendor/gamekit/game-server.js';
 import { STEP_MS } from './frame.js';
@@ -21,7 +21,7 @@ function valid(action) {
         case 'respawn':
             return true;
         case 'weapon':
-            return Number.isInteger(action.weapon) && action.weapon >= 0 && action.weapon < 5;
+            return Number.isInteger(action.weapon) && action.weapon >= 0 && action.weapon <= UNARMED;
         case 'variant':
             return Number.isInteger(action.n) && action.n >= 1 && action.n <= 3;
         case 'input': {
@@ -72,8 +72,9 @@ export function createMatch({ matchId, ids, output = () => silent, clockMs = 0, 
         const players = [];
         for (const [index, id] of ids.entries()) {
             const at = slots.get(id).actor.location;
-            if (at && adventurer(id).place === 'village') {
-                players.push({ ...at, id, seat: index + 1 });
+            const player = adventurer(id);
+            if (at && player.place === 'village') {
+                players.push({ ...at, id, seat: index + 1, weapon: player.weapon });
             }
         }
         return { world: structuredClone(world), players };
@@ -97,10 +98,7 @@ export function createMatch({ matchId, ids, output = () => silent, clockMs = 0, 
         challenge = { id: ++serial, playerId: slot.id };
         slot.actor.command({ type: 'walk', id: slot.walkId });
         p.place = 'castle';
-        slot.actor.command({
-            type: 'start',
-            gear: { hp: p.hp, power: powerOf(p), guard: gearGuard(p), weapon: p.weapon },
-        });
+        slot.actor.command({ type: 'start', gear: combatGear(p, slot, tick) });
         return true;
     }
     function leaveBattle(slot) {
@@ -156,8 +154,13 @@ export function createMatch({ matchId, ids, output = () => silent, clockMs = 0, 
                 }
                 break;
             case 'weapon':
-                if (actor.state === 'playing') {
-                    actor.command({ type: 'weapon', weapon: action.weapon, power: powerOf(p, action.weapon) });
+                if (!ownsWeapon(p, action.weapon) || p.pending) {
+                    break;
+                }
+                if (actor.state === 'title' && p.place === 'village') {
+                    p.weapon = action.weapon;
+                } else if (actor.state === 'playing') {
+                    actor.command({ type: 'weapon', weapon: action.weapon, power: gearStats(p, action.weapon).power });
                     p.weapon = actor.weapon;
                 }
                 break;
@@ -182,7 +185,19 @@ export function createMatch({ matchId, ids, output = () => silent, clockMs = 0, 
     const world = {
         join(id) {
             const sink = output(id) ?? silent;
-            const slot = { sink, id, lifeId: 1, walkId: 0, graves: 0, events: [], pending: [], ackSeq: -1, epoch: 0 };
+            const critSeed = statelessRandom(drawSeed, ids.indexOf(id) + 1);
+            const slot = {
+                sink,
+                id,
+                critSeed,
+                lifeId: 1,
+                walkId: 0,
+                graves: 0,
+                events: [],
+                pending: [],
+                ackSeq: -1,
+                epoch: 0,
+            };
             slot.actor = createParticipant(
                 {
                     publish: (write) => sink.publish(write),
@@ -402,6 +417,13 @@ export function createMatch({ matchId, ids, output = () => silent, clockMs = 0, 
                 return false;
             }
             const physics = seat.actor.physics;
+            const p = saved.content.world.players[i];
+            if (
+                p.place === 'castle' &&
+                (seat.actor.selection !== p.weapon || !matchesGear(p, seat.actor.battle.hero))
+            ) {
+                return false;
+            }
             if (physics && (!(physics.bytes instanceof Uint8Array) || !physics.bytes.length)) {
                 return false;
             }

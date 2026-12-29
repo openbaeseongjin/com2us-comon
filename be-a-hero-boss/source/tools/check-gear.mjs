@@ -1,16 +1,20 @@
 import assert from 'node:assert/strict';
 import { createSessionHost } from '../src/session/inputs.js';
-import { ITEMS, isEquipped, levelOf } from '../src/sim/gear.js';
+import { ITEMS, isEquipped, levelOf, gearStats, UNARMED } from '../src/sim/gear.js';
 
 const ids = ['a', 'b', 'c', 'd'];
-const helm = ITEMS.find((item) => item.id === 'helm');
-const sword = ITEMS.find((item) => item.id === 'sword');
+const { helm, sword, greatsword, ring, seal, mail, boots, eye, stone } = Object.fromEntries(
+    ITEMS.map((item) => [item.id, item]),
+);
+const weapons = ITEMS.filter((item) => item.slot === 'weapon');
 const gear = (intent, item, level) => ({ type: 'world', intent, item: item.id, level });
 const craft = gear('forge', helm, -1);
+const forgeSword = gear('forge', sword, -1);
+const forgeGreatsword = gear('forge', greatsword, -1);
 const upgrade = gear('forge', sword, 0);
 const remove = gear('remove', helm, 0);
 const equip = gear('equip', helm, 0);
-const orders = [craft, craft, upgrade, upgrade, remove, equip];
+const orders = [craft, craft, forgeSword, forgeSword, upgrade, upgrade, remove, equip, forgeGreatsword];
 const stop = { type: 'move', x: 0, y: 0 };
 
 function session(source, decide) {
@@ -48,17 +52,87 @@ function step(action, count = 1) {
     }
 }
 const walk = (x, y, count) => step({ type: 'move', x, y }, count);
+function walkToRuins() {
+    walk(1, 0, 16);
+    walk(0, 1, 28);
+    walk(1, 0, 11);
+    walk(0, 1, 10);
+    step(stop, 6);
+    assert.equal(player().place, 'field');
+}
+function returnToVillage() {
+    step({ type: 'input', value: { moveY: 1 } }, 10);
+    step({ type: 'input', value: { moveY: 0 } }, 6);
+    assert.equal(player().place, 'village');
+}
+function checkStats(smith) {
+    const setup = structuredClone(smith);
+    const hero = setup.match.content.world.players[0];
+    hero.bag = { fang: 8, shard: 6, heart: 1 };
+    hero.hp = 70;
+    game.load(setup);
+    for (const item of [mail, boots, eye, stone]) {
+        step(gear('forge', item, -1));
+    }
+    const expected = { power: 0, guard: 0, maxHp: 110, regen: 5, crit: 10 };
+    assert.deepEqual(gearStats(player()), expected);
+    assert.equal(player().hp, 80, 'armor preserves missing health');
+    const worn = game.save();
+    const wounded = structuredClone(worn);
+    wounded.match.content.world.players[0].hp = 1;
+    game.load(wounded);
+    step(gear('remove', mail, 0));
+    assert.equal(player().hp, 1);
+    step(gear('equip', mail, 0));
+    assert.equal(player().hp, 1, 're-equipping armor cannot heal lethal overflow');
+    game.load(worn);
+    walkToRuins();
+    const assertStats = (actor) => {
+        for (const [stat, value] of Object.entries(expected)) {
+            assert.equal(actor[stat], value, stat);
+        }
+        assert.equal(actor.hp, 80);
+    };
+    assertStats(player().battle.hero);
+    step(gear('remove', eye, 0));
+    assert.equal(player().battle.hero.crit, 6);
+    step(gear('remove', stone, 0));
+    assert.equal(player().battle.hero.crit, 0);
+    step(gear('remove', boots, 0));
+    assert.equal(player().battle.hero.regen, 0);
+    step(gear('remove', mail, 0));
+    assert.equal(player().battle.hero.maxHp, 100);
+    assert.equal(player().battle.hero.hp, 70);
+    for (const item of [mail, boots, eye, stone]) {
+        step(gear('equip', item, 0));
+    }
+    assertStats(player().battle.hero);
+    returnToVillage();
+    step({ type: 'challenge' });
+    assertStats(view().battle.hero);
+}
 try {
     const start = game.save();
-    // Supply enough for both transactions and a further upgrade, so stale retries would matter.
-    const bag = { fang: 20, shard: 4, heart: 0 };
+    // Supply enough for forging two weapons, a helmet and a further upgrade, so stale retries would matter.
+    const bag = { fang: 22, shard: 8, heart: 0 };
     start.match.content.world.players[0].bag = bag;
     game.load(start);
+    assert.equal(player().weapon, UNARMED);
+    for (const item of weapons) {
+        assert.equal(levelOf(player(), item), -1);
+        step({ type: 'weapon', weapon: item.weapon });
+        step(gear('equip', item, 0));
+        assert.equal(player().weapon, UNARMED, 'cannot select unowned ' + item.id);
+        const invalid = game.save();
+        invalid.match.content.world.players[0].weapon = item.weapon;
+        assert.equal(game.validate(invalid), false, 'cannot restore an unowned weapon');
+    }
     step(craft);
+    step(forgeSword);
     step(upgrade);
     assert.deepEqual(player().bag, bag);
     assert.equal(levelOf(player(), helm), -1);
-    assert.equal(levelOf(player(), sword), 0);
+    assert.equal(levelOf(player(), sword), -1);
 
     walk(-1, 0, 11);
     walk(0, -1, 28);
@@ -66,8 +140,18 @@ try {
     step(stop);
     assert.equal(view().walk.nearby, 'smith');
     const smith = game.save();
-    const ring = ITEMS.find((item) => item.id === 'ring');
-    const seal = ITEMS.find((item) => item.id === 'seal');
+    checkStats(smith);
+    for (const item of weapons) {
+        const materials = structuredClone(smith);
+        const supply = materials.match.content.world.players[0].bag;
+        Object.assign(supply, { fang: 0, shard: 0, heart: 0 }, item.craft);
+        game.load(materials);
+        step(gear('forge', item, -1));
+        assert.equal(player().weapon, item.weapon);
+        assert.equal(levelOf(player(), item), 0);
+        assert.deepEqual(player().bag, { fang: 0, shard: 0, heart: 0 });
+    }
+    game.load(smith);
     step(gear('forge', ring, -1));
     step(gear('forge', seal, -1));
     assert.ok(isEquipped(player(), ring), 'crafting must not displace worn jewelry');
@@ -87,11 +171,15 @@ try {
         step(action);
         assert.deepEqual(view(), expected[i][0]);
         const events = view().events.filter((event) => event.type === 'world-gear');
-        assert.equal(events.length, i === 1 || i === 3 ? 0 : 1);
-        assert.equal(isEquipped(player(), helm), i !== 4);
+        assert.equal(events.length, action === orders[i - 1] ? 0 : 1);
+        assert.equal(isEquipped(player(), helm), action !== remove);
+        if (action === forgeSword || action === forgeGreatsword) {
+            assert.equal(player().weapon, sword.weapon, 'only fill empty hands when forging a weapon');
+        }
     }
     assert.deepEqual(player().bag, { fang: 2, shard: 4, heart: 0 });
     assert.equal(levelOf(player(), sword), 1);
+    assert.equal(levelOf(player(), greatsword), 0);
     const equipped = player().gear;
     step(gear('forge', sword, 1));
     assert.equal(levelOf(player(), sword), 2);
@@ -101,28 +189,31 @@ try {
     assert.deepEqual(player().bag, { fang: 0, shard: 0, heart: 0 });
     game.load(smith);
     assert.equal(levelOf(player(), helm), -1);
+    assert.equal(levelOf(player(), sword), -1);
+    assert.equal(player().weapon, UNARMED);
     assert.deepEqual(player().bag, bag);
     step(craft);
+    step(forgeSword);
     step(upgrade);
+    step(forgeGreatsword);
     assert.deepEqual(player().gear, equipped);
+    step(gear('remove', sword, 1));
+    assert.equal(player().weapon, UNARMED);
+    step(gear('equip', sword, 1));
+    assert.equal(player().weapon, sword.weapon);
 
-    walk(1, 0, 16);
-    walk(0, 1, 28);
-    walk(1, 0, 11);
-    walk(0, 1, 10);
-    step(stop, 6);
-    assert.equal(player().place, 'field');
+    walkToRuins();
     assert.equal(player().battle.hero.power, 10);
     assert.equal(player().battle.hero.guard, 3);
+    step({ type: 'weapon', weapon: 2 });
+    assert.equal(player().battle.hero.weapon, sword.weapon, 'field rejects unowned spear');
     step(gear('forge', sword, 1));
     assert.deepEqual(player().bag, { fang: 2, shard: 4, heart: 0 });
     step(remove);
     assert.equal(player().battle.hero.guard, 0);
     step(equip);
     assert.equal(player().battle.hero.guard, 3);
-    step({ type: 'input', value: { moveY: 1 } }, 10);
-    step({ type: 'input', value: { moveY: 0 } }, 6);
-    assert.equal(player().place, 'village');
+    returnToVillage();
     assert.deepEqual(player().gear, equipped);
 
     step({ type: 'challenge' });
@@ -130,6 +221,8 @@ try {
     assert.equal(view().battle.hero.guard, 3);
     step(remove);
     assert.deepEqual(player().gear, equipped);
+    step({ type: 'weapon', weapon: 2 });
+    assert.equal(view().battle.hero.weapon, sword.weapon, 'castle rejects unowned spear');
     step({ type: 'weapon', weapon: 1 });
     assert.equal(view().battle.hero.power, 0);
     step({ type: 'weapon', weapon: 0 });
@@ -155,9 +248,15 @@ try {
     game.control('a', { ...cleave, hero: { ...cleave.hero, hp: 1 } });
     game.step();
     assert.equal(player().place, 'dead');
-    assert.equal(player().loss, 24, 'spent and unspent materials count once');
+    assert.equal(player().loss, 30, 'spent and unspent materials count once');
     assert.equal(levelOf(player(), helm), -1);
-    assert.equal(levelOf(player(), sword), 0);
+    assert.equal(levelOf(player(), sword), -1);
+    assert.equal(levelOf(player(), greatsword), -1);
+    assert.equal(player().weapon, UNARMED);
+    step({ type: 'respawn' });
+    step({ type: 'world', intent: 'choose', option: 'shortcut' });
+    assert.equal(player().place, 'village');
+    assert.equal(player().weapon, UNARMED, 'new life must stay unarmed');
     assert.deepEqual(player().bag, { fang: 0, shard: 0, heart: 0 });
     console.log('Gear: smith access, costs, replay, field swaps, castle stats and death passed.');
 } finally {

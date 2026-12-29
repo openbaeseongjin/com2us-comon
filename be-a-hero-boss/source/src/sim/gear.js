@@ -5,17 +5,19 @@ export const MATERIALS = {
     heart: { name: '잉걸 심장', source: '잉걸 바위' },
 };
 
-// Weapon order matches the combat shortcuts. The base kit is always available.
+// Weapon order matches the combat shortcuts. Bare hands have no inventory entry.
+export const UNARMED = 5;
 const weapons = [
-    ['sword', '한손검과 방패'],
-    ['greatsword', '양손검'],
-    ['spear', '창'],
-    ['axe', '도끼'],
-    ['hammer', '망치'],
-].map(([id, name], weapon) => ({
+    ['sword', '한손검과 방패', { fang: 2 }],
+    ['greatsword', '양손검', { shard: 4 }],
+    ['spear', '창', { fang: 2, shard: 2 }],
+    ['axe', '도끼', { fang: 4, heart: 1 }],
+    ['hammer', '망치', { shard: 4, heart: 2 }],
+].map(([id, name, craft], weapon) => ({
     id,
     name,
     weapon,
+    craft,
     slot: 'weapon',
     stat: 'power',
     values: [0, 10, 25, 40, 55, 70],
@@ -27,29 +29,34 @@ function accessory(id, name, slot, stat, values, craft) {
 export const ITEMS = [
     ...weapons,
     accessory('helm', '잿빛 투구', 'head', 'guard', [3, 5, 7], { fang: 2 }),
-    accessory('mail', '파수꾼의 갑옷', 'armor', 'guard', [5, 8, 11], { shard: 4 }),
-    accessory('boots', '늑대 가죽 장화', 'feet', 'guard', [2, 4, 6], { fang: 4 }),
+    accessory('mail', '파수꾼의 갑옷', 'armor', 'maxHp', [10, 15, 20], { shard: 4 }),
+    accessory('boots', '늑대 가죽 장화', 'feet', 'regen', [5, 10, 15], { fang: 4 }),
     accessory('ring', '송곳니 반지', 'charm', 'power', [4, 7, 10], { fang: 4, shard: 2 }),
     accessory('seal', '수호의 인장', 'charm', 'guard', [4, 7, 10], { shard: 2, fang: 2 }),
-    accessory('stone', '잉걸 영혼석', 'soul', 'power', [6, 10, 14], { heart: 1 }),
+    accessory('eye', '매의 눈', 'charm', 'crit', [4, 7, 10], { fang: 4, shard: 2 }),
+    accessory('stone', '잉걸 영혼석', 'soul', 'crit', [6, 10, 14], { heart: 1 }),
 ];
 const catalog = new Map(ITEMS.map((item) => [item.id, item]));
 const slots = Object.keys(SLOTS).filter((slot) => slot !== 'weapon');
 export function createGear() {
     return {
-        levels: Object.fromEntries(ITEMS.map((item) => [item.id, item.craft ? -1 : 0])),
+        levels: Object.fromEntries(ITEMS.map((item) => [item.id, -1])),
         worn: Object.fromEntries(slots.map((slot) => [slot, null])),
     };
 }
+export function ownsWeapon(p, weapon) {
+    return (
+        weapon === UNARMED || (Number.isInteger(weapon) && !!weapons[weapon] && p.gear.levels[weapons[weapon].id] >= 0)
+    );
+}
 export function validGear(gear, weapon) {
     return (
-        Number.isInteger(weapon) &&
-        !!weapons[weapon] &&
         !!gear?.levels &&
         !!gear.worn &&
+        ownsWeapon({ gear }, weapon) &&
         ITEMS.every((item) => {
             const level = gear.levels[item.id];
-            return Number.isInteger(level) && level >= (item.craft ? -1 : 0) && level < item.values.length;
+            return Number.isInteger(level) && level >= -1 && level < item.values.length;
         }) &&
         slots.every((slot) => {
             const id = gear.worn[slot];
@@ -60,21 +67,21 @@ export function validGear(gear, weapon) {
 export const levelOf = (p, item) => p.gear.levels[item.id];
 export const isEquipped = (p, item) =>
     item.slot === 'weapon' ? p.weapon === item.weapon : p.gear.worn[item.slot] === item.id;
-function bonus(p, stat) {
-    let value = 0;
+export function gearStats(p, weapon = p.weapon) {
+    const stats = { power: p.blessing ?? 0, guard: 0, crit: 0, maxHp: 100, regen: 0 };
+    const main = weapons[weapon];
+    if (main && ownsWeapon(p, weapon)) {
+        stats.power += main.values[levelOf(p, main)];
+    }
     for (const slot of slots) {
         const item = catalog.get(p.gear.worn[slot]);
-        if (item?.stat === stat) {
-            value += item.values[levelOf(p, item)];
+        if (item) {
+            stats[item.stat] += item.values[levelOf(p, item)];
         }
     }
-    return value;
+    stats.crit = Math.min(100, stats.crit);
+    return stats;
 }
-export function gearPower(p, weapon = p.weapon) {
-    const item = weapons[weapon];
-    return item.values[levelOf(p, item)] + bonus(p, 'power');
-}
-export const gearGuard = (p) => bonus(p, 'guard');
 // Preserve the value of materials already spent for the death reward.
 export function gearValue(p) {
     let total = 0;
@@ -98,7 +105,7 @@ export function gearActionValid(action) {
         !!item &&
         ['forge', 'equip', 'remove'].includes(action.intent) &&
         Number.isInteger(action.level) &&
-        action.level >= (item.craft ? -1 : 0) &&
+        action.level >= -1 &&
         action.level < item.values.length
     );
 }
@@ -126,8 +133,14 @@ export function changeGear(p, action) {
             p.bag[key] -= n;
         }
         p.gear.levels[item.id]++;
-        if (level < 0 && !p.gear.worn[item.slot]) {
-            p.gear.worn[item.slot] = item.id;
+        if (level < 0) {
+            if (item.slot === 'weapon') {
+                if (p.weapon === UNARMED) {
+                    p.weapon = item.weapon;
+                }
+            } else {
+                p.gear.worn[item.slot] ??= item.id;
+            }
         }
         return true;
     }
@@ -136,10 +149,7 @@ export function changeGear(p, action) {
         return false;
     }
     if (item.slot === 'weapon') {
-        if (remove && p.weapon === 0) {
-            return false;
-        }
-        p.weapon = remove ? 0 : item.weapon;
+        p.weapon = remove ? UNARMED : item.weapon;
     } else {
         p.gear.worn[item.slot] = remove ? null : item.id;
     }

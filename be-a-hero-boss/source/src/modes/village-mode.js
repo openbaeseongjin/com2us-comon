@@ -81,6 +81,7 @@ export class VillageMode {
             this.ui.busy,
             GAME.battle.match?.players?.filter((p) => p.id !== GAME.battle.match.localId),
             GAME.modes.hunt.self?.waitMs ?? 0,
+            GAME.modes.hunt.self?.weapon,
         );
         this.ui.update(this.scene, GAME.records, {
             adventurer: GAME.modes.hunt.self,

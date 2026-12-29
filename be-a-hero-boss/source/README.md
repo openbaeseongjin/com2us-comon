@@ -66,6 +66,10 @@ npm start
 
 `npm run check:session`에 [돌진과 연쇄 충돌](tools/check-rigid-combat.mjs), [무기와 손의 궤적](tools/check-weapon-motion.mjs), [피격 자세](tools/check-physical-pose.mjs) 검사가 포함됩니다.
 
+맨손은 [양손의 위치와 회전](src/sim/weapon-target.js)을 직접 지정하고, 주먹마다 별도의 강체로 접촉을 검사합니다. [맨손 검사](tools/check-fist-motion.mjs)는 거리와 방향을 바꿔 양손이 정해진 시점에 적중하는지 확인합니다. [능력치 검사](tools/check-combat-stats.mjs)는 치명타가 강인도에 영향을 주지 않는지, 되감은 뒤에도 같은 타격에 치명타가 발생하는지 비교합니다.
+
+`npm run check:tempo`로 [무기별 전투 시간](tools/check-tempo.mjs)을 비교합니다. 첫 세 열은 사냥감별 처치 시간(초)이고 나머지는 파수꾼과 72만큼 떨어져 시작해 10초 동안 준 총피해입니다. 기본 입력 간격은 150ms입니다. 평타만, 스매시만, 평타 두 번 뒤 스매시를 시도한 결과와 강화 +5, 입력 간격 100ms와 200ms를 비교합니다. 방어와 무기별 F 기술, 이동을 포함한 한 판의 완주 시간은 별도로 확인합니다.
+
 보스전에서 기술을 선택하면 [동작 신경망](tools/motion/README.md)이 용사와 파수꾼의 관절을 구동합니다. `src/view/battle-motion.js`는 60Hz로 두 골격을 계산합니다. 밀려나는 거리는 강체 충돌 결과에 따라 달라집니다. 무적 시간은 시뮬레이션 틱으로 계산합니다. 브라우저 콘솔에서 `bearoStatus().motion`을 실행하면 두 캐릭터의 현재 동작을 확인할 수 있습니다.
 
 | 위치              | 역할                                                                            |

@@ -1,4 +1,5 @@
 import { weaponAttack } from '../sim/weapons.js';
+import { ownsWeapon, UNARMED } from '../sim/gear.js';
 
 const FAMILIES = [
     [
@@ -10,8 +11,22 @@ const FAMILIES = [
     ['창', '자세 전환', 'M3 29 21 11 M18 10 30 2l-8 12z M15 13l4 4 M13 15l4 4 M5 25l2 2'],
     ['도끼', '광폭화', 'M4 29 25 4 M7 6q8 2 12-3l10 9q-4 6-2 12-8-2-10-10Q9 13 7 6z M14 6l12 12'],
     ['망치', '반동 받기', 'M3 27 16 14l3 3L6 30z M9 8l6-6 15 14-6 7z M12 6l15 14 M19 6l3-3 6 6-3 3'],
+    [
+        '맨손',
+        '순간 가드',
+        'M6 14V8a3 3 0 0 1 6 0V5a3 3 0 0 1 6 0v2a3 3 0 0 1 6 0v3a3 3 0 0 1 5 1v6l-5 8v4H10v-4l-7-7q-1-4 3-4h10q3 5-6 6M12 8v6M18 7v7M24 10v5M10 25h14',
+    ],
 ];
-const KEY_COLOR = ['#93e2ec', '#ffbc79', '#91ddd3', '#ff8268', '#edc077'];
+const KEY_COLOR = ['#93e2ec', '#ffbc79', '#91ddd3', '#ff8268', '#edc077', '#f5dab7'];
+const shortcut = (i) => (i === UNARMED ? 0 : i + 1);
+export const weaponSkill = (i) => FAMILIES[i][1];
+export const weaponIcon = (i) => FAMILIES[i][2];
+export function weaponNotice(player, i) {
+    if (i !== UNARMED && (!player || !ownsWeapon(player, i))) {
+        return FAMILIES[i][0] + ' · 마을 대장간에서 제작하세요';
+    }
+    return '';
+}
 const AIR = ['내려찍기', '관통 베기', '공중 연격'];
 const key = (text) => '<kbd>' + text + '</kbd>';
 const text = (el, v) => {
@@ -24,6 +39,17 @@ const sec = (ms) => (ms / 1000).toFixed(1) + '초';
 
 function action(h) {
     switch (h.weapon) {
+        case UNARMED:
+            if (h.parryFlashMs > 0) {
+                return ['가드 성공', '피해 75% 감소 · 경직 없음', 1];
+            }
+            if (h.parryMs > 0) {
+                return ['가드 중', '정면 공격 피해 75% 감소', 1];
+            }
+            if (h.parryCooldownMs > 0) {
+                return [sec(h.parryCooldownMs), '재사용 대기 중', 1 - h.parryCooldownMs / 720];
+            }
+            return [h.stamina < 20 ? '기력 부족' : '준비', '노란 공격 직전 F · 피해 75% 감소', 1];
         case 1:
             if (h.shoulderMs > 0) {
                 return ['버티는 중', '우클릭을 놓아 모아베기', 1];
@@ -82,6 +108,14 @@ function combo(h, variant, touch, boss) {
     if (h.tiredMs > 0) {
         return '기력 부족';
     }
+    if (h.weapon === UNARMED) {
+        if (h.air) {
+            return '공중 내려찍기';
+        }
+        return h.attack?.heavy
+            ? weaponAttack(h, true, h.reach).name
+            : '잽 → 스트레이트 → 훅 → 연타  ·  ' + (touch ? '스매시' : '우클릭') + ' 어퍼컷';
+    }
     if (h.air === 5 || (h.reach === 7 && h.air === 2)) {
         return '공중 연계  →  ' + weaponAttack(h, true, 7).name;
     }
@@ -127,8 +161,8 @@ export class Arsenal {
         <div class="weapon-dock">
             <div class="weapon-row" role="group" aria-label="무기 선택">${FAMILIES.map(
                 ([name, , path], i) => `
-            <button type="button" class="weapon-item" aria-pressed="false" aria-label="${i + 1} ${name}">
-              ${key(i + 1)}
+            <button type="button" class="weapon-item" aria-pressed="false" aria-label="${shortcut(i)} ${name}">
+              ${key(shortcut(i))}
               <svg aria-hidden="true" viewBox="0 0 32 32" stroke="currentColor" fill="none" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>
               <b>${name}</b>
             </button>`,
@@ -153,28 +187,36 @@ export class Arsenal {
         holder.querySelector('.weapon-tools').append(parts.camera);
     }
 
-    blocked() {
-        this.blockedUntil = performance.now() + 950;
+    blocked(message = '동작이 끝나면 다시 교체하세요') {
+        this.blockedText = message;
+        this.blockedUntil = performance.now() + 1500;
     }
 
-    update(view, variant, touch, sensitivity) {
+    update(view, variant, touch, sensitivity, player) {
         const h = view.hero,
             idx = h.weapon | 0;
+        this.slots.forEach((button, i) => {
+            const notice = weaponNotice(player, i);
+            if (button.title !== notice) {
+                button.title = notice;
+                button.setAttribute('aria-disabled', String(!!notice));
+                button.setAttribute('aria-label', shortcut(i) + ' ' + FAMILIES[i][0] + (notice ? ' 미보유' : ''));
+            }
+        });
         if (this.current !== idx) {
             this.current = idx;
             this.blockedUntil = 0;
             this.slots.forEach((el, i) => el.setAttribute('aria-pressed', String(i === idx)));
             this.holder.style.setProperty('--weapon', KEY_COLOR[idx]);
-            text(this.action, FAMILIES[idx][1]);
-            text(this.touchAction, ['패링', '어깨치기', '전환', '광폭화', '반동'][idx]);
+            text(this.action, weaponSkill(idx));
+            text(this.touchAction, ['패링', '어깨치기', '전환', '광폭화', '반동', '가드'][idx]);
+            this.parts.variant.hidden = idx === UNARMED;
         }
         text(this.parts.variant, (touch ? '공중기 · ' : '6–8 공중기 · ') + AIR[variant - 1] + '  ↻');
         text(this.parts.camera, 'V 보스 보기   C 감도 ' + ['낮음', '기본', '높음'][sensitivity]);
         text(
             this.parts.combo,
-            performance.now() < this.blockedUntil
-                ? '동작이 끝나면 다시 교체하세요'
-                : combo(h, variant, touch, view.boss),
+            performance.now() < this.blockedUntil ? this.blockedText : combo(h, variant, touch, view.boss),
         );
         const [state, hint, amount] = action(h);
         text(this.state, state);

@@ -15,6 +15,7 @@ import {
 import { RESULT_DELAY_MS } from '../sim/runtime.js';
 import { PROBE_BYTES, readProbe } from '../sim/input-probe.js';
 import { Hud, PATTERN_NAMES } from '../ui/hud.js';
+import { weaponNotice } from '../ui/arsenal.js';
 
 /** 표본과 화면의 시계 차이는 재생 속도를 최대 5%씩 바꿔 줄인다. */
 const CLOCK_ADJUSTMENT = 0.05;
@@ -145,6 +146,11 @@ export class BattleMode {
 
     #equip(weapon) {
         if (this.fighting) {
+            const notice = weaponNotice(this.game.modes.hunt.self, weapon);
+            if (notice) {
+                this.hud.arsenal.blocked(notice);
+                return;
+            }
             this.host.send({ type: 'weapon', weapon });
         }
     }
@@ -255,7 +261,15 @@ export class BattleMode {
         const ACTION_DT = VISIBLE_DT - slow * (1 - HIT_STOP_SPEED);
         this.scene.update(VIEW, VISIBLE_DT, ACTION_DT, null);
         CONTROLS.update();
-        this.hud.update(VIEW, RECORDS.displayName, CONTROLS.isTouch(), VISIBLE_DT, this.#variant, this.#sensitivity);
+        this.hud.update(
+            VIEW,
+            RECORDS.displayName,
+            CONTROLS.isTouch(),
+            VISIBLE_DT,
+            this.#variant,
+            this.#sensitivity,
+            this.game.modes.hunt.self,
+        );
         this.hud.placeTexts(this.game.stage.effects.texts, this.game.stage.camera);
     }
 }

@@ -1,6 +1,7 @@
 // 잿빛 마을: 걸어 다니며 말을 걸고, 무덤과 영웅의 기록을 보고, 파수꾼에게 도전하러 갑니다.
 import * as THREE from 'three';
 import { createBattle } from '../sim/core.js';
+import { UNARMED } from '../sim/gear.js';
 import { GATE_WAIT_MS } from '../sim/world-map.js';
 import { EXITS, GRAVE_SLOTS, LANDMARKS, START } from '../sim/village.js';
 import { VillagePeers } from '../view/village-peers.js';
@@ -61,7 +62,6 @@ export class VillageScene {
         STAGE.dress(VILLAGE, ['village', 'villagers', 'hero']);
         STAGE.setLens(CAMERA.fov);
         STAGE.effects.cinematic = false;
-        STAGE.hero.rig.unarmed = false;
         STAGE.hero.wearCloak(0);
         STAGE.hero.silhouette.visible = true;
         STAGE.villagers.forEach((villager, i) => villager.settle(place(VILLAGERS[i].x, VILLAGERS[i].y), FACING_CAMERA));
@@ -104,13 +104,14 @@ export class VillageScene {
     }
 
     /** @param {{ x: number, y: number }} move @param {boolean} busy 창이 열려 있어 장소 표시를 쉬는지 */
-    update(dt, move, busy, peers = [], waitMs = 0) {
+    update(dt, move, busy, peers = [], waitMs = 0, weapon = UNARMED) {
         const { stage: STAGE, village: VILLAGE_NOW } = this;
         STAGE.time.value += dt;
         Object.assign(VILLAGE_NOW, this.walker.frame(dt, move));
         this.nearby = LANDMARKS.find((item) => item.id === VILLAGE_NOW.nearby) ?? null;
         this.#syncHero();
-        STAGE.hero.view.tick(this.#stand, dt);
+        this.#stand.hero.weapon = weapon;
+        STAGE.hero.view.tick(this.#stand, dt, null, true);
         const AT = place(VILLAGE_NOW.x, VILLAGE_NOW.y);
         for (const VILLAGER of STAGE.villagers) {
             VILLAGER.tick(AT, STAGE.time.value, dt);

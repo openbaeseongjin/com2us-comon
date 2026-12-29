@@ -3,6 +3,7 @@ import { createWalkRuntime } from './navigation.js';
 import { InputProbe } from './input-probe.js';
 import { createPhysics } from './physics.js';
 import { canEquip, createBattle, stepBattle, equip } from './core.js';
+import { UNARMED } from './gear.js';
 import { STEP_MS, TICK_TIME, TRAIL_SIZE, TRAIL_TICKS, fillTrail, pushTrail, writeFrame } from './frame.js';
 
 /** 온전한 틱은 시뮬레이션을 멈추고, 남은 시간은 화면에만 반영한다. */
@@ -16,7 +17,7 @@ export function createParticipant(io, { latency = false, clockMs = 0 } = {}) {
     const walking = createWalkRuntime(io);
     let battle = createBattle();
     let variant = 1;
-    let selection = 0;
+    let selection = UNARMED;
     let state = 'title';
     let stateTimeMs = 0;
     let hitStopMs = 0;
@@ -56,9 +57,7 @@ export function createParticipant(io, { latency = false, clockMs = 0 } = {}) {
         battle = createBattle();
         if (gear) {
             selection = gear.weapon;
-            battle.hero.hp = gear.hp;
-            battle.hero.power = gear.power;
-            battle.hero.guard = gear.guard;
+            Object.assign(battle.hero, gear);
         }
         equip(battle.hero, selection);
 
@@ -232,7 +231,7 @@ export function createParticipant(io, { latency = false, clockMs = 0 } = {}) {
         },
         weapon({ weapon, power }) {
             const h = battle.hero;
-            if (!Number.isInteger(weapon) || weapon < 0 || weapon >= 5 || weapon === selection) {
+            if (!Number.isInteger(weapon) || weapon < 0 || weapon > UNARMED || weapon === selection) {
                 return;
             }
             if (state !== 'playing' || !canEquip(h) || hitStopMs) {

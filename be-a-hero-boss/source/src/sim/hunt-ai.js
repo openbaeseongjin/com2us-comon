@@ -1,5 +1,6 @@
 import { deterministicMath as M } from '../../vendor/gamekit/deterministic.js';
 import { GATES, hasLine, regionAt } from './world-map.js';
+import { UNARMED } from './gear.js';
 
 // A small input-only policy for exercising both sides of the world. The same
 // path is usable when a human leaves a hunt. No actor or loot is mutated here.
@@ -54,7 +55,7 @@ export function fieldDecision(tick, seat, view) {
     }
     const goal = home ? gate : (drop ?? target ?? gate);
     const d = distance(goal);
-    const strike = goal === target && d < 76;
+    const strike = goal === target && d < (hero.weapon === UNARMED ? 49 : 76);
     const move = !strike && d > 18;
     return {
         type: 'input',

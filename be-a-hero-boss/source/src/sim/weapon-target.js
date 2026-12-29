@@ -1,5 +1,7 @@
 import { deterministicMath as M } from '../../vendor/gamekit/deterministic.js';
 import { sampleWeapon } from './weapon-network.js';
+import { UNARMED } from './gear.js';
+import { STEP_MS } from './frame.js';
 
 // Input and recovery are time-warped independently around the combat hit window.
 // Columns: first sample, contact, last sample, heading in the capture camera.
@@ -16,7 +18,7 @@ const cuts = [
     [[0, 22, 34, 1.0]],
 ];
 const last = [177, 98, 80, 37, 34];
-export const gripSpacing = [0, -0.14, 0.295, 0.49, -0.275];
+export const gripSpacing = [0, -0.14, 0.295, 0.49, -0.275, 0];
 const planes = [
     [0, 0, 0, 0, 0, 0, 0.24, 0, 0, 0, 0, 0],
     [0, 0.5, -0.73, 1.12, 1.24, 0, 0.08, -0.72, 0.35, 0, -0.18, 0],
@@ -97,9 +99,84 @@ function slerp(a, b, t) {
         second = M.sin(theta * t) / den;
     return a.map((v, i) => v * first + b[i] * second);
 }
+// Lead with the left hand, cross with the right, then hook and alternate.
+// A flurry has one physical strike per damage window, including on a miss.
+export function strikingRight(h, beat) {
+    return h.attack.heavy ? h.reach !== 2 && h.reach !== 5 : (h.chain + beat) % 2 === 0;
+}
+function fists(h, time) {
+    const a = h.attack;
+    const guardUp = h.parryMs || h.parryFlashMs;
+    const bob = M.sin((h.walk ?? 0) * 1.35) * 0.014;
+    let grip = guardUp ? [0.09, 0.6, -0.38] : [0.19, 0.44 + bob, -0.29];
+    let support = guardUp ? [-0.09, 0.6, -0.38] : [-0.2, 0.41 - bob, -0.42];
+    let turn = -0.26,
+        lean = 0.12;
+    const rPole = [0.43, 0.02, -0.13];
+    const lPole = [-0.43, 0.02, -0.13];
+    if (h.air === 2) {
+        // Height survives display interpolation and keeps the downswing tied to landing.
+        const fall = 1 - ease(h.z, 0.1, 1.45);
+        grip = [0.09, mix(0.91, -0.15, fall), mix(-0.14, -0.53, fall)];
+        support = [-grip[0], grip[1], grip[2]];
+        turn = 0;
+        lean = mix(-0.18, 0.85, fall);
+    } else if (a) {
+        const hits = M.max(1, h.strikeHits);
+        // The second punch peaks on the first tick of its own active window.
+        const interval = Math.ceil((h.strikeEnd - h.strikeStart + 1) / (hits * STEP_MS)) * STEP_MS;
+        const beat = clamp(M.floor((time - h.strikeStart) / interval + 0.5), 0, hits - 1);
+        const peak = h.strikeStart + beat * interval;
+        const from = beat ? peak - interval * 0.5 : 0;
+        const until = beat + 1 === hits ? a.durationMs : peak + interval * 0.5;
+        const thrust = ease(time, from, peak) * (1 - ease(time, peak, until));
+        const right = strikingRight(h, beat);
+        const side = right ? 1 : -1;
+        const hook = a.heavy ? h.reach === 5 : h.chain === 3;
+        const hand = right ? grip : support;
+        const strike = blend(hand, [side * 0.055, 0.205, hook ? -0.58 : -0.68], thrust);
+        if (hook) {
+            strike[0] -= 0.29 * M.sin(M.PI * ease(time, from, peak));
+            strike[0] += 0.24 * thrust * ease(time, peak, until);
+            lPole[0] -= 0.18 * thrust;
+            lPole[1] += 0.25 * thrust;
+        } else if (a.heavy && h.reach === 2) {
+            strike[1] -= 0.19 * thrust;
+        } else if (a.heavy && h.reach === 4) {
+            strike[2] += 0.22 * M.sin(M.PI * ease(time, from, peak));
+        } else if (a.heavy) {
+            strike[1] -= 0.38 * M.sin(M.PI * ease(time, from, peak));
+            strike[1] += 0.35 * M.sin(M.PI * ease(time, peak, until));
+        }
+        if (right) {
+            grip = strike;
+        } else {
+            support = strike;
+        }
+        turn = mix(turn, side * 0.68, thrust);
+        lean += thrust * 0.24;
+    }
+    const torsoX = [M.cos(turn), 0, -M.sin(turn)];
+    const torsoY = [0, M.cos(lean), -M.sin(lean)];
+    const local = { grip, support, rPole, lPole, torsoX, torsoY, influence: 1, face: [1, 0, 0], shaft: [0, 1, 0] };
+    const yaw = -(a?.angle ?? h.angle) - M.PI / 2;
+    const c = M.cos(yaw),
+        s = M.sin(yaw);
+    return {
+        local,
+        grip: rotateY(grip, c, s),
+        support: rotateY(support, c, s),
+        face: rotateY(local.face, c, s),
+        shaft: local.shaft,
+    };
+}
+
 // Right hand at the weapon origin. Coordinates are metres from the capsule
 // centre (+Y up, +X and +Z follow the two ground coordinates).
 export function weaponTarget(h, timeMs = h.attack?.timeMs ?? 0) {
+    if (h.weapon === UNARMED) {
+        return fists(h, timeMs);
+    }
     const w = h.weapon ?? 0,
         a = h.attack,
         span = gripSpacing[w],
