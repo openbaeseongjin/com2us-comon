@@ -3,6 +3,7 @@ import { createContent, gameContent } from './content.js';
 import { createAuthoritativeSession } from '../../vendor/gamekit/game-server.js';
 import { STEP_MS } from './frame.js';
 import { createParticipant } from './participant.js';
+import { hashBytes, statelessRandom } from '../../vendor/gamekit/deterministic.js';
 
 const noop = () => {};
 const silent = { emit: noop, publish: noop, emitFrameBoundary: noop };
@@ -57,6 +58,7 @@ export function createMatch({ matchId, ids, output = () => silent, clockMs = 0, 
     const features = createContent(gameContent, ids);
     const accepts = (action) => valid(action) || features.valid(action);
     const slots = new Map();
+    const drawSeed = hashBytes(new TextEncoder().encode(matchId));
     let final, finalSummary, finalCheckpoint;
     let tick = 0,
         winner = null,
@@ -125,7 +127,7 @@ export function createMatch({ matchId, ids, output = () => silent, clockMs = 0, 
             at: at?.x !== undefined ? at : undefined,
         });
     }
-    function apply(slot, action) {
+    function apply(slot, action, requests) {
         const actor = slot.actor;
         const p = adventurer(slot.id);
         if (p.place === 'field' && ['input', 'weapon', 'variant'].includes(action.type)) {
@@ -134,7 +136,9 @@ export function createMatch({ matchId, ids, output = () => silent, clockMs = 0, 
         }
         switch (action.type) {
             case 'challenge':
-                begin(slot);
+                if (actor.state === 'title' && p.place === 'village') {
+                    requests.add(slot);
+                }
                 break;
             case 'respawn':
                 if (actor.state === 'dead') {
@@ -191,6 +195,7 @@ export function createMatch({ matchId, ids, output = () => silent, clockMs = 0, 
         },
         tick(inputs) {
             tick++;
+            const requests = new Set();
             for (const [id, slot] of slots) {
                 slot.events = [];
                 const inbox = inputs.get(id);
@@ -199,7 +204,7 @@ export function createMatch({ matchId, ids, output = () => silent, clockMs = 0, 
                 }
                 for (const { lifeId, action, epoch } of inbox.queue) {
                     if (epoch === slot.epoch && lifeId === slot.lifeId) {
-                        apply(slot, action);
+                        apply(slot, action, requests);
                     }
                 }
                 slot.ackSeq = slot.pending.at(-1)?.seq ?? slot.ackSeq;
@@ -209,18 +214,28 @@ export function createMatch({ matchId, ids, output = () => silent, clockMs = 0, 
                 slot.actor.tick(STEP_MS, clockMs);
                 resolve(slot);
             }
-            features.tick(
-                tick,
-                STEP_MS,
-                (event) => {
-                    for (const slot of slots.values()) {
-                        slot.events.push(structuredClone(event));
-                        slot.sink.emit({ type: 'content', events: [structuredClone(event)] });
-                    }
-                },
-                slots,
-                begin,
-            );
+            const emit = (event) => {
+                for (const slot of slots.values()) {
+                    slot.events.push(structuredClone(event));
+                    slot.sink.emit({ type: 'content', events: [structuredClone(event)] });
+                }
+            };
+            features.tick(tick, STEP_MS, emit, slots, (slot) => requests.add(slot));
+            if (requests.size && !winner) {
+                // Stable seat order regardless of input source, packet order or repeated requests.
+                const candidates = [...slots.values()].filter(
+                    (slot) => requests.has(slot) && adventurer(slot.id).place === 'village',
+                );
+                let selected = candidates[0];
+                if (!challenge && candidates.length > 1) {
+                    const draw = statelessRandom(drawSeed, tick) / 2 ** 32;
+                    selected = candidates[Math.floor(draw * candidates.length)];
+                }
+                const admitted = selected && begin(selected);
+                for (const slot of candidates) {
+                    emit({ type: admitted && slot === selected ? 'world-boss' : 'world-busy', id: slot.id });
+                }
+            }
         },
         snapshot(id) {
             const slot = slots.get(id);

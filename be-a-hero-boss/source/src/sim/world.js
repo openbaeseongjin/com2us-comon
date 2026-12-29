@@ -92,7 +92,7 @@ function waitAt(p, gate, dtMs) {
     p.waitMs = Math.min(GATE_WAIT_MS, p.waitMs + dtMs);
     return p.waitMs === GATE_WAIT_MS;
 }
-function travel(p, slot, world, dtMs, emit, begin) {
+function travel(p, slot, world, dtMs, emit, requestChallenge) {
     const hero = p.battle?.hero;
     const at = slot.actor.location;
     if (p.place === 'village' && !p.pending && slot.actor.state === 'title' && at) {
@@ -102,7 +102,7 @@ function travel(p, slot, world, dtMs, emit, begin) {
             return;
         }
         if (exit.id === 'boss') {
-            emit({ type: begin(slot) ? 'world-boss' : 'world-busy', id: p.id });
+            requestChallenge(slot);
             return;
         }
         slot.actor.command({ type: 'walk', id: slot.walkId });
@@ -190,7 +190,7 @@ export const worldRule = {
             ? ['shortcut', 'treasure'].includes(action.option)
             : action.intent === 'interact';
     },
-    step(world, commands, { tick, dtMs, emit, slots, begin }) {
+    step(world, commands, { tick, dtMs, emit, slots, requestChallenge }) {
         world.tick = tick;
         const { open, players, hunt } = world;
         for (const p of players) {
@@ -260,7 +260,7 @@ export const worldRule = {
             }
         }
         for (const p of players) {
-            travel(p, slots.get(p.id), world, dtMs, emit, begin);
+            travel(p, slots.get(p.id), world, dtMs, emit, requestChallenge);
         }
     },
 };

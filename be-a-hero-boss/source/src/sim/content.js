@@ -28,10 +28,10 @@ export function createContent(modules, ids) {
         get(key) {
             return state[key];
         },
-        tick(tick, dtMs, emit, slots, begin) {
+        tick(tick, dtMs, emit, slots, requestChallenge) {
             for (const [key, rule] of rules) {
                 const actions = inboxes.get(key);
-                rule.step(state[key], actions, { tick, dtMs, ids: seats, emit, slots, begin });
+                rule.step(state[key], actions, { tick, dtMs, ids: seats, emit, slots, requestChallenge });
                 actions.length = 0;
             }
         },

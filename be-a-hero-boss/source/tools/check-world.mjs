@@ -11,6 +11,60 @@ const me = () => view().players[0];
 const act = (intent, params = {}) => ({ type: 'world', intent, ...params });
 const gate = act('enter', { region: 'forest' });
 const go = (x, y) => ({ type: 'move', x, y });
+function checkNorthGate() {
+    const game = createMatch({ matchId: 'draw', ids });
+    const walk = (n, x, y) => {
+        for (let i = 0; i < n; i++) {
+            game.stepInputs(new Map(['a', 'b'].map((id) => [id, [go(x, y)]])));
+        }
+    };
+    try {
+        walk(10, 1, 0);
+        walk(40, 0, -1);
+        walk(10, -1, 0);
+        walk(5, 0, 0);
+        assert.equal(game.summary().challenge, null);
+        const before = game.save();
+        const request = { type: 'challenge' };
+        for (const extra of [[], [request, request]]) {
+            game.load(before);
+            game.stepInputs(
+                new Map([
+                    ['a', [go(0, 0), ...extra]],
+                    ['b', [go(0, 0)]],
+                ]),
+            );
+            assert.equal(game.summary().challenge.playerId, 'b');
+            for (const id of ['a', 'b']) {
+                const view = game.snapshot(id).snapshot;
+                assert.equal(view.state, id === 'b' ? 'playing' : 'title');
+                assert.deepEqual(
+                    view.events.filter((event) => event.id === id),
+                    [{ type: id === 'b' ? 'world-boss' : 'world-busy', id }],
+                );
+            }
+        }
+        game.host('b', { type: 'leave' });
+        walk(7, 0, 0);
+        assert.equal(game.summary().challenge, null);
+        walk(1, 1, 0);
+        walk(6, 0, 0);
+        assert.equal(game.summary().challenge.playerId, 'a');
+        game.load(before);
+        game.stepInputs(
+            new Map([
+                ['a', [go(0, 0)]],
+                ['b', [go(1, 0)]],
+            ]),
+        );
+        game.stepInputs(new Map([['b', [request]]]));
+        assert.equal(game.summary().challenge.playerId, 'a');
+        assert.deepEqual(game.snapshot('b').snapshot.events, [{ type: 'world-busy', id: 'b' }]);
+    } finally {
+        game.close();
+    }
+}
+checkNorthGate();
 const input = (moveX, moveY) => ({ type: 'input', value: { moveX, moveY } });
 function walkToGate() {
     for (let i = 0; i < 16; i++) {

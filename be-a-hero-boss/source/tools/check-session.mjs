@@ -104,12 +104,32 @@ function simulate(seats) {
     }
 }
 const expected = simulate(local);
+function simultaneous(seats) {
+    const action = { type: 'challenge' };
+    const game = createSessionHost({ matchId: online.matchId, seats, decide: () => action });
+    try {
+        for (const { source, id } of [...seats].reverse()) {
+            if (source !== 'ai') {
+                assert.ok(game.send(source, id, action));
+            }
+        }
+        game.step();
+        const views = ids.map((id) => game.snapshot(id).snapshot);
+        assert.equal(views.filter((v) => v.state === 'playing').length, 1);
+        assert.equal(views[0].events.filter((event) => event.type === 'world-busy').length, 3);
+        return sum(views);
+    } finally {
+        game.close();
+    }
+}
+const draw = simultaneous(local);
 for (const seats of [
     online.seats,
     local.map(({ id }) => ({ id, source: 'replay' })),
     local.map(({ id }) => ({ id, source: 'ai' })),
 ]) {
     const history = simulate(seats);
+    assert.equal(simultaneous(seats), draw);
     assert.equal(history.length, expected.length);
     history.forEach((v, i) => assert.equal(v, expected[i], 'first mismatch on tick ' + (i + 1)));
 }
