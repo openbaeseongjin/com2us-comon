@@ -3,8 +3,8 @@ import { createReplicaWorld } from './replica.js';
 
 // Worker boundary: collect local controls, forward opaque packets, and publish
 // predicted poses. Only the confirmed timeline may produce persistent results.
-export function createPeerDriver(io, peer) {
-    const { id, ids } = peer;
+export function createSessionDriver(io, peer) {
+    const { id, ids, local = false, reportMatch = true, manual = false } = peer;
     const actions = [];
     const held = (action) =>
         action?.type === 'input' &&
@@ -32,8 +32,12 @@ export function createPeerDriver(io, peer) {
     const world = createReplicaWorld({
         ...peer,
         publish: (write) => io.publish(write),
+        emitFrameBoundary: (event) => io.emitFrameBoundary(event),
         onConfirm(_tick, summary) {
             confirmed = summary;
+            if (local) {
+                return;
+            }
             if (summary.challenge?.playerId === id && previous !== summary.challenge.id) {
                 previous = summary.challenge.id;
                 joining = false;
@@ -57,6 +61,9 @@ export function createPeerDriver(io, peer) {
             lastStatus = text;
         },
         onInvalid: (reason) => {
+            if (local) {
+                throw new Error(reason);
+            }
             invalid = true;
             emit('peer-failed', reason);
         },
@@ -71,9 +78,26 @@ export function createPeerDriver(io, peer) {
         if (invalid) {
             return;
         }
+        // Only out-of-band controls (offline menus and deterministic test fixtures)
+        // bypass the command stream. Never forward those over the mesh.
+        if (
+            local &&
+            (['pause', 'confirm', 'clear'].includes(m.type) ||
+                (manual && ['arrange', 'start', 'leave'].includes(m.type)) ||
+                (world.ended && m.type === 'leave'))
+        ) {
+            if (m.type !== 'arrange') {
+                actions.length = 0;
+                previousHold = '';
+            }
+            world.control(m);
+            return;
+        }
         switch (m.type) {
             case 'action':
                 enqueue(m.action);
+                break;
+            case 'leave':
                 break;
             case 'peer-data':
                 sync.receive(m.from, m.bytes);
@@ -91,7 +115,13 @@ export function createPeerDriver(io, peer) {
                     }
                 } else if (m.id === walkId) {
                     if (m.move) {
-                        move = { type: 'move', x: m.move.x, y: m.move.y };
+                        move = {
+                            type: 'move',
+                            x: m.move.x,
+                            y: m.move.y,
+                            blockTravel: !!m.move.blockTravel,
+                            lockBoss: !!m.move.lockBoss,
+                        };
                     } else {
                         walkId = null;
                         move = null;
@@ -105,10 +135,16 @@ export function createPeerDriver(io, peer) {
                 break;
             case 'input':
                 // Keep button edges in order; the newest aiming sample replaces a held sample.
-                if (held(actions.at(-1)) && actions.at(-1).value.heavyHeld === m.value.heavyHeld) {
+                if (
+                    !actions.at(-1)?.trace &&
+                    held(actions.at(-1)) &&
+                    actions.at(-1).value.heavyHeld === m.value.heavyHeld
+                ) {
                     actions.pop();
                 }
-                enqueue({ type: 'input', value: m.value });
+                enqueue(
+                    m.trace ? { type: 'input', value: m.value, trace: m.trace } : { type: 'input', value: m.value },
+                );
                 break;
             case 'weapon':
             case 'variant':
@@ -129,7 +165,7 @@ export function createPeerDriver(io, peer) {
         }
         const last = actions.at(-1);
         if (last?.type === 'input') {
-            if (held(last)) {
+            if (!last.trace && held(last)) {
                 hold(actions.pop());
             } else {
                 previousHold = '';
@@ -143,33 +179,36 @@ export function createPeerDriver(io, peer) {
             previousHold = '';
         }
         world.present(now);
-        const players = [];
-        for (const [index, key] of ids.entries()) {
-            const walk = world.snapshot(key).walk;
-            if (!walk) {
-                continue;
-            }
-            if (key === id) {
-                if (walkId !== null) {
-                    io.emit({ type: 'walk', id: walkId, value: walk });
-                }
-            } else {
-                players.push({ ...walk, id: key, seat: index + 1 });
-            }
+        if (!reportMatch) {
+            return;
         }
         const summary = world.summary();
+        const players = [];
+        for (const peer of summary.players) {
+            if (peer.id === id) {
+                if (walkId !== null) {
+                    io.emit({ type: 'walk', id: walkId, value: peer });
+                }
+            } else {
+                players.push(peer);
+            }
+        }
         emit('match', {
             ...summary,
             winner: confirmed?.winner ?? null,
             localId: id,
             seat: ids.indexOf(id) + 1,
             players,
-            net: { ...status, message: lastStatus },
+            net: local ? null : { ...status, message: lastStatus },
         });
     }
     return {
         command,
         run,
+        get ended() {
+            return world.ended;
+        },
+        paint: world.present,
         close() {
             sync.close();
             world.close();

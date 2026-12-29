@@ -106,7 +106,7 @@ export class BattleMode {
         this.scene.reset(this.view);
         this.hud.shown = true;
 
-        if (!this.game.online) {
+        if (!this.game.online && !this.match?.challenge) {
             this.host.send({ type: 'start' });
         }
         this.#changeVariant(this.#variant);

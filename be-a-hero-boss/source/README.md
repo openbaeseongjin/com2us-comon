@@ -41,6 +41,8 @@ npm start
 
 싱글과 4인 매칭 모두 같은 월드를 실행합니다. [콘텐츠 추가와 롤백 검증](tools/fixtures/README.md)에서 새 입력과 상태를 추가하는 방법을 확인하세요.
 
+입력 시점은 [공통 대기열](src/session/inputs.js)의 `INPUT_DELAY_TICKS`에서 정합니다. [세션 실행부](src/session/peer-driver.js)가 두 모드의 입력을 모으고, GameKit의 로컬 또는 온라인 세션이 [같은 월드](src/session/replica.js)를 진행합니다. 네트워크가 끊긴 자리에는 싱글과 같은 AI가 입력을 냅니다. [동일 입력 검사](tools/check-input-unity.mjs)에서 2틱 지연과 조작권 인계 후 복원을 확인합니다.
+
 ### 4인 매칭 실행
 
 게임 서버를 실행한 상태에서 같은 폴더의 다른 터미널로 `npm run signal`을 실행하세요. 같은 기기에서 접속할 때는 게임 창 네 개를 열어 **4인 매칭**을 누릅니다. 버전과 빌드가 같은 네 명이 서로 연결되면 5초 뒤 마을로 들어갑니다.

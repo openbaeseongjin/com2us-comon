@@ -20,8 +20,25 @@ function walkToGate() {
         frame({ a: go(1, 0) });
     }
     assert.equal(match.snapshot('a').snapshot.walk.nearby, 'hunt');
-    frame({ a: gate });
+    for (let i = 0; i < 5; i++) {
+        frame({ a: go(0, 0) });
+    }
+    assert.equal(me().place, 'village');
+    assert.equal(me().waitMs, 250);
+    const partial = match.save();
+    frame({ a: go(1, 0) });
+    assert.equal(me().waitMs, 0);
+    for (let i = 0; i < 5; i++) {
+        frame({ a: go(0, 0) });
+    }
+    assert.equal(me().place, 'village');
+    match.load(partial);
+    frame({ a: go(0, 0) });
     assert.equal(me().place, 'field');
+    for (let i = 0; i < 10; i++) {
+        frame({ a: input(0, 0) });
+    }
+    assert.equal(me().place, 'field', 'arrival must not bounce back');
 }
 const fixture = (change) => {
     const state = match.save();
@@ -32,7 +49,22 @@ function warp(x, y) {
     fixture((world) => Object.assign(world.players[0].battle.hero, { x, y }));
 }
 try {
-    frame({ a: gate });
+    assert.equal(
+        match.receive('a', { matchId: 'world-walk', lifeId: 1, seq: 1, action: gate }),
+        false,
+        'no menu travel',
+    );
+    for (let i = 0; i < 10; i++) {
+        frame({ d: go(0, 1) });
+    }
+    for (let i = 0; i < 7; i++) {
+        frame({ d: { ...go(0, 0), blockTravel: true } });
+    }
+    assert.equal(view().players[3].place, 'village');
+    for (let i = 0; i < 6; i++) {
+        frame({ d: go(0, 0) });
+    }
+    assert.equal(view().players[3].region, 'ruins');
     assert.equal(me().place, 'village', 'must reach a real gate');
     walkToGate();
     assert.equal(me().region, 'forest');
@@ -43,7 +75,15 @@ try {
     }
     assert.equal(me().region, 'ruins');
     assert.ok(me().battle.hero.x > 1650);
-    frame({ a: act('interact') });
+    for (let i = 0; i < 12; i++) {
+        frame({ a: input(0, 1) });
+    }
+    assert.equal(me().place, 'field');
+    for (let i = 0; i < 5; i++) {
+        frame({ a: input(0, 0) });
+    }
+    assert.equal(me().place, 'field');
+    frame({ a: input(0, 0) });
     assert.equal(me().place, 'village');
     walkToGate();
     // The same central wall is used for collision, vision and opening the route.
@@ -109,7 +149,9 @@ try {
         w.players[0].bag.fang = 2;
     });
     warp(GATES[0].x, GATES[0].y);
-    frame({ a: act('interact') });
+    for (let i = 0; i < 6; i++) {
+        frame({ a: input(0, 0) });
+    }
     frame({ a: { type: 'challenge' } });
     const { hero } = match.snapshot('a').snapshot.battle;
     assert.equal(hero.hp, 76);

@@ -26,7 +26,7 @@ export class WalkHost {
     stop() {
         if (this.#move) {
             this.#move = null;
-            this.send({ type: 'walk', id: this.#id, move: { x: 0, y: 0, fast: false } });
+            this.send({ type: 'walk', id: this.#id, move: { x: 0, y: 0, fast: false, blockTravel: true } });
         }
     }
     receive({ id, value }) {
@@ -38,7 +38,14 @@ export class WalkHost {
         this.#elapsedMs = 0;
     }
     frame(dt, move) {
-        if (!this.#move || this.#move.x !== move.x || this.#move.y !== move.y || this.#move.fast !== move.fast) {
+        if (
+            !this.#move ||
+            this.#move.x !== move.x ||
+            this.#move.y !== move.y ||
+            this.#move.fast !== move.fast ||
+            this.#move.blockTravel !== move.blockTravel ||
+            this.#move.lockBoss !== move.lockBoss
+        ) {
             this.#move = { ...move };
             this.send({ type: 'walk', id: this.#id, move: this.#move });
         }

@@ -215,13 +215,13 @@ export class VillageUi {
      * @param {import('../records.js').Records} records
      * @param {{ fade: number, touch: boolean, dt: number }} state fade는 장면이 바뀔 때의 어둠
      */
-    update(scene, records, { adventurer, fade, touch, dt }) {
+    update(scene, records, { adventurer, online, fade, touch, dt }) {
         const { data: DATA, displayName: NAME } = records;
         const HERO = DATA.champion ? `마을의 영웅 ${DATA.champion.name}` : '아직 영웅이 없습니다';
         this.parts.set(
             'round',
             'text',
-            adventurer ? `체력 ${adventurer.hp} · 공격력 +${powerOf(adventurer)}% · 동쪽 사냥터 →` : '안전 지역',
+            adventurer ? `체력 ${adventurer.hp} · 공격력 +${powerOf(adventurer)}% · 숲 →  폐허 ↓` : '안전 지역',
         );
         this.parts.set('name', 'text', NAME);
         this.parts.set('summary', 'text', `무덤 ${DATA.graves.length} · ${HERO}`);
@@ -229,8 +229,9 @@ export class VillageUi {
 
         const { nearby: NEARBY } = scene;
         const { camera: CAMERA } = scene.stage;
-        this.parts.set('prompt', 'hidden', this.busy || !NEARBY);
-        if (NEARBY) {
+        const manual = NEARBY?.action && (!NEARBY.title || (NEARBY.id === 'boss' && DATA.champion && !online));
+        this.parts.set('prompt', 'hidden', this.busy || !manual);
+        if (manual) {
             this.parts.set('prompt', 'text', touch ? NEARBY.action : `E · ${NEARBY.action}`);
         }
         this.parts.set('help', 'hidden', this.busy || touch);
@@ -248,14 +249,15 @@ export class VillageUi {
                 `translate(${UNDER.x.toFixed(1)}px, ${UNDER.y.toFixed(1)}px) translateX(-50%)`,
             );
         }
-        this.#placeLabels(DATA, NEARBY, CAMERA, toScreen(BODY, CAMERA));
+        this.#placeLabels(online ? { ...DATA, champion: null } : DATA, NEARBY, CAMERA, toScreen(BODY, CAMERA));
         this.#showNotice(records, dt);
     }
 
     #subtitleOf(landmark, { champion, graves }) {
         return {
-            boss: champion ? '격파 완료' : '보스 도전 입구',
-            hunt: '준비 중',
+            boss: champion ? '격파 완료' : '멈추면 보스 도전',
+            hunt: '멈추면 입장',
+            ruins: '멈추면 입장',
             monument: champion ? champion.name : '아직 영웅이 없다',
             graves: `${graves.length}개의 기록`,
         }[landmark];
@@ -286,7 +288,7 @@ export class VillageUi {
             const [LEFT, TOP] = [hero.x - HERO_BOX.left * UNIT, hero.y - HERO_BOX.top * UNIT];
             const COVERS_HERO =
                 X < LEFT + HERO_BOX.width * UNIT && X + w > LEFT && Y < TOP + HERO_BOX.height * UNIT && Y + h > TOP;
-            EL.hidden = Y < HEADER_HEIGHT * UNIT || COVERS_HERO || AT.x < -100 || AT.x > innerWidth + 100;
+            EL.hidden = Y < HEADER_HEIGHT * UNIT || COVERS_HERO || X < 0 || X + w > innerWidth || Y + h > innerHeight;
             if (!EL.hidden) {
                 EL.style.transform = `translate(${X.toFixed(1)}px, ${Y.toFixed(1)}px)`;
                 EL.classList.toggle('active', nearby !== null && nearby.id === landmark);

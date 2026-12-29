@@ -1,15 +1,27 @@
 import { createValueCodec, hashBytes } from '../../vendor/gamekit/deterministic.js';
-import { createMatch } from '../sim/match.js';
-import { defaultDecisions } from './inputs.js';
+import { createSessionHost } from './inputs.js';
 
 const codec = createValueCodec({ omitUndefined: true });
 // This bridge knows the seat order, never damage, movement or attack rules.
 // Only a committed tick may publish irreversible events to presentation.
-export function createReplicaWorld({ id, ids, matchId, publish = () => {}, onConfirm = () => {}, onEvent = () => {} }) {
+export function createReplicaWorld({
+    id,
+    ids,
+    matchId,
+    local = false,
+    decide,
+    onInputs,
+    inputDelayTicks,
+    latency = false,
+    emitFrameBoundary = () => {},
+    publish = () => {},
+    onConfirm = () => {},
+    onEvent = () => {},
+}) {
     let tick = 0,
         committed = 0,
         events = [],
-        active = new Set(ids),
+        active = new Set(local ? [id] : ids),
         painting = false;
     const pending = new Map();
     const sink = {
@@ -19,17 +31,33 @@ export function createReplicaWorld({ id, ids, matchId, publish = () => {}, onCon
             }
         },
         emit(event) {
+            if (painting) {
+                onEvent(event);
+                return;
+            }
             if (event.type === 'battle' || event.type === 'content') {
                 events.push(structuredClone(event));
             }
         },
-        emitFrameBoundary() {},
+        emitFrameBoundary(event) {
+            if (local) {
+                emitFrameBoundary(event);
+            }
+        },
     };
-    const match = createMatch({ matchId, ids, output: (key) => (key === id ? sink : null) });
+    const match = createSessionHost({
+        matchId,
+        seats: ids.map((key) => ({ id: key, source: active.has(key) ? 'remote' : 'ai' })),
+        latency,
+        decide,
+        onInputs,
+        inputDelayTicks,
+        output: (key) => (key === id ? sink : null),
+    });
     const snapshot = (key) => match.snapshot(key).snapshot;
-    const save = () => ({ tick, active: ids.filter((key) => active.has(key)), match: match.save() });
+    const save = () => ({ tick, active: ids.filter((key) => active.has(key)), ...match.save() });
     function load(state) {
-        match.load(state.match);
+        match.load(state);
         tick = state.tick;
         active = new Set(state.active);
         events = [];
@@ -39,26 +67,11 @@ export function createReplicaWorld({ id, ids, matchId, publish = () => {}, onCon
             throw new Error('Unexpected input tick ' + next + ' after ' + tick);
         }
         events = [];
-        const peers = new Set(activeIds);
-        const actions = new Map();
-        for (const [seat, key] of ids.entries()) {
-            if (peers.has(key) !== active.has(key)) {
-                match.neutral(key);
-            }
-            if (peers.has(key)) {
-                actions.set(key, inputs.get(key) ?? []);
-            } else {
-                const decision = defaultDecisions(tick, seat, () => snapshot(key), match.state(key));
-                actions.set(key, decision ? [decision] : []);
-            }
-        }
-        active = peers;
-        if (!match.ended) {
-            match.stepInputs(actions);
-        }
+        active = new Set(activeIds);
+        match.stepFrame(inputs, activeIds);
         tick = next;
         if (tick > committed) {
-            pending.set(tick, { events, summary: match.summary() });
+            pending.set(tick, { events, summary: match.summary(false) });
         }
     }
     function confirm(through) {
@@ -76,6 +89,17 @@ export function createReplicaWorld({ id, ids, matchId, publish = () => {}, onCon
     }
     return {
         step,
+        control(message) {
+            painting = true;
+            try {
+                match.control(id, message);
+            } finally {
+                painting = false;
+            }
+        },
+        get ended() {
+            return match.ended;
+        },
         save,
         load,
         confirm,
@@ -85,7 +109,7 @@ export function createReplicaWorld({ id, ids, matchId, publish = () => {}, onCon
             return (
                 !!state &&
                 Number.isSafeInteger(state.tick) &&
-                match.validate(state.match) &&
+                match.validate(state) &&
                 (state.tick === state.match.tick || (state.match.winner && state.tick >= state.match.tick)) &&
                 Array.isArray(state.active) &&
                 new Set(state.active).size === state.active.length &&
@@ -98,7 +122,11 @@ export function createReplicaWorld({ id, ids, matchId, publish = () => {}, onCon
         present(now) {
             painting = true;
             try {
-                match.presentPeer(id, now);
+                if (match.ended && local) {
+                    match.present(id, now);
+                } else {
+                    match.presentPeer(id, now);
+                }
             } finally {
                 painting = false;
             }

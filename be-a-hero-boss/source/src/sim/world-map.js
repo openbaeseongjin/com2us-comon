@@ -40,9 +40,15 @@ export const SPAWNS = [
 export function regionAt(x, y) {
     return REGIONS.find((r) => x >= r.x && x < r.x + r.w && y >= r.y && y <= r.y + r.h)?.id ?? REGIONS.at(-1).id;
 }
+export const GATE_WAIT_MS = 300;
+export const RETURN_WIDTH = 86;
+export const RETURN_FRONT = 50;
+export function returnGate(hero) {
+    return GATES.find((g) => Math.abs(hero.x - g.x) <= RETURN_WIDTH && hero.y >= g.y - RETURN_FRONT);
+}
 export function nearbyField(hero, open) {
     const near = (p, r) => (p.x - hero.x) ** 2 + (p.y - hero.y) ** 2 <= r * r;
-    if (GATES.some((g) => near(g, 138))) {
+    if (returnGate(hero)) {
         return 'village';
     }
     if (open.treasure && !open.claimed && near(CHEST, 100)) {

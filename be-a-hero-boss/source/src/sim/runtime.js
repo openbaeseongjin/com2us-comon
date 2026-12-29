@@ -1,139 +1,90 @@
-// One local host per match. UI, scheduling and clocks stay outside the rules.
-import { createPeerDriver } from '../session/peer-driver.js';
 import { createDeadlineScheduler } from '../../vendor/gamekit/simloop.js';
-import { createSessionHost } from '../session/inputs.js';
+import { createSessionDriver } from '../session/peer-driver.js';
 import { soloSeats } from '../session/roster.js';
+import { createWalkRuntime } from './navigation.js';
 import { STEP_MS, TICK_TIME } from './frame.js';
 
 export const RESULT_DELAY_MS = { dead: 1100, won: 2200 };
-const MAX_CATCH_UP_MS = 100;
 const epochNow = () => performance.timeOrigin + performance.now();
-const player = 'player';
+
+// All playable sessions use the same tick pump, capture queue, GameKit
+// rollback driver and simulation. The ending is a local scene after settlement.
 export function createSimulationRuntime(
     io,
-    { manual = false, latency = false, reportMatch = false, peer = null } = {},
+    { manual = false, latency = false, reportMatch = false, peer = null, inputDelayTicks } = {},
 ) {
-    if (peer) {
-        const driver = createPeerDriver(io, peer);
-        const clock = createDeadlineScheduler({
-            getIntervalMs: () => STEP_MS,
-            maxBacklogTicks: 2,
-            pulse() {
-                driver.run(epochNow());
-            },
-        });
-        clock.start();
-        return {
-            command: driver.command,
-            close() {
-                clock.stop();
-                driver.close();
-            },
-        };
-    }
-    let clockMs = epochNow(),
-        round = 0,
-        walk = null,
-        walkId = 0;
+    let round = 0,
+        clockMs = epochNow(),
+        active = manual || !!peer,
+        ending = false;
+    const aisle = createWalkRuntime(io);
     function open() {
-        return createSessionHost({
-            matchId: 'local-' + ++round,
-            seats: soloSeats(player),
-            clockMs,
-            latency,
-            output: (id) => (id === player ? io : null),
-        });
+        const seats = soloSeats('player');
+        const room = peer ?? { id: seats[0].id, ids: seats.map((s) => s.id), matchId: 'local-' + ++round };
+        return createSessionDriver(io, { ...room, local: !peer, manual, latency, reportMatch, inputDelayTicks });
     }
-    let session = open();
-    let active = manual;
+    let driver = open();
     function run(due) {
         if (!active) {
             return;
         }
+        const now = epochNow();
+        if (!manual && Math.abs(now - clockMs - due * STEP_MS) > 2 * STEP_MS) {
+            clockMs = now - due * STEP_MS;
+        }
         for (let i = 0; i < due; i++) {
             clockMs += STEP_MS;
-            if (walk) {
-                session.send('local', player, walk);
+            if (ending) {
+                aisle.tick(STEP_MS);
+            } else {
+                driver.run(clockMs);
             }
-            session.step(clockMs);
-        }
-        const now = epochNow(),
-            drift = !manual && Math.abs(now - clockMs) > MAX_CATCH_UP_MS;
-        if (drift) {
-            clockMs = now;
-        }
-        session.present(player, clockMs, drift);
-        if (reportMatch && due > 0) {
-            io.emit({ type: 'match', value: { ...session.summary(), localId: player } });
         }
     }
-    const scheduler = createDeadlineScheduler({
+    const clock = createDeadlineScheduler({
         getIntervalMs: () => STEP_MS,
-        maxBacklogTicks: TICK_TIME.ceilTicks(MAX_CATCH_UP_MS),
-        pulse(_time, { due }) {
+        maxBacklogTicks: TICK_TIME.ceilTicks(100),
+        pulse(_timestamp, { due }) {
             run(due);
         },
     });
-    function command(message) {
-        const { type } = message;
-        if (type === 'advance' && manual) {
-            run(message.ticks);
+    function command(m) {
+        if (manual && m.type === 'advance') {
+            run(m.ticks);
             return;
         }
-        if (type === 'arrange' && manual) {
-            session.control(player, message);
-            return;
+        if (m.type === 'walk' && m.scene === 'ending') {
+            ending = true;
         }
-        if (type === 'start' || (type === 'walk' && message.scene === 'village')) {
+        if (m.type === 'walk' && ending) {
+            if (m.scene === 'village') {
+                ending = false;
+            } else {
+                aisle.command(m);
+                return;
+            }
+        }
+        if (m.type === 'start' || (m.type === 'walk' && m.scene === 'village')) {
             if (!active) {
                 clockMs = epochNow();
                 active = true;
             }
-            if (session.ended) {
-                session.close();
-                session = open();
+            if (driver.ended && !peer) {
+                driver.close();
+                driver = open();
             }
-            walk = null;
         }
-        if (type === 'walk') {
-            if (message.scene) {
-                walkId = message.id;
-            } else if (message.id !== walkId) {
-                return;
-            }
-            if (message.move && !session.ended) {
-                walk = { type: 'move', x: message.move.x, y: message.move.y };
-                return;
-            }
-            walk = null;
-        }
-        if (type === 'start' && !manual) {
-            session.send('local', player, { type: 'challenge' });
-            return;
-        }
-        if (type === 'action') {
-            session.send('local', player, message.action);
-            return;
-        }
-        if (type === 'input' || type === 'variant' || type === 'weapon') {
-            session.send('local', player, message);
-            return;
-        }
-        if (['walk', 'start', 'leave', 'confirm', 'pause', 'clear'].includes(type)) {
-            session.control(player, message);
-            return;
-        }
-        throw new Error('알 수 없는 명령: ' + type);
+        driver.command(m);
     }
-    session.present(player, clockMs);
+    driver.paint(clockMs);
     if (!manual) {
-        scheduler.start();
+        clock.start();
     }
     return {
         command,
         close() {
-            scheduler.stop();
-            session.close();
+            clock.stop();
+            driver.close();
         },
     };
 }

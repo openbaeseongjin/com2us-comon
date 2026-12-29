@@ -26,7 +26,7 @@ function action(t, seat) {
         return t >= 19 && (t - 19) % 8 === 0 ? { type: 'move', x: 1, y: 0 } : null;
     }
     if (t === 56) {
-        return { type: 'world', intent: 'enter', region: 'forest' };
+        return { type: 'move', x: 0, y: 0 };
     }
     return tape.get(t);
 }
@@ -39,7 +39,7 @@ const expected = new Map();
 const limit = 157;
 function record() {
     for (let t = 1; t <= limit; t++) {
-        if (t > 56) {
+        if (t > 61) {
             const state = solo.snapshot(hunter).snapshot.content.world;
             const player = state.players[0],
                 monster = state.hunt.monsters.find((m) => m.kind === 'wolf');
@@ -68,7 +68,7 @@ function record() {
             b = solo.snapshot(challenger).snapshot;
         expected.set(t, digest([a, b.battle]));
 
-        if (t === 56) {
+        if (t === 61) {
             assert.equal(a.content.world.players[0].place, 'field');
         }
         if (t === limit) {

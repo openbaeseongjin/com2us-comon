@@ -75,10 +75,13 @@ export class InputProbe {
         delete pending.jump;
     }
 
-    write(bytes) {
+    write(bytes, offset = 0) {
         const data = values(bytes);
         for (const [i, key] of fields.entries()) {
             data[i] = this.stamps[key] ?? 0;
+            if (key === 'moveTick' && data[i]) {
+                data[i] += offset;
+            }
         }
     }
 }

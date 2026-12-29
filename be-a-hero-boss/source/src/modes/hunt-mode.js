@@ -63,6 +63,9 @@ export class HuntMode {
         if (id !== this.id) {
             return;
         }
+        if (type === 'world-busy') {
+            this.say('다른 용사가 도전 중입니다');
+        }
         if (type === 'world-enter') {
             this.#arrival = 'hunt';
         }
@@ -137,10 +140,12 @@ export class HuntMode {
         this.ui.enter();
         this.game.controls.enterBattle();
         this.#region = this.self.region;
-        this.say('V  가까운 적 보기　·　금색 문에서 E  마을로');
+        this.say('금색 문 앞에서 잠시 멈추면 마을로 돌아갑니다');
     }
     exit() {
         this.#active = false;
+        this.#hintMs = 0;
+        this.note.hidden = true;
         this.ui.exit();
         this.scene.exit();
         this.game.controls.leaveBattle();
