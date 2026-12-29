@@ -4,6 +4,5 @@
 
 ## 논의 중
 
-- [두 명이 동시에 마왕에게 도전하면?](match-session.md)
 - [같은 평타와 스매시로 다섯 무기의 손맛을 어떻게 구분할까?](weapon-combos.md)
 - [첫 사냥터와 스펙업 실험에서 무엇을 이어받을까?](hunting-prototype.md)

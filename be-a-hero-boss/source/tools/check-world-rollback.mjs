@@ -79,9 +79,7 @@ function record() {
             assert.ok(players[0].bag.fang > 0);
             assert.ok(hunt.regions.forest.level > 1);
         }
-        confirmedEvents.push(
-            ...a.events.filter((event) => event.type.startsWith('hunt-') || event.type === 'world-enter'),
-        );
+        confirmedEvents.push(...a.events);
     }
 }
 let frame = 0;
@@ -165,6 +163,10 @@ try {
     }
     assert.ok(peers.get(challenger).sync.status().rollbacks > 0);
     assert.ok(confirmedEvents.some((e) => e.type === 'hunt-pickup'));
+    assert.deepEqual(
+        confirmedEvents.filter((e) => e.type === 'world-boss'),
+        [{ type: 'world-boss', id: challenger }],
+    );
     console.log(
         'World replay: solo and four delayed peers agree through tick ' +
             limit +
