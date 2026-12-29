@@ -57,9 +57,13 @@ const PROPS = [
     [958, 318, 6],
 ];
 
+export const EXITS = [
+    { id: 'boss', x: 560, y: 123, radius: 54, title: '잊힌 자의 정원', action: '회차 기록 보기' },
+    { id: 'hunt', x: 1008, y: 395, radius: 62, title: '잿빛 숲', region: 'forest', arrival: { x: 893, y: 395 } },
+    { id: 'ruins', x: 560, y: 668, radius: 43, title: '잉걸 폐허', region: 'ruins', arrival: { x: 560, y: 576 } },
+];
 export const LANDMARKS = [
-    { id: 'boss', x: 560, y: 130, radius: 84, action: '보스 입구 살펴보기' },
-    { id: 'hunt', x: 1012, y: 395, radius: 90, action: '사냥터 입구 살펴보기' },
+    ...EXITS,
     { id: 'monument', x: 560, y: 325, radius: 104, action: '영웅 기록 보기' },
     { id: 'graves', x: 300, y: 420, radius: 82, action: '무덤 기록 보기' },
     { id: 'elder', x: 427, y: 552, radius: 76, action: '마을지기와 대화하기' },

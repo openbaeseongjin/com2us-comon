@@ -118,6 +118,7 @@ function wire(peer, send) {
 }
 
 export function createPeerSync({
+    local = false,
     id,
     ids,
     send,
@@ -132,7 +133,7 @@ export function createPeerSync({
     if (ids.length !== 4 || new Set(ids).size !== 4 || !ids.includes(id)) {
         throw new Error('Four peer identities required');
     }
-    const peers = ids.filter((p) => p !== id);
+    const peers = local ? [] : ids.filter((p) => p !== id);
     const links = new Map(peers.map((p) => [p, wire(p, send)]));
     const last = new Map();
     const room = {
@@ -200,8 +201,10 @@ export function createPeerSync({
         },
     };
     const session = createRoomSession({
-        mode: 'online',
-        room,
+        mode: local ? 'local' : 'online',
+        room: local ? undefined : room,
+        localPlayerId: id,
+        sessionId: String(matchId),
         clock: () => elapsed,
         simulationVersion: version,
         adapter,
@@ -218,14 +221,14 @@ export function createPeerSync({
             peerInterruptMs: 3000,
             peerTimeoutMs: 20000,
         },
-        availability: { mode: 'available', autoTransfer: { enabled: true } },
+        availability: local ? undefined : { mode: 'available', autoTransfer: { enabled: true } },
         onEvent(event) {
             if (event.type === 'rollback') {
                 rollbacks++;
             }
         },
     });
-    const votes = checkpoints(session, peers);
+    const votes = local ? null : checkpoints(session, peers);
     // Never append more actions to a sealed/predicted frame during a stall.
     let lastQueuedTick = -1,
         lastQueuedEpoch = -1;
@@ -282,7 +285,7 @@ export function createPeerSync({
         // the availability vote can remove half the original roster.
         const live = (p) => now - last.get(p) < silenceMs;
         if (
-            1 + peers.filter(live).length < QUORUM ||
+            (!local && 1 + peers.filter(live).length < QUORUM) ||
             (pauseAt !== null && votes.agreement(live) < confirmedTick && !votes.newerMajority(live))
         ) {
             pauseAt ??= now;
@@ -326,7 +329,7 @@ export function createPeerSync({
                 fail('동기화 실패: ' + session.failure.type);
                 return status();
             }
-            if (session.activePlayers.length < QUORUM) {
+            if (!local && session.activePlayers.length < QUORUM) {
                 fail('참가자 과반수에 도달하지 못했습니다.');
                 return status();
             }
@@ -334,8 +337,11 @@ export function createPeerSync({
                 fail('확정한 진행 상태보다 이전 시점으로 돌아갈 수 없습니다.');
                 return status();
             }
-            votes.update();
-            const agreed = Math.min(session.confirmedTick + 1, votes.agreement(live));
+            votes?.update();
+            // GameKit confirms the same completed boundary in both modes. Online
+            // publication must additionally wait for a matching device quorum.
+            const boundary = session.confirmedTick + 1;
+            const agreed = votes ? Math.min(boundary, votes.agreement(live)) : boundary;
             if (!invalid && !session.resimulating && agreed > confirmedTick) {
                 confirmedTick = agreed;
                 world.confirm(confirmedTick);

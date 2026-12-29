@@ -103,9 +103,9 @@ export function createWalkRuntime(io) {
                 session.move = { x: 0, y: 0, fast: false };
             }
         },
-        command({ id, scene, graves, move }) {
+        command({ id, scene, graves, move, at }) {
             if (scene) {
-                session = { id, sim: new Navigation(scene, graves), move: { x: 0, y: 0, fast: false } };
+                session = { id, sim: new Navigation(scene, graves, at), move: { x: 0, y: 0, fast: false } };
                 publish();
             } else if (session?.id === id) {
                 if (move) {

@@ -239,16 +239,16 @@ export class HuntUI {
             }
             this.#drawMap(world, hero, id);
             const near = nearbyField(hero, open);
-            this.prompt.hidden = !near;
+            this.prompt.hidden = near !== 'treasure';
             if (near) {
-                text(this.prompt.lastElementChild, near === 'village' ? '마을 귀환' : '보물 열기');
+                text(this.prompt.lastElementChild, '보물 열기');
             }
             text(this.route, open.shortcut ? '지름길 개방' : '중앙 봉인');
             const gate = GATES.find((g) => g.region === region);
             const meters = Math.round(Math.hypot(hero.x - gate.x, hero.y - gate.y) / 40);
             const bearing = Math.atan2(gate.y - hero.y, gate.x - hero.x);
             const arrow = '→↘↓↙←↖↑↗'[(8 + Math.round((4 * bearing) / Math.PI)) % 8];
-            text(this.home, '마을 ' + arrow + ' ' + meters + 'm');
+            text(this.home, near === 'village' ? '멈추면 귀환' : '마을 ' + arrow + ' ' + meters + 'm');
         }
         this.arsenal.update(battle, battle.variant || 1, document.body.classList.contains('touch'), 1);
         for (const m of hunt.monsters) {

@@ -1,7 +1,8 @@
 // 잿빛 마을: 걸어 다니며 말을 걸고, 무덤과 영웅의 기록을 보고, 파수꾼에게 도전하러 갑니다.
 import * as THREE from 'three';
 import { createBattle } from '../sim/core.js';
-import { GRAVE_SLOTS, LANDMARKS, START } from '../sim/village.js';
+import { GATE_WAIT_MS } from '../sim/world-map.js';
+import { EXITS, GRAVE_SLOTS, LANDMARKS, START } from '../sim/village.js';
 import { VillagePeers } from '../view/village-peers.js';
 import { VILLAGE } from '../view/looks.js';
 import { paintColor } from '../view/paint.js';
@@ -20,8 +21,15 @@ const MARK = { small: 0.62, monument: 1.75, monumentY: 323 };
 
 const label = (landmark, title, x, y, height) => ({ landmark, title, at: place(x, y, height) });
 const LABELS = [
-    label('boss', '잊힌 자의 정원', 560, 93, 4.6),
-    label('hunt', '사냥터 입구', 1024, 395, 3.1),
+    ...EXITS.map((g) =>
+        label(
+            g.id,
+            g.title,
+            g.x - (g.id === 'hunt' ? 57 : 0),
+            g.y + (g.id === 'ruins' ? 63 : 0),
+            g.id === 'boss' ? 4.3 : g.id === 'ruins' ? 0.12 : 2.0,
+        ),
+    ),
     label('monument', '영웅의 기념비', 560, 323, 4.5),
     label('graves', '도전자의 묘지', 178, 334, 1.5),
     label('smith', '대장간', 232, 247, 2.5),
@@ -96,7 +104,7 @@ export class VillageScene {
     }
 
     /** @param {{ x: number, y: number }} move @param {boolean} busy 창이 열려 있어 장소 표시를 쉬는지 */
-    update(dt, move, busy, peers = []) {
+    update(dt, move, busy, peers = [], waitMs = 0) {
         const { stage: STAGE, village: VILLAGE_NOW } = this;
         STAGE.time.value += dt;
         Object.assign(VILLAGE_NOW, this.walker.frame(dt, move));
@@ -111,7 +119,7 @@ export class VillageScene {
             this.#peers ??= new VillagePeers(STAGE);
         }
         this.#peers?.update(dt, peers, VILLAGE_NOW);
-        this.#paint(AT, busy);
+        this.#paint(AT, busy, waitMs);
         this.#focus.lerp(this.#aimFocus(), approach(CAMERA.rate, dt));
         const { camera: VIEW } = STAGE;
         VIEW.quaternion.copy(this.#tilt);
@@ -120,11 +128,29 @@ export class VillageScene {
         STAGE.lights.aimShadow(this.#focus);
     }
 
-    #paint(at, busy) {
+    #paint(at, busy, waitMs) {
         const { paint: PAINT } = this.stage.effects;
         PAINT.begin();
         PAINT.circle(at.setY(0.06), 0.36, 0.41, paintColor(0.8, 0.95, 0.8, 0.3));
-        if (this.nearby && !busy) {
+        for (const gate of EXITS) {
+            const c = place(gate.x, gate.y, 0.075);
+            const radius = gate.radius / 40;
+            const active = this.nearby?.id === gate.id && !busy;
+            const color = gate.id === 'hunt' ? [0.45, 1, 0.79] : gate.id === 'ruins' ? [1, 0.58, 0.31] : [1, 0.84, 0.5];
+            PAINT.circle(c, 0, radius, paintColor(...color, active ? 0.24 : 0.09));
+            PAINT.circle(c, radius - 0.055, radius, paintColor(...color, active ? 0.93 : 0.6));
+            if (active && waitMs > 0) {
+                PAINT.arc(
+                    c,
+                    radius - 0.13,
+                    radius,
+                    -Math.PI / 2,
+                    -Math.PI / 2 + (Math.PI * 2 * waitMs) / GATE_WAIT_MS,
+                    paintColor(1, 1, 0.82, 1),
+                );
+            }
+        }
+        if (this.nearby && !this.nearby.title && !busy) {
             const { id, x, y } = this.nearby;
             const MONUMENT = id === 'monument';
             const RADIUS = MONUMENT ? MARK.monument : MARK.small;

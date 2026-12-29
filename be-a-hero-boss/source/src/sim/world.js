@@ -1,6 +1,7 @@
 import { createBattle, equip } from './core.js';
 import { createHunt, stepHunt } from './hunt.js';
-import { GATES, nearbyField, regionAt } from './world-map.js';
+import { EXITS } from './village.js';
+import { GATES, nearbyField, regionAt, returnGate, GATE_WAIT_MS } from './world-map.js';
 
 const emptyBag = () => ({ fang: 0, shard: 0, heart: 0 });
 export function powerOf(player) {
@@ -79,6 +80,61 @@ function controls(p, action, tick) {
         p.lastInput = tick;
     }
 }
+// A stop is measured on the common clock. A push against a wall is still movement.
+function waitAt(p, gate, dtMs) {
+    if (gate !== p.gate) {
+        p.gate = gate;
+        p.waitMs = 0;
+    }
+    if (!gate || p.waitMs >= GATE_WAIT_MS) {
+        return false;
+    }
+    p.waitMs = Math.min(GATE_WAIT_MS, p.waitMs + dtMs);
+    return p.waitMs === GATE_WAIT_MS;
+}
+function travel(p, slot, world, dtMs, emit, begin) {
+    const hero = p.battle?.hero;
+    const at = slot.actor.location;
+    if (p.place === 'village' && !p.pending && slot.actor.state === 'title' && at) {
+        const exit = EXITS.find((g) => g.id === at.nearby);
+        const stopped = exit && !at.walk && !p.blockTravel && (!p.lockBoss || exit.id !== 'boss');
+        if (!waitAt(p, stopped ? exit.id : null, dtMs)) {
+            return;
+        }
+        if (exit.id === 'boss') {
+            emit({ type: begin(slot) ? 'world-boss' : 'world-busy', id: p.id });
+            return;
+        }
+        slot.actor.command({ type: 'walk', id: slot.walkId });
+        enter(
+            p,
+            GATES.find((g) => g.region === exit.region),
+            world.tick,
+        );
+        emit({ type: 'world-enter', id: p.id, region: p.region });
+    } else if (p.place === 'field' && hero?.hp) {
+        const gate = returnGate(hero);
+        const stopped =
+            gate &&
+            !p.input.moveX &&
+            !p.input.moveY &&
+            !hero.reaction &&
+            !hero.air &&
+            !hero.dodgeMs &&
+            !hero.attack &&
+            !hero.charging &&
+            !hero.parryMs;
+        if (!waitAt(p, stopped ? 'return-' + gate.region : null, dtMs)) {
+            return;
+        }
+        const exit = EXITS.find((e) => e.region === gate.region);
+        Object.assign(p, { hp: hero.hp, place: 'village', region: null, battle: null, input: {} });
+        slot.actor.command({ type: 'walk', id: slot.walkId, scene: 'village', at: exit.arrival, graves: slot.graves });
+        emit({ type: 'world-return', id: p.id });
+    } else {
+        waitAt(p, null, dtMs);
+    }
+}
 export const worldRule = {
     key: 'world',
     validate(value, ids) {
@@ -114,17 +170,19 @@ export const worldRule = {
                 battle: null,
                 input: {},
                 lastInput: 0,
+                gate: null,
+                waitMs: 0,
+                blockTravel: false,
+                lockBoss: false,
             })),
         };
     },
     valid(action) {
-        return action.intent === 'enter'
-            ? GATES.some((g) => g.region === action.region)
-            : action.intent === 'choose'
-              ? ['shortcut', 'treasure'].includes(action.option)
-              : action.intent === 'interact';
+        return action.intent === 'choose'
+            ? ['shortcut', 'treasure'].includes(action.option)
+            : action.intent === 'interact';
     },
-    step(world, commands, { tick, emit, slots }) {
+    step(world, commands, { tick, dtMs, emit, slots, begin }) {
         world.tick = tick;
         const { open, players, hunt } = world;
         for (const p of players) {
@@ -166,29 +224,13 @@ export const worldRule = {
                     slot.actor.command({ type: 'walk', id: slot.walkId, scene: 'village', graves: slot.graves });
                     emit({ type: 'world-return', id });
                 }
-            } else if (action.intent === 'enter') {
-                if (p.place !== 'village' || slot.actor.state !== 'title' || slot.actor.location?.nearby !== 'hunt') {
-                    continue;
-                }
-                const gate = GATES.find((g) => g.region === action.region);
-                slot.actor.command({ type: 'walk', id: slot.walkId });
-                enter(p, gate, tick);
-                emit({ type: 'world-enter', id, region: p.region });
             } else if (action.intent === 'interact' && p.place === 'field') {
                 const hero = p.battle.hero;
                 if (hero.reaction || hero.air || hero.attack) {
                     continue;
                 }
                 const near = nearbyField(hero, open);
-                if (near === 'village') {
-                    p.hp = hero.hp;
-                    p.place = 'village';
-                    p.region = null;
-                    p.battle = null;
-                    p.input = {};
-                    slot.actor.command({ type: 'walk', id: slot.walkId, scene: 'village', graves: slot.graves });
-                    emit({ type: 'world-return', id });
-                } else if (near === 'treasure') {
+                if (near === 'treasure') {
                     open.claimed = true;
                     p.blessing += open.bonus;
                     emit({ type: 'world-treasure', id, bonus: open.bonus });
@@ -208,6 +250,9 @@ export const worldRule = {
             if (h.hp <= 0) {
                 lose(p, 'field', emit);
             }
+        }
+        for (const p of players) {
+            travel(p, slots.get(p.id), world, dtMs, emit, begin);
         }
     },
 };

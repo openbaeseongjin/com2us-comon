@@ -19,8 +19,16 @@ export function fieldDecision(tick, seat, view) {
             const length = M.hypot(x, y);
             return { type: 'move', x: length > 12 ? x / length : 0, y: length > 12 ? y / length : 0 };
         }
-        if (view.walk.nearby === 'hunt') {
-            return { type: 'world', intent: 'enter', region: GATES[seat % GATES.length].region };
+        const target = seat % 2 ? 'ruins' : 'hunt';
+        if (view.walk.nearby === target) {
+            return { type: 'move', x: 0, y: 0 };
+        }
+        if (target === 'ruins') {
+            const dx = 560 - view.walk.x;
+            if (Math.abs(dx) > 12) {
+                return { type: 'move', x: Math.sign(dx), y: 0 };
+            }
+            return { type: 'move', x: 0, y: 1 };
         }
         if (view.walk.x < 680 && view.walk.y > 413) {
             return { type: 'move', x: 0, y: -1 };
@@ -41,8 +49,8 @@ export function fieldDecision(tick, seat, view) {
     const drop = world.hunt.drops.filter((d) => visible(d) && distance(d) < 165).sort(order)[0];
     const gate = GATES.find((g) => g.region === regionAt(hero.x, hero.y));
     const home = (hero.hp < 22 || p.bag.fang + p.bag.shard + p.bag.heart >= 6) && visible(gate);
-    if (home && distance(gate) < 115) {
-        return { type: 'world', intent: 'interact' };
+    if (home && distance(gate) < 39) {
+        return { type: 'input', value: { moveX: 0, moveY: 0 } };
     }
     const goal = home ? gate : (drop ?? target ?? gate);
     const d = distance(goal);

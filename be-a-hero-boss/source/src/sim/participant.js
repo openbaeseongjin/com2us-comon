@@ -40,7 +40,7 @@ export function createParticipant(io, { latency = false, clockMs = 0 } = {}) {
     function publish(timestamp = clockMs, trail = TRAIL) {
         io.publish((bytes) => {
             writeFrame(bytes, { sequence, sampleTimeMs: timestamp, state, stateTimeMs, hitStopMs, battle, trail });
-            probe?.write(bytes);
+            probe?.write(bytes, timestamp - clockMs);
         });
     }
 

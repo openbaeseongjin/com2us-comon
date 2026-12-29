@@ -1,6 +1,4 @@
 // 마을에서 할 수 있는 일: 걷기, 말 걸기, 이름 바꾸기, 기록 보기, 도전하기.
-import { REGIONS } from '../sim/world-map.js';
-import { powerOf } from '../sim/world.js';
 import { clock } from '../records.js';
 import { VillageScene } from '../scenes/village.js';
 import { VillageUi } from '../ui/village-ui.js';
@@ -11,7 +9,7 @@ const NOTICES = {
     elder: {
         eyebrow: '마을지기',
         title: '길을 잃지 마시오.',
-        body: '북쪽은 파수꾼의 정원이고 동쪽은 사냥터로 이어지는 길이오.\n광장 한가운데에는 언젠가 영웅의 이름이 새겨질 것이오.',
+        body: '북쪽은 파수꾼의 정원, 동쪽은 잿빛 숲, 남쪽은 잉걸 폐허요. 문 앞에서 잠시 멈추면 길이 열리오.\n광장 한가운데에는 언젠가 영웅의 이름이 새겨질 것이오.',
     },
     smith: {
         eyebrow: '대장장이',
@@ -63,6 +61,15 @@ export class VillageMode {
 
     frame(dt) {
         const { game: GAME } = this;
+        if (
+            !GAME.online &&
+            GAME.battle.match?.challenge &&
+            GAME.battle.match.challenge.playerId === GAME.battle.match.localId
+        ) {
+            this.ui.close();
+            GAME.go('battle');
+            return;
+        }
         const LEAVING = this.#leavingFor !== null;
         this.#fade = Math.min(1, Math.max(0, this.#fade + (LEAVING ? dt : -dt) * FADE_RATE));
         if (LEAVING && this.#fade === 1) {
@@ -71,12 +78,18 @@ export class VillageMode {
         }
         this.scene.update(
             dt,
-            this.walking ? GAME.controls.move() : STILL,
+            {
+                ...(this.walking ? GAME.controls.move() : STILL),
+                blockTravel: !this.walking || document.hidden,
+                lockBoss: !GAME.online && !!GAME.records.data.champion,
+            },
             this.ui.busy,
             GAME.battle.match?.players?.filter((p) => p.id !== GAME.battle.match.localId),
+            GAME.modes.hunt.self?.waitMs ?? 0,
         );
         this.ui.update(this.scene, GAME.records, {
             adventurer: GAME.modes.hunt.self,
+            online: !!GAME.online,
             fade: this.#fade,
             touch: GAME.controls.isTouch(),
             dt,
@@ -141,11 +154,10 @@ export class VillageMode {
 
     #interact() {
         const { nearby: NEARBY } = this.scene;
-        if (!NEARBY) {
+        if (!NEARBY || !NEARBY.action) {
             return;
         }
         const PANELS = {
-            hunt: () => this.#showFields(),
             boss: () => this.#showGate(),
             graves: () => this.#showGraves(),
             monument: () => this.#showHeroes(),
@@ -157,59 +169,9 @@ export class VillageMode {
         }
     }
 
-    #showFields() {
-        const world = this.game.battle.match?.world;
-        if (!world) {
-            return;
-        }
-        const take = (region) => () => {
-            this.ui.close();
-            this.game.submit({ type: 'world', intent: 'enter', region });
-        };
-        this.#open({
-            eyebrow: '동쪽 관문',
-            title: '어디서 사냥할까?',
-            body:
-                '숲과 폐허는 북쪽과 남쪽 길로 연결됩니다. 사냥터가 강해지면 옆 지역으로 옮겨 보세요.\n' +
-                (world.open.shortcut ? '중앙 지름길이 열렸습니다.' : '중앙 지름길은 용사가 죽을 때 열 수 있습니다.') +
-                ' 마을로 돌아올 땐 금색 문 앞에서 E를 누르세요.',
-            actions: [
-                ...REGIONS.map(({ name, id }, index) => ({
-                    label: name + ' · Lv.' + world.hunt.regions[id].level + ' (' + (index + 1) + ')',
-                    code: 'Digit' + (index + 1),
-                    run: take(id),
-                })),
-                { label: '마을에 남기 (Esc)', code: 'Escape', run: () => this.ui.close() },
-            ],
-        });
-    }
-
     #showGate() {
         const { champion: HERO } = this.game.records.data;
-        const p = this.game.modes.hunt.self;
         if (!HERO || this.game.online) {
-            this.#open({
-                eyebrow: 'THE FIRST GUARDIAN',
-                title: '잊힌 자의 정원',
-                body:
-                    (p ? '현재 체력 ' + p.hp + ' / 100　·　추가 공격력 +' + powerOf(p) + '%\n' : '') +
-                    '잿빛 파수꾼이 기다리고 있습니다.\n돌진과 잿불 낙인은 두 배의 피해를 줍니다.\n체력이 0이 되면 묘지에 이름이 남습니다.',
-                actions: [
-                    {
-                        label: '파수꾼에게 도전 (Enter)',
-                        code: 'Enter',
-                        run: () => {
-                            if (this.game.online) {
-                                this.ui.close();
-                                this.game.battle.host.send({ type: 'start' });
-                            } else {
-                                this.#leave('battle');
-                            }
-                        },
-                    },
-                    { label: '마을에 남기 (Esc)', code: 'Escape', run: () => this.ui.close() },
-                ],
-            });
             return;
         }
         const [BACK, CLOSE] = this.#backActions();

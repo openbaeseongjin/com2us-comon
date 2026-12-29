@@ -7,6 +7,65 @@ const ids = ['A', 'B', 'C', 'D'];
 const split = (from, to) => from < 'C' !== to < 'C';
 const isolateHost = (from, to) => from === 'A' || to === 'A';
 const together = () => false;
+// Passing a non-first seat catches accidental use of the online coordinator
+// or GameKit's default local ID. No startup handshake or dummy packet is due.
+function checkLocal() {
+    const id = ids[2];
+    let current = 0,
+        confirmed = 0;
+    const batches = [];
+    const sync = createPeerSync({
+        local: true,
+        id,
+        ids,
+        matchId: 'local-rollback-test',
+        send() {
+            assert.fail('local session attempted network I/O');
+        },
+        onInvalid: assert.fail,
+        world: {
+            save: () => ({ tick: current }),
+            load(state) {
+                current = state.tick;
+            },
+            step(actions, tick, active) {
+                assert.equal(tick, current + 1);
+                assert.deepEqual(active, [id]);
+                assert.deepEqual([...actions.keys()], [id]);
+                batches.push(actions.get(id));
+                current = tick;
+            },
+            confirm(tick) {
+                assert.equal(tick, confirmed + 1);
+                assert.equal(tick, current);
+                confirmed = tick;
+            },
+        },
+    });
+    try {
+        for (let i = 0; i < 100; i++) {
+            const actions =
+                i % 3 === 1
+                    ? []
+                    : [
+                          { type: 'input', value: { attackPressed: true, moveX: 0.5 } },
+                          { type: 'weapon', weapon: i % 5 },
+                      ];
+            const result = sync.advance(i * STEP_MS, actions);
+            assert.deepEqual(batches[i], actions);
+            assert.equal(batches.length, i + 1);
+            assert.equal(result.tick, i + 1);
+            assert.equal(result.confirmedTick, i + 1);
+            assert.equal(confirmed, i + 1);
+            assert.equal(result.paused, false);
+            assert.equal(result.invalid, false);
+        }
+    } finally {
+        sync.close();
+    }
+}
+checkLocal();
+console.log('Local GameKit: one immediate confirmed step per pulse, all 100 batches preserved.');
 function network({ timeout = 15000 } = {}) {
     const peers = new Map(),
         failures = [],

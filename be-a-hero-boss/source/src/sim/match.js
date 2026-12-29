@@ -116,7 +116,14 @@ export function createMatch({ matchId, ids, output = () => silent, clockMs = 0, 
         if (slot.actor.state === 'dead') {
             leaveBattle(slot);
         }
-        slot.actor.command({ type: 'walk', scene: 'village', id: slot.walkId, graves: slot.graves });
+        const at = slot.actor.location;
+        slot.actor.command({
+            type: 'walk',
+            scene: 'village',
+            id: slot.walkId,
+            graves: slot.graves,
+            at: at?.x !== undefined ? at : undefined,
+        });
     }
     function apply(slot, action) {
         const actor = slot.actor;
@@ -135,7 +142,9 @@ export function createMatch({ matchId, ids, output = () => silent, clockMs = 0, 
                 }
                 break;
             case 'move':
-                if (actor.state === 'title') {
+                if (actor.state === 'title' && p.place === 'village') {
+                    p.blockTravel = !!action.blockTravel;
+                    p.lockBoss = !!action.lockBoss;
                     actor.command({ type: 'walk', id: slot.walkId, move: { x: action.x, y: action.y } });
                 }
                 break;
@@ -210,6 +219,7 @@ export function createMatch({ matchId, ids, output = () => silent, clockMs = 0, 
                     }
                 },
                 slots,
+                begin,
             );
         },
         snapshot(id) {
@@ -471,6 +481,7 @@ export function createMatch({ matchId, ids, output = () => silent, clockMs = 0, 
         receive,
         step,
         stepInputs,
+        accepts,
         presentPeer(id, now) {
             slots.get(id).actor.presentPeer(now);
         },
@@ -492,7 +503,10 @@ export function createMatch({ matchId, ids, output = () => silent, clockMs = 0, 
             neutralField(adventurer(id));
             slot.actor.neutral();
         },
-        summary: () => ({ ...(final ? structuredClone(finalSummary) : summary()), ...projected() }),
+        summary: (includeView = true) => ({
+            ...(final ? structuredClone(finalSummary) : summary()),
+            ...(includeView ? projected() : {}),
+        }),
         snapshot: (id) => (closed ? null : final ? structuredClone(final.get(id) ?? null) : session.snapshot(id)),
         // Only the trusted host may drive scene transitions, presentation or test fixtures.
         // These operations never enter the participant packet decoder.
