@@ -4,5 +4,6 @@
 
 ## 논의 중
 
+- [한 명이 죽어도 한 판은 어떻게 이어질까?](match-session.md)
 - [같은 평타와 스매시로 다섯 무기의 손맛을 어떻게 구분할까?](weapon-combos.md)
 - [첫 사냥터와 스펙업 실험에서 무엇을 이어받을까?](hunting-prototype.md)
