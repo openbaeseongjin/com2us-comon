@@ -136,10 +136,15 @@ export function createBoss(assets, materials, emberLight) {
     const BATCH = createBatch(SOURCE.joints.length);
     for (const [NAME, GROUP] of groupBy(partsOf(SOURCE), ({ material }) => material)) {
         const GLOW = NAME === 'BossEmber' ? EMBER : FLASH;
-        addMesh(BATCH, assets.merge(GROUP, { skinned: true }), materials.create(NAME, GLOW));
+        addMesh(BATCH, assets.merge(GROUP, { skinned: true }), materials.create(NAME, GLOW)).name = NAME;
     }
     const { rig: RIG, group: GROUP } = assemble(SOURCE, BATCH, SOLES.boss);
-    return { group: GROUP, rig: RIG, view: new BossView(RIG, { flash: FLASH, ember: EMBER }, emberLight) };
+    return {
+        source: SOURCE,
+        group: GROUP,
+        rig: RIG,
+        view: new BossView(RIG, { flash: FLASH, ember: EMBER }, emberLight),
+    };
 }
 
 /** 마을지기와 대장장이. 같은 모습이 여럿이면 모양을 함께 씁니다. */

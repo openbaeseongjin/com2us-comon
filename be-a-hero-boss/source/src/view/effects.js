@@ -2,6 +2,8 @@
 // 예고 모양은 전투 규칙(core.js)의 판정 크기를 그대로 씁니다.
 import * as THREE from 'three';
 import { UNARMED } from '../sim/gear.js';
+import { SHADOW_ATTACKS } from '../sim/shadow-combat.js';
+import { markShadow } from './shadow-view.js';
 import { weaponAttack } from '../sim/weapons.js';
 import { SMASH, ATTACKS, BOSS_ATTACKS, PARRY, PARRY_FLASH_MS } from '../sim/core.js';
 import { LIGHT_SCALE } from './lights.js';
@@ -270,7 +272,10 @@ export class Effects {
             dodge: () => this.#dust(AT, 7, 0.3, 1.4, 0.6),
             evade: () => this.#text(above(AT, 2), '회피', TEXT_COLORS.evade, 650),
             parrySuccess: () => {
-                const MIDDLE = place(boss.x, boss.y).add(AT).multiplyScalar(0.5).setY(1.2);
+                const MIDDLE = place(event.bossX ?? boss.x, event.bossY ?? boss.y)
+                    .add(AT)
+                    .multiplyScalar(0.5)
+                    .setY(1.2);
                 this.#sparks(MIDDLE, 34, 11, [1, 0.88, 0.42], 0.06);
                 this.#text(above(AT, 2.2), '패링 성공', TEXT_COLORS.parry, 900, 40);
                 this.#flashAt(MIDDLE, [1, 0.85, 0.45], 8);
@@ -295,6 +300,10 @@ export class Effects {
                     this.#sparks(above(CENTER, 0.2), 48, 9, [1, 0.4, 0.12], 0.1);
                     this.#flashAt(above(CENTER, 1), [1, 0.4, 0.12], 16);
                 }
+            },
+            'shadow-death': () => {
+                this.#sparks(above(AT, 1.1), 32, 5, [0.7, 0.4, 1.0]);
+                this.#dust(AT, 12, 0.5, 2);
             },
             victory: () => {
                 this.#sparks(above(AT, 1.8), 110, 9, [1, 0.78, 0.45], 0.1);
@@ -343,6 +352,14 @@ export class Effects {
         if (view.status !== 'won') {
             if (!this.cinematic) {
                 this.#warning(view.boss);
+                for (const s of view.shadows ?? []) {
+                    if (s.hp > 0) {
+                        markShadow(this.paint, s, view, camera);
+                        if (!s.spawning && !s.reaction) {
+                            this.#warning(s, SHADOW_ATTACKS);
+                        }
+                    }
+                }
             }
             this.#impact(view.boss);
         }
@@ -424,12 +441,12 @@ export class Effects {
         PAINT.arc(place(hero.x, hero.y, 0.05), 0.4, RADIUS, LAST, FIRST, CLEAR, withAlpha(CORE, 0.16 * FADE));
     }
 
-    #warning(boss) {
+    #warning(boss, attacks = BOSS_ATTACKS) {
         const CHARGING = boss.state === 'windup';
         if (!CHARGING && boss.state !== 'active') {
             return;
         }
-        const SPEC = BOSS_ATTACKS[boss.pattern];
+        const SPEC = attacks[boss.pattern];
         const PROGRESS = clamp01(1 - boss.timerMs / boss.durationMs);
         const BASE = SPEC.parryable ? YELLOW : RED;
         const STYLE = {

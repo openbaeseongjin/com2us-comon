@@ -5,7 +5,7 @@ export function createBossPilot({ missEvery = 0 } = {}) {
     let previousTime = -1;
     let releases = 0;
     let active = false;
-    return ({ hero: h, boss: b, timeMs }) => {
+    return ({ hero: h, boss: b, timeMs, shadows }) => {
         const key = { aimBoss: true, moveX: 0, moveY: 0 };
         if (timeMs === previousTime) {
             return { ...key, heavyHeld: !!h.charging };
@@ -17,6 +17,6 @@ export function createBossPilot({ missEvery = 0 } = {}) {
         active = b.state === 'active';
         const miss = !!missEvery && (releases + Number(!active)) % missEvery === 0;
         // Preserve the exact movement vectors of the original benchmark.
-        return bossInput({ hero: h, boss: b }, !miss, Math.hypot);
+        return bossInput({ hero: h, boss: b, shadows }, !miss, Math.hypot);
     };
 }

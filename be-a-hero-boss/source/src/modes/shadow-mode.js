@@ -1,0 +1,117 @@
+import { shadowBlock } from '../sim/shadows.js';
+
+// A new camera on the ongoing fight. Never start, pause or leave the challenger's session.
+export class ShadowMode {
+    walking = false;
+    constructor(game) {
+        this.game = game;
+        this.scene = game.battle.scene;
+    }
+    toggle() {
+        const { current, modes, battle, online, gear, latency } = this.game;
+        const m = battle.match;
+        if (
+            !m?.challenge ||
+            m.winner ||
+            online?.finished ||
+            latency ||
+            gear.active ||
+            m.localId === m.challenge.playerId
+        ) {
+            return;
+        }
+        const leaving = current === this;
+        if (!leaving) {
+            if (!((current === modes.hunt && current.fighting) || (current === modes.village && current.walking))) {
+                return;
+            }
+            const reason = shadowBlock(m.world, modes.hunt.self);
+            if (reason) {
+                modes.hunt.say(reason);
+                return;
+            }
+        }
+        this.game.submit({ type: 'shadow', intent: leaving ? 'leave' : 'join', challengeId: m.challenge.id });
+    }
+    sync() {
+        const { current, battle, modes, online } = this.game;
+        const m = battle.match,
+            p = modes.hunt.self;
+        if (!m || !p || m.winner || online?.finished) {
+            return;
+        }
+        if (p.place === 'shadow' && m.arena?.shadows.some((s) => s.id === m.localId)) {
+            if (current !== this) {
+                this.origin = current === modes.village ? current.status() : null;
+                this.game.go('shadow');
+            }
+        } else if (current === this) {
+            modes.village.returnAt = this.origin;
+            this.game.go(p.place === 'field' ? 'hunt' : 'village');
+            const result = p.shadowResult;
+            if (result) {
+                const reason = { dead: '분신 소멸', timeout: '활동 종료', stopped: '도전자 사망', leave: '용사 복귀' };
+                modes.hunt.say(`${reason[result.reason]} · ${result.hits}회 적중 · 피해 ${result.damage}`);
+            }
+        }
+    }
+    get view() {
+        const m = this.game.battle.match;
+        if (!m?.arena) {
+            return null;
+        }
+        return {
+            ...m.arena,
+            state: 'playing',
+            tick: m.tick,
+            shadowId: m.localId,
+            challengerSeat: m.world.players.findIndex((p) => p.id === m.challenge.playerId),
+        };
+    }
+    enter() {
+        this.scene.enter();
+        const view = this.view;
+        this.lastEvent = view.nextEvent - 1;
+        this.scene.reset(view);
+        this.game.controls.enterBattle();
+    }
+    exit() {
+        this.game.controls.leaveBattle();
+        this.scene.exit();
+    }
+    command(action) {
+        if (action === 'replay' && this.view) {
+            this.scene.faceBoss(this.view);
+        }
+        if (action === 'pause' || action === 'cancel') {
+            this.game.controls.leaveBattle();
+        }
+    }
+    send(input) {
+        const m = this.game.battle.match;
+        if (m?.challenge && !m.winner && !this.game.online?.finished) {
+            this.game.submit({
+                type: 'shadow',
+                intent: 'control',
+                challengeId: m.challenge.id,
+                value: this.scene.relative(input),
+            });
+        }
+    }
+    frame(dt) {
+        const view = this.view;
+        if (!view || this.game.online?.finished) {
+            return;
+        }
+        for (const event of view.events) {
+            if (event.id <= this.lastEvent) {
+                continue;
+            }
+            this.lastEvent = event.id;
+            this.scene.handle(event, view, view);
+            this.game.sound.handle(event);
+        }
+        this.scene.update(view, dt, dt, null);
+        this.game.controls.update();
+    }
+}

@@ -4,6 +4,7 @@ import { createContent, gameContent } from './content.js';
 import { createAuthoritativeSession } from '../../vendor/gamekit/game-server.js';
 import { STEP_MS } from './frame.js';
 import { createParticipant } from './participant.js';
+import { joinShadow, returnShadow, shadowInput, shadowBlock } from './shadows.js';
 import { hashBytes, statelessRandom } from '../../vendor/gamekit/deterministic.js';
 
 const noop = () => {};
@@ -15,6 +16,14 @@ function valid(action) {
         return false;
     }
     switch (action.type) {
+        case 'shadow':
+            return (
+                Number.isSafeInteger(action.challengeId) &&
+                action.challengeId > 0 &&
+                (action.intent === 'join' ||
+                    action.intent === 'leave' ||
+                    (action.intent === 'control' && valid({ type: 'input', value: action.value })))
+            );
         case 'move':
             return number(action.x) && number(action.y);
         case 'challenge':
@@ -67,6 +76,15 @@ export function createMatch({ matchId, ids, output = () => silent, clockMs = 0, 
         serial = 0,
         closed = false;
     const adventurer = (id) => features.get('world').players.find((p) => p.id === id);
+    const arena = () => (challenge ? slots.get(challenge.playerId).actor.arena : null);
+    const arenaView = () => (challenge ? structuredClone(arena()) : null);
+    function endChallenge() {
+        const current = arena();
+        for (const shadow of current.shadows) {
+            returnShadow(features.get('world'), slots.get(shadow.id), current, tick);
+        }
+        challenge = null;
+    }
     function projected() {
         const world = features.get('world');
         const players = [];
@@ -82,6 +100,7 @@ export function createMatch({ matchId, ids, output = () => silent, clockMs = 0, 
             world: structuredClone(world),
             players,
             progress: contender ? slots.get(contender.playerId).actor.progress : null,
+            arena: arenaView(),
         };
     }
     const summary = () => ({
@@ -113,7 +132,7 @@ export function createMatch({ matchId, ids, output = () => silent, clockMs = 0, 
         }
         slot.epoch++;
         if (challenge?.playerId === slot.id) {
-            challenge = null;
+            endChallenge();
         }
         if (slot.actor.state === 'dead') {
             slot.lifeId++;
@@ -133,9 +152,32 @@ export function createMatch({ matchId, ids, output = () => silent, clockMs = 0, 
             at: at?.x !== undefined ? at : undefined,
         });
     }
-    function apply(slot, action, requests) {
+    function apply(slot, action, requests, summons) {
         const actor = slot.actor;
         const p = adventurer(slot.id);
+        if (action.type === 'shadow') {
+            if (action.challengeId !== challenge?.id || slot.id === challenge.playerId) {
+                return;
+            }
+            const current = arena();
+            if (action.intent === 'join' && actor.state === 'title' && !shadowBlock(features.get('world'), p, tick)) {
+                summons.set(slot, p.place);
+            } else if (p.place === 'shadow') {
+                if (action.intent === 'leave') {
+                    returnShadow(features.get('world'), slot, current, tick);
+                } else if (action.intent === 'control') {
+                    shadowInput(
+                        current.shadows.find((s) => s.id === slot.id),
+                        action.value,
+                        tick,
+                    );
+                }
+            }
+            return;
+        }
+        if (p.place === 'shadow') {
+            return;
+        }
         if (p.place === 'field' && ['input', 'weapon', 'variant'].includes(action.type)) {
             features.collect(slot.id, action, 'world');
             return;
@@ -184,7 +226,7 @@ export function createMatch({ matchId, ids, output = () => silent, clockMs = 0, 
             winner = { playerId: slot.id, lifeId: slot.lifeId, tick };
         }
         if (challenge?.playerId === slot.id && (slot.actor.state === 'dead' || slot.actor.state === 'won')) {
-            challenge = null;
+            endChallenge();
         }
     }
     const world = {
@@ -224,6 +266,22 @@ export function createMatch({ matchId, ids, output = () => silent, clockMs = 0, 
         tick(inputs) {
             tick++;
             const requests = new Set();
+            const summons = new Map();
+            const current = arena();
+            const paused = challenge && slots.get(challenge.playerId).actor.state === 'paused';
+            for (const s of current?.shadows ?? []) {
+                if (paused) {
+                    s.spawnUntil++;
+                    s.endTick++;
+                    s.input = {};
+                }
+                s.spawning = tick < s.spawnUntil;
+                if (tick >= s.endTick) {
+                    returnShadow(features.get('world'), slots.get(s.id), current, tick);
+                } else if (tick - s.lastInput > 10 || inputs.get(s.id).expired) {
+                    s.input = {};
+                }
+            }
             for (const [id, slot] of slots) {
                 slot.events = [];
                 const inbox = inputs.get(id);
@@ -232,7 +290,7 @@ export function createMatch({ matchId, ids, output = () => silent, clockMs = 0, 
                 }
                 for (const { lifeId, action, epoch } of inbox.queue) {
                     if (epoch === slot.epoch && lifeId === slot.lifeId) {
-                        apply(slot, action, requests);
+                        apply(slot, action, requests, summons);
                     }
                 }
                 slot.ackSeq = slot.pending.at(-1)?.seq ?? slot.ackSeq;
@@ -249,6 +307,18 @@ export function createMatch({ matchId, ids, output = () => silent, clockMs = 0, 
                 }
             };
             features.tick(tick, STEP_MS, emit, slots, (slot) => requests.add(slot));
+            if (challenge && !paused) {
+                for (const s of current.shadows) {
+                    if (s.hp <= 0) {
+                        returnShadow(features.get('world'), slots.get(s.id), current, tick);
+                    }
+                }
+                for (const [slot, origin] of summons) {
+                    if (adventurer(slot.id).place === origin) {
+                        joinShadow(features.get('world'), slot, current, tick, challenge.id);
+                    }
+                }
+            }
             if (requests.size && !winner) {
                 // Stable seat order regardless of input source, packet order or repeated requests.
                 const candidates = [...slots.values()].filter(
@@ -273,6 +343,7 @@ export function createMatch({ matchId, ids, output = () => silent, clockMs = 0, 
                 id,
                 lifeId: slot.lifeId,
                 ...slot.actor.snapshot(),
+                arena: arenaView(),
                 events: structuredClone(slot.events),
             };
         },
@@ -401,6 +472,39 @@ export function createMatch({ matchId, ids, output = () => silent, clockMs = 0, 
             return false;
         }
         if (saved.challenge && !ids.includes(saved.challenge.playerId)) {
+            return false;
+        }
+        // A hidden body and its controlled shadow must restore as a pair.
+        const visitors = saved.content.world.players.filter((p) => p.place === 'shadow');
+        const shadows = saved.challenge
+            ? saved.slots[ids.indexOf(saved.challenge.playerId)]?.actor?.battle?.shadows
+            : [];
+        if (
+            !Array.isArray(shadows) ||
+            shadows.length !== visitors.length ||
+            shadows.length > 3 ||
+            !visitors.every(
+                (p) =>
+                    p.id !== saved.challenge.playerId &&
+                    p.lastShadowId === saved.challenge.id &&
+                    shadows.some(
+                        (s) =>
+                            s?.id === p.id &&
+                            s.seat === ids.indexOf(p.id) &&
+                            s.shadow === true &&
+                            counter(s.spawnUntil) &&
+                            counter(s.endTick) &&
+                            s.endTick > saved.tick &&
+                            s.spawning === s.spawnUntil > saved.tick &&
+                            counter(s.hits) &&
+                            counter(s.damageDealt) &&
+                            s.hp > 0 &&
+                            Number.isFinite(s.x) &&
+                            Number.isFinite(s.y) &&
+                            valid({ type: 'input', value: s.input }),
+                    ),
+            )
+        ) {
             return false;
         }
         return ids.every((id, i) => {
@@ -551,6 +655,10 @@ export function createMatch({ matchId, ids, output = () => silent, clockMs = 0, 
             const slot = slots.get(id);
             slot.epoch++;
             neutralField(adventurer(id));
+            const s = arena()?.shadows.find((shadow) => shadow.id === id);
+            if (s) {
+                s.input = {};
+            }
             slot.actor.neutral();
         },
         summary: (includeView = true) => ({
@@ -563,6 +671,9 @@ export function createMatch({ matchId, ids, output = () => silent, clockMs = 0, 
         host(id, message) {
             const slot = slots.get(id);
             const actor = slot.actor;
+            if (adventurer(id).place === 'shadow') {
+                return;
+            }
             switch (message.type) {
                 case 'walk':
                     if (message.scene === 'village') {

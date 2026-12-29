@@ -37,7 +37,8 @@ export class VillageMode {
         if (this.game.online || this.game.records.data.nickname) {
             this.#startWalk();
         }
-        const arrival = EXITS.find((exit) => exit.region === this.returnRegion)?.arrival;
+        const arrival = this.returnAt ?? EXITS.find((exit) => exit.region === this.returnRegion)?.arrival;
+        this.returnAt = null;
         this.returnRegion = null;
         this.scene.enter(arrival);
         this.ui.shown = true;

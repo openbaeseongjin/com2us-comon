@@ -259,6 +259,8 @@ export class BattleMode {
         const remainingMs = VIEW.hitStopMs - Math.max(0, now - VIEW.sampleTimeMs);
         const slow = Math.min(VISIBLE_DT, Math.max(0, remainingMs) / 1000);
         const ACTION_DT = VISIBLE_DT - slow * (1 - HIT_STOP_SPEED);
+        VIEW.tick = this.match?.tick;
+        VIEW.shadows = this.match?.arena?.shadows ?? [];
         this.scene.update(VIEW, VISIBLE_DT, ACTION_DT, null);
         CONTROLS.update();
         this.hud.update(

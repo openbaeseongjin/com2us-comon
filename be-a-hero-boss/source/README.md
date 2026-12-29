@@ -60,7 +60,15 @@ npm start
 
 `node tools/check-competition.mjs`를 실행하면 실제 사냥과 제작을 거쳐 북문에 들어간 AI와 승리한 틱을 확인할 수 있습니다. 이어서 입장 직전과 승리 직전을 다시 재생하고, 플레이어가 먼저 들어가 사망하거나 떠났을 때 다음 도전자가 나오는지 검사합니다.
 
-[도전 시점](src/sim/village-ai.js)은 첫 출발부터 지난 시간과 무기 보유 여부로 정합니다. [전투 판단](src/sim/boss-ai.js)은 같은 시점의 용사와 파수꾼 상태만 보고 이동과 행동 입력을 만듭니다. 전투 중 AI가 조작을 넘겨받아도 같은 규칙을 씁니다.
+[도전 시점](src/sim/village-ai.js)은 첫 출발부터 지난 시간과 무기 보유 여부로 정합니다. [도전자 AI](src/sim/boss-ai.js)는 용사와 파수꾼의 상태를 보고 공격하고, 분신이 공격을 예고하면 회피를 시도합니다. 전투 중 AI가 조작을 넘겨받아도 같은 규칙을 씁니다.
+
+### 분신의 개입과 복귀를 수정할 때
+
+[분신 화면](src/modes/shadow-mode.js)은 도전자가 싸우는 전투를 분신의 시점에서 보여 줍니다. [공통 세션](src/sim/match.js)은 소환, 조작, 복귀 입력의 `challengeId`를 현재 도전과 대조합니다. [개입 조건](src/sim/shadows.js)은 사냥터를 한 틱 진행한 뒤 다시 검사합니다. 같은 틱에 몬스터가 용사를 추적하기 시작하면 소환을 막기 위해서입니다.
+
+[분신 전투](src/sim/shadow-combat.js)에서 소환 위치와 활동 시간, 기술별 예고와 판정을 정합니다. [분신 AI](src/sim/shadow-ai.js)는 다른 용사가 이미 개입했다면 도전자와 파수꾼의 남은 체력을 보고 추가 개입을 결정합니다. [같은 전투에 최대 세 명까지](../../docs/prd/shadows.md) 개입할 수 있습니다. [화면 안내](src/ui/shadow-ui.js)는 공통 월드의 소환 가능 여부와 남은 시간을 표시합니다.
+
+변경한 부분에 따라 [소환과 복귀](tools/check-shadows.mjs), [공격과 회피](tools/check-shadow-combat.mjs), [AI 개입](tools/check-shadow-ai.mjs) 검사를 확인하세요.
 
 ### 전투에서 무엇을 물리로 계산하나
 

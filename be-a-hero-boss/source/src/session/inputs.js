@@ -1,5 +1,6 @@
 import { fieldDecision } from '../sim/hunt-ai.js';
 import { bossDecision } from '../sim/boss-ai.js';
+import { shadowDecision } from '../sim/shadow-ai.js';
 import { createMatch } from '../sim/match.js';
 
 export function defaultDecisions(tick, seat, read, state) {
@@ -12,7 +13,8 @@ export function defaultDecisions(tick, seat, read, state) {
     if (state !== 'title') {
         return null;
     }
-    return fieldDecision(tick, seat, read());
+    const view = read();
+    return shadowDecision(seat, view) ?? fieldDecision(tick, seat, view);
 }
 
 // Only this adapter knows who owns an input stream. A transport must bind the

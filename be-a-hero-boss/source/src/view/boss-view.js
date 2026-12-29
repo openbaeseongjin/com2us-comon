@@ -1,4 +1,5 @@
 import { BOSS_HURT_MS } from '../sim/core.js';
+import { alignEnemyBlade } from './enemy-blade.js';
 import * as THREE from 'three';
 import { LIGHT_SCALE } from './lights.js';
 import { PoseWriter } from './rig.js';
@@ -25,8 +26,8 @@ export class BossView {
 
     /**
      * @param {import('./rig.js').CharacterRig} rig
-     * @param {{ flash: { value: import('three').Color }, ember: { value: import('three').Color } }} glow
-     * @param {import('three').PointLight} light
+     * @param {{ flash: { value: import('three').Color }, ember: { value: import('three').Color } }} [glow]
+     * @param {import('three').PointLight} [light]
      */
     constructor(rig, glow, light) {
         this.rig = rig;
@@ -65,13 +66,32 @@ export class BossView {
         let spin = 0;
         if (STATUS === 'won') {
             this.#kneel();
-        } else if (BOSS.parried) {
+        } else if (BOSS.dodgeMs) {
+            const roll = clamp01(1 - BOSS.dodgeMs / 250);
+            this.#writer
+                .offset(0, -0.45, 0.1)
+                .set('body', roll * 360)
+                .set('torso', 36)
+                .set('armR', -56, 36)
+                .set('armL', -60, -36)
+                .set('legR', 52)
+                .set('legL', 68);
+            this.#writer.speed = 55;
+        } else if (BOSS.parried || BOSS.reaction) {
             this.#stagger(view.timeMs / 1000, PROGRESS);
         } else if (BOSS.state !== 'idle') {
             spin = this.#attack(BOSS, PROGRESS);
         }
         turn(0, this.#heading + spin, 0, this.rig.root.quaternion);
-        this.rig.apply(this.#writer, dt);
+        this.rig.apply(
+            this.#writer,
+            dt,
+            BOSS.shadow
+                ? ({ armR, foreR, weapon }) => {
+                      alignEnemyBlade(BOSS, this.rig.root, armR, foreR, weapon, 0.95);
+                  }
+                : undefined,
+        );
         this.#shine(view, PROGRESS, dt);
     }
 
@@ -218,6 +238,9 @@ export class BossView {
     }
 
     #shine({ boss, status, timeMs }, progress, dt) {
+        if (!this.light) {
+            return;
+        }
         const time = timeMs / 1000;
         let wanted = status === 'won' ? 0.03 : EMBER_BY_PHASE[boss.phase];
         if (boss.state === 'windup') {

@@ -13,6 +13,8 @@ import { createSound } from './sound.js';
 import { FilmUi } from './ui/film-ui.js';
 import { GearMenu } from './ui/gear-menu.js';
 import { SoloRace } from './ui/solo-race.js';
+import { ShadowMode } from './modes/shadow-mode.js';
+import { ShadowUI } from './ui/shadow-ui.js';
 import { InputLatency } from './ui/input-latency.js';
 import { fitScreen } from './ui/fit.js';
 import { loadAssets } from './view/assets.js';
@@ -59,6 +61,7 @@ export class Game {
             battle: this.battle,
             village: new VillageMode(this),
             hunt: new HuntMode(this),
+            shadow: new ShadowMode(this),
             intro: new IntroMode(this),
             ending: new EndingMode(this),
         };
@@ -66,15 +69,27 @@ export class Game {
         this.controls = createControls({
             canvas,
             touchLayer: document.querySelector('#touch'),
-            isFighting: () => BATTLE.fighting || (this.modes.hunt.fighting && !this.gear?.active),
+            isFighting: () =>
+                BATTLE.fighting ||
+                this.current === this.modes.shadow ||
+                (this.modes.hunt.fighting && !this.gear?.active),
             scene: BATTLE.scene,
             latency: this.latency,
-            send: (input) => BATTLE.send(input),
-            onCommand: (action) => (action === 'mute' ? this.toggleMute() : this.current?.command(action)),
+            send: (input) => (this.current === this.modes.shadow ? this.modes.shadow.send(input) : BATTLE.send(input)),
+            onCommand: (action) => {
+                if (action === 'mute') {
+                    this.toggleMute();
+                } else if (action === 'shadow') {
+                    this.toggleShadow();
+                } else {
+                    this.current?.command(action);
+                }
+            },
             onGesture: () => sound.unlock(),
         });
         this.gear = new GearMenu(this);
         this.race = new SoloRace(this);
+        this.shadowUI = new ShadowUI(this);
         this.muteButton = document.querySelector('#mute');
         this.muteButton.addEventListener('click', () => this.toggleMute());
         this.#showMute();
@@ -91,7 +106,11 @@ export class Game {
         this.#showMute();
     }
 
-    /** @param {'intro' | 'village' | 'hunt' | 'battle' | 'ending'} name */
+    toggleShadow() {
+        this.modes.shadow.toggle();
+    }
+
+    /** @param {'intro' | 'village' | 'hunt' | 'battle' | 'shadow' | 'ending'} name */
     go(name) {
         this.gear.close(false);
         this.current?.exit();
@@ -105,15 +124,20 @@ export class Game {
     #dressPage() {
         const { classList: CLASSES, dataset: DATA } = document.body;
         DATA.mode = this.#name;
-        CLASSES.toggle('playing', this.battle.fighting || this.modes.hunt.fighting);
+        CLASSES.toggle(
+            'playing',
+            this.battle.fighting || this.modes.hunt.fighting || this.current === this.modes.shadow,
+        );
         CLASSES.toggle('walking', this.current.walking);
     }
 
     frame(dt) {
         this.race.update();
         this.modes.hunt.sync(dt, this.#name);
+        this.modes.shadow.sync();
         this.current.frame(dt);
         this.gear.update();
+        this.shadowUI.update();
         this.#dressPage();
         this.stage.render();
         this.latency?.rendered(this.battle);
