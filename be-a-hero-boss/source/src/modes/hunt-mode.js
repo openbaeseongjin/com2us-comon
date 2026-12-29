@@ -73,6 +73,7 @@ export class HuntMode {
         }
         if (type === 'world-return') {
             this.#arrival = 'village';
+            this.game.modes.village.returnRegion = event.region;
         }
         if (type === 'world-fall' && event.source === 'field') {
             this.game.records.addGrave({ cause: '사냥터에서 전사', timeMs: event.timeMs, bossHealth: 100 });

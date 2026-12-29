@@ -62,7 +62,9 @@ export class BattleScene {
             cos = M.cos(this.yaw);
         const x = input.moveX || 0,
             y = input.moveY || 0;
-        return { ...input, moveX: x * cos - y * sin, moveY: x * sin + y * cos, heading: this.yaw };
+        // W+D has length √2. Rotate a unit vector so neither axis invalidates the entire action.
+        const scale = M.max(1, M.hypot(x, y));
+        return { ...input, moveX: (x * cos - y * sin) / scale, moveY: (x * sin + y * cos) / scale, heading: this.yaw };
     }
 
     enter(fieldLook = null) {

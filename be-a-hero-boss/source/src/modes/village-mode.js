@@ -2,6 +2,7 @@
 import { clock } from '../records.js';
 import { VillageScene } from '../scenes/village.js';
 import { VillageUi } from '../ui/village-ui.js';
+import { EXITS } from '../sim/village.js';
 
 const FADE_RATE = 3;
 const STILL = { x: 0, y: 0 };
@@ -16,6 +17,7 @@ const NOTICES = {
 export class VillageMode {
     #fade = 1;
     #leavingFor = null;
+    returnRegion = null;
 
     /** @param {import('../main.js').Game} game */
     constructor(game) {
@@ -32,7 +34,9 @@ export class VillageMode {
         this.#fade = 1;
         this.#leavingFor = null;
         this.game.walk.enter('village', this.game.records.data.graves.length);
-        this.scene.enter();
+        const arrival = EXITS.find((exit) => exit.region === this.returnRegion)?.arrival;
+        this.returnRegion = null;
+        this.scene.enter(arrival);
         this.ui.shown = true;
         if (!this.game.records.data.nickname) {
             this.#askName();
@@ -79,9 +83,10 @@ export class VillageMode {
                 lockBoss: !GAME.online && !!GAME.records.data.champion,
             },
             this.ui.busy,
-            GAME.battle.match?.players?.filter((p) => p.id !== GAME.battle.match.localId),
+            GAME.battle.match?.players,
             GAME.modes.hunt.self?.waitMs ?? 0,
             GAME.modes.hunt.self?.weapon,
+            GAME.battle.match?.seat,
         );
         this.ui.update(this.scene, GAME.records, {
             adventurer: GAME.modes.hunt.self,

@@ -12,7 +12,7 @@ const weapons = [
     ['greatsword', '양손검', { shard: 4 }],
     ['spear', '창', { fang: 2, shard: 2 }],
     ['axe', '도끼', { fang: 4, heart: 1 }],
-    ['hammer', '망치', { shard: 4, heart: 2 }],
+    ['hammer', '망치', { shard: 2, heart: 1 }],
 ].map(([id, name, craft], weapon) => ({
     id,
     name,

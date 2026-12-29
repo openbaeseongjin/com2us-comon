@@ -104,7 +104,7 @@ export class VillageScene {
     }
 
     /** @param {{ x: number, y: number }} move @param {boolean} busy 창이 열려 있어 장소 표시를 쉬는지 */
-    update(dt, move, busy, peers = [], waitMs = 0, weapon = UNARMED) {
+    update(dt, move, busy, peers = [], waitMs = 0, weapon = UNARMED, seat) {
         const { stage: STAGE, village: VILLAGE_NOW } = this;
         STAGE.time.value += dt;
         Object.assign(VILLAGE_NOW, this.walker.frame(dt, move));
@@ -119,7 +119,7 @@ export class VillageScene {
         if (peers.length) {
             this.#peers ??= new VillagePeers(STAGE);
         }
-        this.#peers?.update(dt, peers, VILLAGE_NOW);
+        this.#peers?.update(dt, peers, VILLAGE_NOW, seat);
         this.#paint(AT, busy, waitMs);
         this.#focus.lerp(this.#aimFocus(), approach(CAMERA.rate, dt));
         const { camera: VIEW } = STAGE;
