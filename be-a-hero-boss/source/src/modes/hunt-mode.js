@@ -109,7 +109,7 @@ export class HuntMode {
             if (this.panel.hidden || this.panel.dataset.key !== key) {
                 this.panel.dataset.key = key;
                 this.panel.innerHTML =
-                    '<section><small>용사의 유산</small><h2>다음 용사에게 남길 것</h2><p>모은 재료를 잃었습니다. 선택한 길이나 보물은 모두에게 열립니다.</p></section>';
+                    '<section><small>용사의 유산</small><h2>다음 용사에게 남길 것</h2><p>모은 재료와 제작 장비, 강화 단계를 잃었습니다. 선택한 길이나 보물은 모두에게 열립니다.</p></section>';
                 const add = (choice, label) => {
                     const button = document.createElement('button');
                     button.textContent = label;

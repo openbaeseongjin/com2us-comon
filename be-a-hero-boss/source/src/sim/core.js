@@ -2,6 +2,23 @@ import { contactOf, pressure, stagger } from './contacts.js';
 import { diskHits, sectorHits, sweptHits, waveHits } from './attack-shapes.js';
 import { deterministicMath as M } from '../../vendor/gamekit/deterministic.js';
 import { weaponAttack } from './weapons.js';
+
+export function canEquip(h) {
+    return !(
+        h.attack ||
+        h.recoveryMs ||
+        h.charging ||
+        h.reaction ||
+        h.hurtMs ||
+        h.air ||
+        h.landingMs ||
+        h.dodgeMs ||
+        h.parryMs ||
+        h.parryRecoveryMs ||
+        h.shoulderMs
+    );
+}
+
 export function equip(h, weapon = 0) {
     Object.assign(h, {
         weapon,
@@ -181,6 +198,8 @@ function createBattle() {
             radius: 12,
             hp: 100,
             maxHp: 100,
+            guard: 0,
+            power: 0,
             stamina: 100,
             angle: -M.PI / 2,
             attack: null,
@@ -277,7 +296,7 @@ function hurtHero(battle, amount, source, boss = battle.boss) {
     if (battle.status !== 'fighting' || hero.invulnerableMs > 0 || hero.reaction) {
         return false;
     }
-    const damage = M.min(hero.hp, amount);
+    const damage = M.min(hero.hp, M.max(1, M.round((amount * (100 - hero.guard)) / 100)));
     hero.hp -= damage;
     const hit =
         contactOf(boss, hero) ??

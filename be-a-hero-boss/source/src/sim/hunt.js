@@ -287,7 +287,6 @@ function strike(m, hunter, open, emit, impacts) {
             monster: m.id,
             x: h.x,
             y: h.y,
-            damage: m.damage,
         });
     }
 }

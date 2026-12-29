@@ -1,27 +1,37 @@
-import { createBattle, equip } from './core.js';
+import { canEquip, createBattle, equip } from './core.js';
+import { changeGear, createGear, gearActionValid, gearGuard, gearPower, gearValue, validGear } from './gear.js';
 import { createHunt, stepHunt, saveHunt, loadHunt, disposeHunt } from './hunt.js';
 import { EXITS } from './village.js';
 import { GATES, nearbyField, regionAt, returnGate, GATE_WAIT_MS } from './world-map.js';
 
 const emptyBag = () => ({ fang: 0, shard: 0, heart: 0 });
-export function powerOf(player) {
-    const { fang, shard, heart } = player.bag;
-    return Math.min(25, fang + shard + heart * 2) + player.blessing;
+export function powerOf(player, weapon = player.weapon) {
+    return gearPower(player, weapon) + player.blessing;
+}
+function syncGear(p) {
+    const hero = p.battle.hero;
+    if (hero.weapon !== p.weapon) {
+        equip(hero, p.weapon);
+    }
+    hero.power = powerOf(p);
+    hero.guard = gearGuard(p);
 }
 function enter(p, gate, tick) {
     const battle = createBattle();
-    equip(battle.hero, p.weapon);
-    Object.assign(battle.hero, { x: gate.x, y: gate.y - 100, hp: p.hp, angle: -Math.PI / 2, power: powerOf(p) });
+    Object.assign(battle.hero, { x: gate.x, y: gate.y - 100, hp: p.hp, angle: -Math.PI / 2 });
     Object.assign(p, { place: 'field', battle, input: {}, lastInput: tick, region: gate.region });
+    syncGear(p);
 }
 function lose(p, source, emit) {
     const timeMs = p.battle?.timeMs ?? 0;
-    const value = p.bag.fang + p.bag.shard + 2 * p.bag.heart;
+    const value = p.bag.fang + p.bag.shard + 2 * p.bag.heart + gearValue(p);
     Object.assign(p, {
         place: 'dead',
         pending: true,
         loss: value,
         bag: emptyBag(),
+        gear: createGear(),
+        weapon: 0,
         blessing: 0,
         hp: 100,
         input: {},
@@ -53,20 +63,26 @@ export function neutralField(p) {
         h.charging = h.chargeMs = h.parryBufferMs = h.dodgeBufferMs = 0;
     }
 }
+function manageGear(p, actor, action, emit) {
+    if (p.pending || actor.state !== 'title') {
+        return;
+    }
+    if (action.intent === 'forge') {
+        if (p.place !== 'village' || actor.location?.nearby !== 'smith') {
+            return;
+        }
+    } else if (p.place !== 'village' && !(p.place === 'field' && p.battle.hero.hp && canEquip(p.battle.hero))) {
+        return;
+    }
+    if (changeGear(p, action)) {
+        emit({ type: 'world-gear', id: p.id, item: action.item, intent: action.intent });
+    }
+}
 function controls(p, action, tick) {
     const hero = p.battle.hero;
     if (action.type === 'weapon') {
-        if (
-            !hero.attack &&
-            !hero.dodgeMs &&
-            !hero.recoveryMs &&
-            !hero.reaction &&
-            !hero.charging &&
-            !hero.air &&
-            p.weapon !== action.weapon
-        ) {
+        if (canEquip(hero) && p.weapon !== action.weapon) {
             p.weapon = action.weapon;
-            equip(hero, p.weapon);
         }
     } else if (action.type === 'variant') {
         p.battle.variant = action.n;
@@ -151,7 +167,8 @@ export const worldRule = {
             value.players.every(
                 (p, i) =>
                     p.id === ids[i] &&
-                    p.bag &&
+                    ['fang', 'shard', 'heart'].every((k) => Number.isSafeInteger(p.bag?.[k]) && p.bag[k] >= 0) &&
+                    validGear(p.gear, p.weapon) &&
                     ['village', 'castle', 'field', 'dead'].includes(p.place) &&
                     (p.place !== 'field' || !!p.battle?.hero),
             ) &&
@@ -171,6 +188,7 @@ export const worldRule = {
                 region: null,
                 hp: 100,
                 weapon: 0,
+                gear: createGear(),
                 bag: emptyBag(),
                 blessing: 0,
                 loss: 0,
@@ -188,7 +206,7 @@ export const worldRule = {
     valid(action) {
         return action.intent === 'choose'
             ? ['shortcut', 'treasure'].includes(action.option)
-            : action.intent === 'interact';
+            : action.intent === 'interact' || gearActionValid(action);
     },
     step(world, commands, { tick, dtMs, emit, slots, requestChallenge }) {
         world.tick = tick;
@@ -216,6 +234,8 @@ export const worldRule = {
                 if (p.place === 'field') {
                     controls(p, action, tick);
                 }
+            } else if (gearActionValid(action)) {
+                manageGear(p, slot.actor, action, emit);
             } else if (action.intent === 'choose') {
                 if (!p.pending) {
                     continue;
@@ -246,11 +266,13 @@ export const worldRule = {
             }
         }
         const hunters = players.filter((p) => p.place === 'field');
+        for (const p of hunters) {
+            syncGear(p);
+        }
         stepHunt(hunt, hunters, tick, emit, open);
         for (const p of hunters) {
             const h = p.battle.hero;
             p.hp = h.hp;
-            h.power = powerOf(p);
             p.region = regionAt(h.x, h.y);
             for (const k of ['attackPressed', 'heavyPressed', 'parryPressed', 'jump', 'dodge']) {
                 p.input[k] = false;

@@ -11,6 +11,7 @@ import { VillageMode } from './modes/village-mode.js';
 import { Records } from './records.js';
 import { createSound } from './sound.js';
 import { FilmUi } from './ui/film-ui.js';
+import { GearMenu } from './ui/gear-menu.js';
 import { InputLatency } from './ui/input-latency.js';
 import { fitScreen } from './ui/fit.js';
 import { loadAssets } from './view/assets.js';
@@ -64,13 +65,14 @@ export class Game {
         this.controls = createControls({
             canvas,
             touchLayer: document.querySelector('#touch'),
-            isFighting: () => BATTLE.fighting || this.modes.hunt.fighting,
+            isFighting: () => BATTLE.fighting || (this.modes.hunt.fighting && !this.gear?.active),
             scene: BATTLE.scene,
             latency: this.latency,
             send: (input) => BATTLE.send(input),
             onCommand: (action) => (action === 'mute' ? this.toggleMute() : this.current?.command(action)),
             onGesture: () => sound.unlock(),
         });
+        this.gear = new GearMenu(this);
         this.muteButton = document.querySelector('#mute');
         this.muteButton.addEventListener('click', () => this.toggleMute());
         this.#showMute();
@@ -89,6 +91,7 @@ export class Game {
 
     /** @param {'intro' | 'village' | 'hunt' | 'battle' | 'ending'} name */
     go(name) {
+        this.gear.close(false);
         this.current?.exit();
         this.#name = name;
         this.current = this.modes[name];
@@ -107,6 +110,7 @@ export class Game {
     frame(dt) {
         this.modes.hunt.sync(dt, this.#name);
         this.current.frame(dt);
+        this.gear.update();
         this.#dressPage();
         this.stage.render();
         this.latency?.rendered(this.battle);

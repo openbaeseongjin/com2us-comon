@@ -210,7 +210,7 @@ try {
     frame({ a: { type: 'challenge' } });
     const { hero } = match.snapshot('a').snapshot.battle;
     assert.equal(hero.hp, 76);
-    assert.equal(hero.power, 16);
+    assert.equal(hero.power, 14, 'unspent materials do not add to the treasure bonus');
     assert.equal(view().hunt.monsters.length, SPAWNS.length);
 } finally {
     match.close();
