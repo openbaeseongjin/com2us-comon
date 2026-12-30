@@ -1,0 +1,511 @@
+{
+    "policy": "cf9f669f14636804d085a8cbf5e8c81e37ef08ee1c75fa9ed24af3433b38bc7f",
+    "prior": "7a52f8fcaa86df11f11833a7eb2c7a489dbf8a2bda1107dcba760323429e45f1",
+    "ticks": 5200,
+    "encounters": { "trials": 32, "before": 13, "after": 13, "lost": 0, "gained": 0 },
+    "races": [
+        {
+            "seed": "long-a",
+            "seat": 0,
+            "initialHash": "5dd71cc6",
+            "baseline": {
+                "chain": null,
+                "growth": [],
+                "entry": 57,
+                "hits": 202,
+                "kills": 4,
+                "pickups": 19,
+                "returns": 6,
+                "firstWeaponForge": 228,
+                "firstEquip": 228,
+                "armedChallenges": 0,
+                "damage": 0,
+                "falls": 0,
+                "illegal": 0,
+                "won": false,
+                "winner": "d",
+                "timeout": false,
+                "ticks": 3296
+            },
+            "prior": {
+                "chain": null,
+                "growth": [],
+                "entry": null,
+                "hits": 0,
+                "kills": 0,
+                "pickups": 0,
+                "returns": 0,
+                "firstWeaponForge": null,
+                "firstEquip": null,
+                "armedChallenges": 0,
+                "damage": 0,
+                "falls": 0,
+                "illegal": 0,
+                "won": false,
+                "winner": "b",
+                "timeout": false,
+                "ticks": 2135
+            },
+            "candidate": {
+                "chain": [57, 105, 112, 483, 644, 676],
+                "growth": [
+                    {
+                        "tick": 57,
+                        "level": 1,
+                        "region": "forest",
+                        "weapon": null,
+                        "bag": { "fang": 0, "shard": 0, "heart": 0 }
+                    },
+                    {
+                        "tick": 105,
+                        "level": 2,
+                        "region": "forest",
+                        "weapon": null,
+                        "bag": { "fang": 0, "shard": 0, "heart": 0 }
+                    },
+                    {
+                        "tick": 112,
+                        "level": 2,
+                        "region": "forest",
+                        "weapon": null,
+                        "bag": { "fang": 1, "shard": 0, "heart": 0 }
+                    },
+                    {
+                        "tick": 196,
+                        "level": 3,
+                        "region": "forest",
+                        "weapon": null,
+                        "bag": { "fang": 1, "shard": 0, "heart": 0 }
+                    },
+                    {
+                        "tick": 203,
+                        "level": 3,
+                        "region": "forest",
+                        "weapon": null,
+                        "bag": { "fang": 1, "shard": 1, "heart": 0 }
+                    },
+                    {
+                        "tick": 206,
+                        "level": 3,
+                        "region": "forest",
+                        "weapon": null,
+                        "bag": { "fang": 1, "shard": 2, "heart": 0 }
+                    },
+                    {
+                        "tick": 282,
+                        "level": 4,
+                        "region": "forest",
+                        "weapon": null,
+                        "bag": { "fang": 1, "shard": 2, "heart": 0 }
+                    },
+                    {
+                        "tick": 289,
+                        "level": 4,
+                        "region": "forest",
+                        "weapon": null,
+                        "bag": { "fang": 2, "shard": 2, "heart": 0 }
+                    },
+                    {
+                        "tick": 291,
+                        "level": 4,
+                        "region": "forest",
+                        "weapon": null,
+                        "bag": { "fang": 3, "shard": 2, "heart": 0 }
+                    },
+                    {
+                        "tick": 292,
+                        "level": 4,
+                        "region": "forest",
+                        "weapon": null,
+                        "bag": { "fang": 4, "shard": 2, "heart": 0 }
+                    },
+                    { "tick": 483, "region": null, "weapon": null, "bag": { "fang": 4, "shard": 2, "heart": 0 } },
+                    { "tick": 644, "region": null, "weapon": "sword", "bag": { "fang": 2, "shard": 2, "heart": 0 } },
+                    { "tick": 676, "region": null, "weapon": "sword", "bag": { "fang": 2, "shard": 2, "heart": 0 } }
+                ],
+                "entry": 57,
+                "hits": 19,
+                "kills": 3,
+                "pickups": 6,
+                "returns": 9,
+                "firstWeaponForge": 644,
+                "firstEquip": 644,
+                "armedChallenges": 1,
+                "damage": 731,
+                "falls": 1,
+                "illegal": 0,
+                "won": false,
+                "winner": "c",
+                "timeout": false,
+                "ticks": 2550
+            }
+        },
+        {
+            "seed": "long-b",
+            "seat": 1,
+            "initialHash": "ed04fad9",
+            "baseline": {
+                "chain": [11, 177, 184, 341, 405, 766],
+                "growth": [
+                    {
+                        "tick": 11,
+                        "level": 1,
+                        "region": "ruins",
+                        "weapon": null,
+                        "bag": { "fang": 0, "shard": 0, "heart": 0 }
+                    },
+                    {
+                        "tick": 177,
+                        "level": 3,
+                        "region": "ruins",
+                        "weapon": null,
+                        "bag": { "fang": 0, "shard": 0, "heart": 0 }
+                    },
+                    {
+                        "tick": 184,
+                        "level": 3,
+                        "region": "ruins",
+                        "weapon": null,
+                        "bag": { "fang": 0, "shard": 1, "heart": 0 }
+                    },
+                    {
+                        "tick": 185,
+                        "level": 3,
+                        "region": "ruins",
+                        "weapon": null,
+                        "bag": { "fang": 0, "shard": 2, "heart": 0 }
+                    },
+                    {
+                        "tick": 243,
+                        "level": 3,
+                        "region": "forest",
+                        "weapon": null,
+                        "bag": { "fang": 0, "shard": 2, "heart": 0 }
+                    },
+                    {
+                        "tick": 250,
+                        "level": 3,
+                        "region": "forest",
+                        "weapon": null,
+                        "bag": { "fang": 0, "shard": 3, "heart": 0 }
+                    },
+                    {
+                        "tick": 252,
+                        "level": 3,
+                        "region": "forest",
+                        "weapon": null,
+                        "bag": { "fang": 0, "shard": 4, "heart": 0 }
+                    },
+                    { "tick": 341, "region": null, "weapon": null, "bag": { "fang": 0, "shard": 4, "heart": 0 } },
+                    {
+                        "tick": 405,
+                        "region": null,
+                        "weapon": "greatsword",
+                        "bag": { "fang": 0, "shard": 0, "heart": 0 }
+                    },
+                    {
+                        "tick": 460,
+                        "level": 3,
+                        "region": "ruins",
+                        "weapon": "greatsword",
+                        "bag": { "fang": 0, "shard": 0, "heart": 0 }
+                    },
+                    {
+                        "tick": 628,
+                        "level": 4,
+                        "region": "ruins",
+                        "weapon": "greatsword",
+                        "bag": { "fang": 0, "shard": 0, "heart": 0 }
+                    },
+                    {
+                        "tick": 635,
+                        "level": 4,
+                        "region": "ruins",
+                        "weapon": "greatsword",
+                        "bag": { "fang": 0, "shard": 3, "heart": 0 }
+                    },
+                    {
+                        "tick": 721,
+                        "region": null,
+                        "weapon": "greatsword",
+                        "bag": { "fang": 0, "shard": 3, "heart": 0 }
+                    },
+                    {
+                        "tick": 766,
+                        "region": null,
+                        "weapon": "greatsword",
+                        "bag": { "fang": 0, "shard": 3, "heart": 0 }
+                    }
+                ],
+                "entry": 11,
+                "hits": 135,
+                "kills": 6,
+                "pickups": 15,
+                "returns": 4,
+                "firstWeaponForge": 405,
+                "firstEquip": 405,
+                "armedChallenges": 1,
+                "damage": 5185,
+                "falls": 1,
+                "illegal": 0,
+                "won": false,
+                "winner": "d",
+                "timeout": false,
+                "ticks": 3296
+            },
+            "prior": {
+                "chain": null,
+                "growth": [],
+                "entry": null,
+                "hits": 0,
+                "kills": 0,
+                "pickups": 0,
+                "returns": 0,
+                "firstWeaponForge": null,
+                "firstEquip": null,
+                "armedChallenges": 0,
+                "damage": 0,
+                "falls": 0,
+                "illegal": 0,
+                "won": false,
+                "winner": "a",
+                "timeout": false,
+                "ticks": 2222
+            },
+            "candidate": {
+                "chain": null,
+                "growth": [],
+                "entry": 57,
+                "hits": 53,
+                "kills": 0,
+                "pickups": 1,
+                "returns": 44,
+                "firstWeaponForge": null,
+                "firstEquip": null,
+                "armedChallenges": 0,
+                "damage": 0,
+                "falls": 0,
+                "illegal": 0,
+                "won": false,
+                "winner": "a",
+                "timeout": false,
+                "ticks": 2402
+            }
+        },
+        {
+            "seed": "long-c",
+            "seat": 2,
+            "initialHash": "e492da98",
+            "baseline": {
+                "chain": null,
+                "growth": [],
+                "entry": 57,
+                "hits": 223,
+                "kills": 6,
+                "pickups": 15,
+                "returns": 5,
+                "firstWeaponForge": 607,
+                "firstEquip": 607,
+                "armedChallenges": 0,
+                "damage": 0,
+                "falls": 0,
+                "illegal": 0,
+                "won": false,
+                "winner": "d",
+                "timeout": false,
+                "ticks": 3296
+            },
+            "prior": {
+                "chain": null,
+                "growth": [],
+                "entry": 1870,
+                "hits": 4,
+                "kills": 0,
+                "pickups": 0,
+                "returns": 0,
+                "firstWeaponForge": null,
+                "firstEquip": null,
+                "armedChallenges": 0,
+                "damage": 0,
+                "falls": 0,
+                "illegal": 0,
+                "won": false,
+                "winner": "b",
+                "timeout": false,
+                "ticks": 2135
+            },
+            "candidate": {
+                "chain": null,
+                "growth": [],
+                "entry": 57,
+                "hits": 31,
+                "kills": 3,
+                "pickups": 3,
+                "returns": 18,
+                "firstWeaponForge": null,
+                "firstEquip": null,
+                "armedChallenges": 0,
+                "damage": 0,
+                "falls": 0,
+                "illegal": 0,
+                "won": false,
+                "winner": "b",
+                "timeout": false,
+                "ticks": 2123
+            }
+        },
+        {
+            "seed": "long-d",
+            "seat": 3,
+            "initialHash": "7cea3b63",
+            "baseline": {
+                "chain": [11, 74, 81, 515, 579, 1948],
+                "growth": [
+                    {
+                        "tick": 11,
+                        "level": 1,
+                        "region": "ruins",
+                        "weapon": null,
+                        "bag": { "fang": 0, "shard": 0, "heart": 0 }
+                    },
+                    {
+                        "tick": 74,
+                        "level": 2,
+                        "region": "ruins",
+                        "weapon": null,
+                        "bag": { "fang": 0, "shard": 0, "heart": 0 }
+                    },
+                    {
+                        "tick": 81,
+                        "level": 2,
+                        "region": "ruins",
+                        "weapon": null,
+                        "bag": { "fang": 0, "shard": 1, "heart": 0 }
+                    },
+                    {
+                        "tick": 83,
+                        "level": 2,
+                        "region": "ruins",
+                        "weapon": null,
+                        "bag": { "fang": 0, "shard": 2, "heart": 0 }
+                    },
+                    {
+                        "tick": 378,
+                        "level": 4,
+                        "region": "forest",
+                        "weapon": null,
+                        "bag": { "fang": 0, "shard": 2, "heart": 0 }
+                    },
+                    {
+                        "tick": 385,
+                        "level": 4,
+                        "region": "forest",
+                        "weapon": null,
+                        "bag": { "fang": 1, "shard": 2, "heart": 0 }
+                    },
+                    {
+                        "tick": 386,
+                        "level": 4,
+                        "region": "forest",
+                        "weapon": null,
+                        "bag": { "fang": 2, "shard": 2, "heart": 0 }
+                    },
+                    { "tick": 515, "region": null, "weapon": null, "bag": { "fang": 2, "shard": 2, "heart": 0 } },
+                    { "tick": 579, "region": null, "weapon": "sword", "bag": { "fang": 0, "shard": 2, "heart": 0 } },
+                    {
+                        "tick": 634,
+                        "level": 4,
+                        "region": "ruins",
+                        "weapon": "sword",
+                        "bag": { "fang": 0, "shard": 2, "heart": 0 }
+                    },
+                    {
+                        "tick": 885,
+                        "level": 5,
+                        "region": "ruins",
+                        "weapon": "sword",
+                        "bag": { "fang": 0, "shard": 2, "heart": 0 }
+                    },
+                    {
+                        "tick": 892,
+                        "level": 5,
+                        "region": "ruins",
+                        "weapon": "sword",
+                        "bag": { "fang": 0, "shard": 3, "heart": 0 }
+                    },
+                    {
+                        "tick": 893,
+                        "level": 5,
+                        "region": "ruins",
+                        "weapon": "sword",
+                        "bag": { "fang": 0, "shard": 4, "heart": 0 }
+                    },
+                    { "tick": 1585, "region": null, "weapon": "sword", "bag": { "fang": 0, "shard": 4, "heart": 0 } },
+                    { "tick": 1649, "region": null, "weapon": "sword", "bag": { "fang": 0, "shard": 0, "heart": 0 } },
+                    {
+                        "tick": 1704,
+                        "level": 4,
+                        "region": "ruins",
+                        "weapon": "sword",
+                        "bag": { "fang": 0, "shard": 0, "heart": 0 }
+                    },
+                    { "tick": 1903, "region": null, "weapon": "sword", "bag": { "fang": 0, "shard": 0, "heart": 0 } },
+                    { "tick": 1948, "region": null, "weapon": "sword", "bag": { "fang": 0, "shard": 0, "heart": 0 } }
+                ],
+                "entry": 11,
+                "hits": 141,
+                "kills": 3,
+                "pickups": 6,
+                "returns": 3,
+                "firstWeaponForge": 579,
+                "firstEquip": 579,
+                "armedChallenges": 1,
+                "damage": 7200,
+                "falls": 0,
+                "illegal": 0,
+                "won": true,
+                "winner": "d",
+                "timeout": false,
+                "ticks": 3296
+            },
+            "prior": {
+                "chain": null,
+                "growth": [],
+                "entry": null,
+                "hits": 0,
+                "kills": 0,
+                "pickups": 0,
+                "returns": 0,
+                "firstWeaponForge": null,
+                "firstEquip": null,
+                "armedChallenges": 0,
+                "damage": 0,
+                "falls": 0,
+                "illegal": 0,
+                "won": false,
+                "winner": "c",
+                "timeout": false,
+                "ticks": 2943
+            },
+            "candidate": {
+                "chain": null,
+                "growth": [],
+                "entry": 57,
+                "hits": 63,
+                "kills": 0,
+                "pickups": 1,
+                "returns": 50,
+                "firstWeaponForge": null,
+                "firstEquip": null,
+                "armedChallenges": 0,
+                "damage": 0,
+                "falls": 0,
+                "illegal": 0,
+                "won": false,
+                "winner": "a",
+                "timeout": false,
+                "ticks": 3765
+            }
+        }
+    ]
+}
