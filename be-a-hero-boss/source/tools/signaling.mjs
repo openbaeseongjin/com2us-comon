@@ -188,7 +188,15 @@ export function createSignaling({ host = '127.0.0.1', port = 5190, loadTimeoutMs
                 if (members.some((s) => s.readyState !== WebSocket.OPEN)) {
                     repack();
                 } else if (socket === members[0] && packet.ticket === ticket) {
-                    admit(members);
+                    if (members.length === 1) {
+                        // Nobody else needs a connection or a countdown.
+                        waiting.delete(socket);
+                        socket.offer = null;
+                        send(socket, { type: 'solo', ticket });
+                        socket.close(1000);
+                    } else {
+                        admit(members);
+                    }
                 } else {
                     showWaiting(socket);
                 }

@@ -105,7 +105,8 @@ export function connectMesh({
         const links = new Map(),
             listeners = new Set(),
             early = [];
-        let waiting,
+        let soloTicket,
+            waiting,
             room,
             controller,
             started = false,
@@ -114,6 +115,7 @@ export function connectMesh({
             const old = controller;
             controller = null;
             waiting = null;
+            soloTicket = null;
             room = null;
             links.clear();
             listeners.clear();
@@ -153,7 +155,7 @@ export function connectMesh({
         function checkReady() {
             // Bots have seats but never open data channels, even when playing alone.
             const required = room.humanCount - 1;
-            onStatus(required ? `${party()} · 직접 연결 ${links.size}/${required}` : party());
+            onStatus(`${party()} · 직접 연결 ${links.size}/${required}`);
             if (links.size === required) {
                 send({ type: 'ready', matchId: room.matchId });
             }
@@ -266,9 +268,15 @@ export function connectMesh({
                             return false;
                         }
                         waiting = null;
+                        if (count === 1) {
+                            soloTicket = ticket;
+                        }
                         return send({ type: 'fill', ticket });
                     },
                 });
+            } else if (packet?.type === 'solo' && soloTicket && packet.ticket === soloTicket) {
+                close();
+                resolve(null);
             } else if (packet?.type === 'room') {
                 reset();
                 onWaiting(null);
@@ -278,7 +286,7 @@ export function connectMesh({
                     new Set(packet.ids).size !== 4 ||
                     !packet.ids.every((id) => typeof id === 'string' && id) ||
                     !Number.isInteger(packet.humanCount) ||
-                    packet.humanCount < 1 ||
+                    packet.humanCount < 2 ||
                     packet.humanCount > packet.ids.length ||
                     !packet.ids.slice(0, packet.humanCount).includes(packet.id)
                 ) {

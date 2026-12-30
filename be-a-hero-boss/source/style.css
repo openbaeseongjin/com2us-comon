@@ -1366,13 +1366,6 @@ body.online #hud [data-part='pause'] {
     cursor: wait;
     opacity: 0.65;
 }
-#gate:has(#signaler:disabled) > button {
-    order: 1;
-    min-height: 44px;
-    background: transparent;
-    color: var(--muted);
-    font-size: 16px;
-}
 #gate:has(#signaler:disabled) #network {
     display: grid;
     justify-items: center;

@@ -16,6 +16,7 @@ export function chooseSession(gate, measuring) {
         online = gate.querySelector('#join'),
         text = gate.querySelector('p');
     const configuration = gate.querySelector('#network');
+    const matchLabel = online.textContent;
     const bots = gate.querySelector('#fill-bots');
     const settings = configuration.querySelector('details');
     const address = gate.querySelector('#signaler');
@@ -27,7 +28,7 @@ export function chooseSession(gate, measuring) {
     text.hidden = true;
     local.focus();
     if (!measuring) {
-        local.textContent = '혼자 시작';
+        local.textContent = '혼자 시작 · 봇 3명';
     }
     let connecting = null;
     return new Promise((resolve) => {
@@ -42,7 +43,7 @@ export function chooseSession(gate, measuring) {
             const left = 4 - count;
             text.textContent = `대기 인원 ${count}/4명 · ${leader ? '내가 방장' : '방장이 빈자리를 봇으로 채울 수 있어요'}`;
             if (leader) {
-                bots.textContent = `나머지 봇으로 채우기 (${left}명)`;
+                bots.textContent = count === 1 ? local.textContent : `나머지 봇으로 채우기 (${left}명)`;
                 bots.onclick = () => {
                     if (fill()) {
                         bots.disabled = true;
@@ -53,17 +54,19 @@ export function chooseSession(gate, measuring) {
         }
         function restore(reason) {
             connecting = null;
+            local.hidden = false;
             waiting(null);
             settings.hidden = false;
-            online.textContent = '4인 매칭';
+            online.textContent = matchLabel;
             address.disabled = false;
             text.hidden = !reason;
             text.textContent = reason;
         }
-        local.onclick = () => {
-            connecting?.abort();
+        function startSolo() {
+            local.hidden = configuration.hidden = text.hidden = true;
             resolve(null);
-        };
+        }
+        local.onclick = startSolo;
         online.onclick = async () => {
             if (connecting) {
                 connecting.abort();
@@ -89,6 +92,7 @@ export function chooseSession(gate, measuring) {
             }
             const controller = new AbortController();
             connecting = controller;
+            local.hidden = true;
             settings.hidden = true;
             address.disabled = true;
             online.textContent = '매칭 취소';
@@ -116,10 +120,13 @@ export function chooseSession(gate, measuring) {
                     onDisconnect: (from) => deliver({ type: 'peer-lost', from }),
                 });
                 if (controller.signal.aborted) {
-                    link.close();
+                    link?.close();
                     return;
                 }
-                local.hidden = true;
+                if (!link) {
+                    startSolo();
+                    return;
+                }
                 configuration.hidden = true;
                 text.textContent = '네 용사가 마을에 입장하고 있어요';
                 const { id, ids, matchId, humanCount } = link;

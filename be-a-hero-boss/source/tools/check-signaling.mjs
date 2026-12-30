@@ -77,6 +77,13 @@ async function checkFill(count) {
             assert.equal((await members[i].read('waiting')).leader, false);
         }
     }
+    if (count === 1) {
+        const [only] = members;
+        only.send({ type: 'fill', ticket });
+        assert.deepEqual(await only.read('solo'), { type: 'solo', ticket });
+        assert.ok(!only.events.some((e) => ['room', 'countdown'].includes(e.type)));
+        return;
+    }
     const rooms = await fill(members, ticket);
     for (const member of members) {
         assert.equal((await member.read('start')).matchId, rooms[0].matchId);
