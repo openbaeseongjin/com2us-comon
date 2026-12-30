@@ -1,12 +1,13 @@
 import { deterministicMath as M } from '../../vendor/gamekit/deterministic.js';
 import { ARENA, clampToArena } from './core.js';
+import { STEP_MS } from './frame.js';
 import { contactOf } from './contacts.js';
 import { diskHits, sweptHits, waveHits } from './attack-shapes.js';
 
 export const SHADOW_ATTACKS = {
-    cleave: { windupMs: 400, activeMs: 200, recoveryMs: 600, radius: 84, halfAngle: 1.14, damage: 5, parryable: true },
-    smash: { windupMs: 850, activeMs: 150, recoveryMs: 950, radius: 68, range: 86, damage: 12, parryable: false },
-    rush: { windupMs: 550, activeMs: 350, recoveryMs: 900, radius: 18, range: 210, damage: 8, parryable: true },
+    cleave: { windupMs: 400, activeMs: 200, recoveryMs: 400, radius: 84, halfAngle: 1.14, damage: 5, parryable: true },
+    smash: { windupMs: 850, activeMs: 150, recoveryMs: 650, radius: 68, range: 86, damage: 12, parryable: false },
+    rush: { windupMs: 550, activeMs: 350, recoveryMs: 600, radius: 18, range: 210, damage: 8, parryable: true },
     wave: { windupMs: 600, activeMs: 500, recoveryMs: 1100, radius: 12, speed: 280, damage: 6, parryable: false },
 };
 export function offeredVariant(pattern, offerings) {
@@ -58,6 +59,12 @@ export function followUp(actor, hero) {
     phase(actor, 'windup', actor.variantId === 3 ? 600 : 550);
     return true;
 }
+const SHADOW_SPAWN_MS = 1500;
+const SHADOW_ACTIVE_MS = 20000;
+export const SHADOW_BUFFER_MS = 150;
+export const SHADOW_BUTTONS = Object.freeze(['dodge', 'parryPressed', 'heavyPressed', 'attackPressed']);
+const SHADOW_SPEED = 225;
+
 export const SHADOW_RUSH_COOLDOWN_MS = 4500;
 export const SHADOW_DODGE_COOLDOWN_MS = 1200;
 
@@ -78,6 +85,7 @@ export function createShadow(battle, id, seat, tick) {
             y = py;
         }
     }
+    const spawnUntil = tick + SHADOW_SPAWN_MS / STEP_MS;
     return {
         id,
         seat,
@@ -121,10 +129,11 @@ export function createShadow(battle, id, seat, tick) {
         pushX: 0,
         pushY: 0,
         pushZ: 0,
-        spawnUntil: tick + 30,
-        endTick: tick + 430,
+        spawnUntil,
+        endTick: spawnUntil + SHADOW_ACTIVE_MS / STEP_MS,
         spawning: true,
         lastInput: tick,
+        buffered: null,
         input: {},
     };
 }
@@ -161,9 +170,42 @@ function windup(s, pattern, offerings) {
     phase(s, 'windup', a.windupMs);
 }
 
-export function updateShadow(s, hero, dt, motor, offerings) {
-    const { attackPressed, heavyPressed, parryPressed, dodge, moveX = 0, moveY = 0, heading, aimBoss } = s.input;
+// The hit area stays fixed throughout the warning and strike. During
+// recovery the feet unlock before another swing can start.
+export function shadowCanMove(s) {
+    if (s.spawning || s.reaction || s.dodgeMs || s.parried || !s.hp) {
+        return false;
+    }
+    const lockMs = s.pattern === 'cleave' ? 100 : 200;
+    return s.state === 'idle' || (s.state === 'recovery' && s.durationMs - s.timerMs >= lockMs);
+}
+export function validShadowBuffer(buffer) {
+    return (
+        buffer === null ||
+        (SHADOW_BUTTONS.includes(buffer?.key) &&
+            Number.isFinite(buffer.remainingMs) &&
+            buffer.remainingMs >= 0 &&
+            buffer.remainingMs <= SHADOW_BUFFER_MS)
+    );
+}
+function consumePress(s, dt) {
+    const key = SHADOW_BUTTONS.find((k) => s.input[k]);
     s.input.attackPressed = s.input.heavyPressed = s.input.parryPressed = s.input.dodge = false;
+    if (s.reaction || s.parried) {
+        s.buffered = null;
+    } else if (key) {
+        s.buffered = { key, remainingMs: SHADOW_BUFFER_MS };
+    } else if (s.buffered) {
+        s.buffered.remainingMs -= dt;
+        if (s.buffered.remainingMs < 0) {
+            s.buffered = null;
+        }
+    }
+    return s.buffered?.key;
+}
+
+export function updateShadow(s, hero, dt, motor, offerings) {
+    const { moveX = 0, moveY = 0, heading, aimBoss } = s.input;
     s.hurtMs = M.max(0, s.hurtMs - dt);
     s.dodgeCooldownMs = M.max(0, s.dodgeCooldownMs - dt);
     s.rushCooldownMs = M.max(0, s.rushCooldownMs - dt);
@@ -171,12 +213,13 @@ export function updateShadow(s, hero, dt, motor, offerings) {
     s.shieldCooldownMs = M.max(0, s.shieldCooldownMs - dt);
     s.dodgeMs = M.max(0, s.dodgeMs - dt);
     s.timerMs = M.max(0, s.timerMs - dt);
-    if (s.reaction) {
-        return;
-    }
-    if (s.state === 'recovery' && !s.timerMs) {
+    if (!s.reaction && s.state === 'recovery' && !s.timerMs) {
         s.parried = false;
         phase(s, 'idle', 0);
+    }
+    const press = consumePress(s, dt);
+    if (s.reaction) {
+        return;
     }
     if (s.state === 'windup' && !s.timerMs) {
         phase(s, 'active', attackSpec(s, SHADOW_ATTACKS).activeMs);
@@ -191,35 +234,37 @@ export function updateShadow(s, hero, dt, motor, offerings) {
         s.prevWave = { dx: s.originX - hero.x, dy: s.originY - hero.y, waveRadius: s.waveRadius };
         s.waveRadius += (SHADOW_ATTACKS.wave.speed * dt) / 1000;
     }
-    if (s.state !== 'idle') {
-        return;
-    }
     const length = M.hypot(moveX, moveY);
-    if (!s.dodgeMs) {
+    if (shadowCanMove(s)) {
         if (aimBoss) {
             s.angle = M.atan2(hero.y - s.y, hero.x - s.x);
         } else if (Number.isFinite(heading)) {
             s.angle = heading - M.PI / 2;
         }
-        if (dodge && !s.dodgeCooldownMs) {
+        if (press === 'dodge' && !s.dodgeCooldownMs) {
+            phase(s, 'idle', 0);
+            s.buffered = null;
             s.dodgeMs = 250;
             s.dodgeCooldownMs = SHADOW_DODGE_COOLDOWN_MS;
             s.dodgeX = length ? moveX / length : M.cos(s.angle);
             s.dodgeY = length ? moveY / length : M.sin(s.angle);
-        } else if (parryPressed && !s.rushCooldownMs) {
-            windup(s, 'rush', offerings);
-        } else if (heavyPressed) {
-            windup(s, 'smash', offerings);
-        } else if (attackPressed) {
-            windup(s, 'cleave', offerings);
+        } else if (
+            s.state === 'idle' &&
+            press &&
+            press !== 'dodge' &&
+            (press !== 'parryPressed' || !s.rushCooldownMs)
+        ) {
+            s.buffered = null;
+            windup(s, press === 'parryPressed' ? 'rush' : press === 'heavyPressed' ? 'smash' : 'cleave', offerings);
         }
     }
     if (s.dodgeMs) {
         motor.x = s.dodgeX * 510;
         motor.y = s.dodgeY * 510;
-    } else if (length && s.state === 'idle') {
-        motor.x = (moveX / length) * 175;
-        motor.y = (moveY / length) * 175;
+    } else if (length && shadowCanMove(s)) {
+        const speed = s.state === 'recovery' ? SHADOW_SPEED * 0.75 : SHADOW_SPEED;
+        motor.x = (moveX / length) * speed;
+        motor.y = (moveY / length) * speed;
         s.walk += dt * 0.011;
     }
 }

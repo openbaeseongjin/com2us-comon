@@ -1,10 +1,23 @@
 import { BOSS_HURT_MS } from '../sim/core.js';
+import { shadowCanMove } from '../sim/shadow-combat.js';
 import { STEP_MS } from '../sim/frame.js';
 import { alignEnemyBlade } from './enemy-blade.js';
 import * as THREE from 'three';
 import { LIGHT_SCALE } from './lights.js';
 import { PoseWriter } from './rig.js';
-import { approach, clamp01, headingOf, lerp, lerpAngle, place, placeInto, smooth, toLinear, turn } from './space.js';
+import {
+    approach,
+    clamp01,
+    deltaAngle,
+    headingOf,
+    lerp,
+    lerpAngle,
+    place,
+    placeInto,
+    smooth,
+    toLinear,
+    turn,
+} from './space.js';
 
 /** 휘두른 끝 자세를 잠깐 유지한 뒤 경계 자세로 돌아갑니다. */
 const HOLD_MS = 420;
@@ -22,6 +35,7 @@ export class BossView {
     #writer = new PoseWriter();
     #heading = 0;
     #walk = 0;
+    #hip = 0;
     #ember = 0;
     #endedForMs = 0;
 
@@ -40,21 +54,24 @@ export class BossView {
         this.rig.reset();
         placeInto(this.#previous, boss.x, boss.y);
         this.#heading = headingOf(boss.angle);
-        this.#walk = this.#endedForMs = 0;
+        this.#hip = this.#walk = this.#endedForMs = 0;
     }
 
     tick(view, dt, motion) {
         const { boss: BOSS, status: STATUS } = view;
         placeInto(this.#position, BOSS.x, BOSS.y);
         const MOVED = this.#position.distanceTo(this.#previous);
+        const travel = THREE.MathUtils.radToDeg(
+            Math.atan2(this.#position.x - this.#previous.x, this.#previous.z - this.#position.z),
+        );
         this.#previous.copy(this.#position);
         this.rig.root.position.copy(this.#position);
         this.rig.root.position.y += BOSS.z || 0;
         this.#heading = lerpAngle(this.#heading, headingOf(BOSS.angle), approach(9, dt));
 
-        const WALKING = BOSS.state === 'idle' && MOVED > 0.0005;
+        const WALKING = (BOSS.shadow ? shadowCanMove(BOSS) : BOSS.state === 'idle') && MOVED > 0.0005;
         if (WALKING) {
-            this.#walk += MOVED * 2.1;
+            this.#walk += MOVED * (BOSS.shadow ? 3.3 : 2.1);
         }
         const PROGRESS = clamp01(1 - BOSS.timerMs / BOSS.durationMs);
         const sweep =
@@ -67,7 +84,14 @@ export class BossView {
             this.#shine(view, PROGRESS, dt);
             return;
         }
-        this.#stand(view.timeMs / 1000, WALKING);
+        // The shadow and preview use the lightweight rig. Keep the torso
+        // aimed while the feet turn into a strafe or take a reverse step.
+        const relative = WALKING ? deltaAngle(this.#heading, travel) : 0;
+        const reverse = Math.abs(relative) > 110;
+        const hip = reverse ? deltaAngle(180, relative) : relative;
+        this.#hip = lerp(this.#hip, THREE.MathUtils.clamp(hip, -65, 65), approach(15, dt));
+        turn(0, this.#hip, 0, this.rig.joints.hips.quaternion);
+        this.#stand(view.timeMs / 1000, WALKING, reverse);
         let spin = 0;
         if (STATUS === 'won') {
             this.#kneel();
@@ -84,7 +108,7 @@ export class BossView {
             this.#writer.speed = 55;
         } else if (BOSS.parried || BOSS.reaction) {
             this.#stagger(view.timeMs / 1000, PROGRESS);
-        } else if (BOSS.state !== 'idle') {
+        } else if (BOSS.state !== 'idle' && !WALKING) {
             spin = this.#attack(BOSS, PROGRESS);
         }
         turn(0, this.#heading + spin + sweep, 0, this.rig.root.quaternion);
@@ -100,9 +124,9 @@ export class BossView {
         this.#shine(view, PROGRESS, dt);
     }
 
-    #stand(time, walking) {
+    #stand(time, walking, reverse) {
         const BREATH = Math.sin(time * 1.7);
-        const STRIDE = walking ? Math.sin(this.#walk) * 20 : 0;
+        const STRIDE = walking ? Math.sin(this.#walk) * (reverse ? -20 : 20) : 0;
         const STILL = walking ? 0 : 1;
         this.#writer
             .offset(0, -0.08 + BREATH * 0.015 + (walking ? Math.abs(Math.cos(this.#walk)) * 0.07 : 0))

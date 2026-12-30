@@ -36,13 +36,31 @@ function selectHero(actor, h, moving) {
         actor.drive(moving ? 'run' : 'idle');
     }
 }
+const reverseGaits = new Set(['backLeft', 'backRight']);
+const gaits = new Set(['run', 'stepLeft', 'stepRight', 'backLeft', 'backRight']);
+
+// Pick a trained lower-body trajectory from actual displacement, not the
+// intended action. Wall contacts can redirect a step or bring it to a halt.
+function bossGait(b, dx, dy) {
+    const x = Math.cos(b.angle),
+        y = Math.sin(b.angle);
+    const forward = dx * x + dy * y;
+    const right = dy * x - dx * y;
+    if (forward < -0.4 * Math.abs(right)) {
+        return right < 0 ? 'backLeft' : 'backRight';
+    }
+    if (Math.abs(right) > forward) {
+        return right < 0 ? 'stepLeft' : 'stepRight';
+    }
+    return 'run';
+}
 function selectBoss(actor, b, moving) {
     if (b.parried) {
         actor.drive('stagger', b.durationMs, b.durationMs - b.timerMs);
     } else if (b.state !== 'idle') {
         actor.drive(b.pattern + '-' + b.state, b.durationMs, b.durationMs - b.timerMs);
     } else {
-        actor.drive(moving ? 'run' : 'idle');
+        actor.drive(moving ? actor.gait : 'idle');
     }
 }
 class MotionBody {
@@ -53,6 +71,8 @@ class MotionBody {
     #previousX;
     #previousY;
     #movingForMs = 0;
+    #travelMs = 0;
+    #blendMs = 150;
     #blend = 0;
     #cape = -0.28;
     alpha = 0;
@@ -79,6 +99,7 @@ class MotionBody {
     #lead = new THREE.Vector3();
     #inverse = new THREE.Quaternion();
     action = '';
+    gait = 'run';
     inputId = 0;
     previousId = 0;
 
@@ -104,24 +125,35 @@ class MotionBody {
         // 같은 위치가 잠깐 반복되어도 걷기 주기를 처음부터 다시 시작하지 않는다.
         this.#movingForMs = Math.max(0, this.#movingForMs - DT_MS);
         if (first) {
-            if (
-                this.#previousX !== undefined &&
-                Math.hypot(body.x - this.#previousX, body.y - this.#previousY) > 0.12
-            ) {
+            const walkingBoss = this.select === selectBoss && body.state === 'idle' && !body.reaction;
+            const dx = body.x - this.#previousX;
+            const dy = body.y - this.#previousY;
+            // Accumulate a little travel before picking a new direction.
+            // Subpixel corrections against a wall are not a new step.
+            this.#travelMs += this.renderDt * 1000;
+            const distance = Math.hypot(dx, dy);
+            const moved = walkingBoss ? distance > Math.max(1.25, (25 * this.#travelMs) / 1000) : distance > 0.12;
+            if (moved) {
                 this.#movingForMs = STEP_MS + 2 * DT_MS;
+                if (walkingBoss) {
+                    this.gait = bossGait(body, dx, dy);
+                }
             }
-            this.#previousX = body.x;
-            this.#previousY = body.y;
+            if (!walkingBoss || moved || this.#previousX === undefined || this.#travelMs >= STEP_MS * 2) {
+                this.#travelMs = 0;
+                this.#previousX = body.x;
+                this.#previousY = body.y;
+            }
         }
         if (body.reaction) {
             this.drive(REACTIONS[body.reaction], REACTION_MS[body.reaction], body.reactionTimeMs);
         } else {
             this.select(this, body, this.#movingForMs > 0);
         }
-        if (this.action !== 'run') {
+        if (!gaits.has(this.action)) {
             this.#movingForMs = 0;
         }
-        this.#cape += ((this.action === 'run' ? -0.74 : -0.28) - this.#cape) * CAPE_BLEND;
+        this.#cape += ((gaits.has(this.action) ? -0.74 : -0.28) - this.#cape) * CAPE_BLEND;
     }
 
     // The physics event is already signed in world coordinates. Convert it
@@ -144,23 +176,34 @@ class MotionBody {
             this.#controllers.set(id, createMotionController(model));
         }
         const controller = this.#controllers.get(id);
-        const loop = id === 'run' || id === 'idle' || id === 'air';
+        const loop = gaits.has(id) || id === 'idle' || id === 'air';
         const restart =
             id !== this.action || timeMs + 20 < this.#lastTimeMs || (loop && this.#cursorMs >= this.#durationMs);
         this.#lastTimeMs = timeMs;
         if (restart) {
             // 동작 전환 때만 직전 목표를 이어 받는다. 다음 공격과 피격은 지연시키지 않는다.
             this.#blend =
-                this.action && id !== this.action && (id === 'idle' || id === 'run' || id.endsWith('-windup')) ? 1 : 0;
+                this.action && id !== this.action && (id === 'idle' || gaits.has(id) || id.endsWith('-windup')) ? 1 : 0;
             if (this.#blend) {
                 for (const g of this.goals) {
                     g.from.copy(g.previous);
                     g.facing.copy(g.rotation);
                 }
             }
+            // All warden steps share the same source gait. Retain its phase
+            // on a turn, including when the new clip runs in reverse.
+            const turning = this.action !== id && gaits.has(id) && gaits.has(this.action);
+            this.#blendMs = this.select === selectBoss && gaits.has(id) ? 220 : 150;
+            let phase = turning ? this.#cursorMs / this.#durationMs : 0;
+            if (turning && reverseGaits.has(this.action) !== reverseGaits.has(id)) {
+                phase = 1 - phase;
+            }
             this.action = id;
             this.#durationMs = controller.start(GOAL).durationMs;
-            this.#cursorMs = 0;
+            this.#cursorMs = (phase % 1) * this.#durationMs;
+            if (this.#cursorMs > 0) {
+                controller.step(this.#cursorMs);
+            }
         }
         const { bodies } = this.physical;
         for (const [i, b] of bodies.entries()) {
@@ -185,7 +228,7 @@ class MotionBody {
         );
         const { pose } = controller.step(Math.max(0.001, desired - this.#cursorMs), this.actual);
         this.#cursorMs = desired;
-        this.#blend = Math.max(0, this.#blend - DT_MS / 150);
+        this.#blend = Math.max(0, this.#blend - DT_MS / this.#blendMs);
         const weight = THREE.MathUtils.smoothstep(this.#blend, 0, 1);
         for (const [i, g] of this.goals.entries()) {
             g.center.fromArray(pose, 7 * i).lerp(g.from, weight);

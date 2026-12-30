@@ -1,6 +1,5 @@
 import { RaidWatch } from './raid-watch.js';
 import { STEP_MS } from '../sim/frame.js';
-import { shadowBlock } from '../sim/shadows.js';
 import { ITEMS, MATERIALS } from '../sim/gear.js';
 import { lootPool, standings } from '../sim/shadow-loot.js';
 import { rivals } from './solo-race.js';
@@ -11,10 +10,10 @@ const itemNames = new Map(ITEMS.map(({ id, name }) => [id, name]));
 function preview(challenger) {
     const pool = lootPool(challenger);
     if (!pool.length) {
-        return '도전자 착용 장비 없음';
+        return '착용 장비 없음';
     }
     const first = pool[0];
-    return `도전자 · ${itemNames.get(first.item)} +${first.originalLevel}${pool.length > 1 ? ' 외 ' + (pool.length - 1) + '개' : ''}`;
+    return `${itemNames.get(first.item)} +${first.originalLevel}${pool.length > 1 ? ' 외 ' + (pool.length - 1) + '개' : ''}`;
 }
 function rewardText(reward) {
     if (!reward) {
@@ -50,15 +49,6 @@ export class ShadowUI {
         this.game = game;
         this.watch = new RaidWatch(game);
         const toggle = () => game.toggleShadow();
-        const invite = (this.invite = document.createElement('button'));
-        invite.id = 'shadow-join';
-        invite.type = 'button';
-        invite.dataset.gamekitUi = '';
-        invite.innerHTML = key('G') + '<span><strong></strong><small></small></span>';
-        invite.hidden = true;
-        invite.onclick = toggle;
-        this.village = document.querySelector('#village');
-        this.field = document.querySelector('#hunt-ui .hunt-profile');
         const warning = (this.warning = document.createElement('span'));
         warning.className = 'shadow-warning';
         warning.setAttribute('role', 'status');
@@ -136,8 +126,8 @@ export class ShadowUI {
         const m = battle.match;
         const playing = m?.challenge && !m.winner && !online?.finished && !latency;
         const challenger = playing && m.challenge.playerId === m.localId;
-        this.watch.update(m, !!(playing && m.arena && !challenger && current !== modes.shadow));
-        const p = modes.hunt.self;
+        const watch = playing && m.arena && !challenger && current !== modes.shadow;
+        this.watch.update(watch ? m : null, watch ? modes.shadow.joinReason : '', preview);
         const canRead =
             !gear.active &&
             !modes.village.ui.busy &&
@@ -148,26 +138,6 @@ export class ShadowUI {
             this.until = performance.now() + 3000;
         }
         this.loot.hidden = !canRead || !(performance.now() < this.until);
-        const offer =
-            playing &&
-            !challenger &&
-            p &&
-            !gear.active &&
-            ((current === modes.hunt && modes.hunt.fighting) || (current === modes.village && modes.village.walking));
-        this.invite.hidden = !offer;
-        if (offer) {
-            const parent = current === modes.hunt ? this.field : this.village;
-            if (this.invite.parentNode !== parent) {
-                parent.append(this.invite);
-            }
-            const reason = shadowBlock(m.world, p);
-            this.invite.disabled = !!reason;
-            text(this.invite.querySelector('strong'), reason ? '분신 · ' + reason : '분신으로 개입');
-            text(
-                this.invite.querySelector('small'),
-                preview(m.world.players.find((other) => other.id === m.challenge.playerId)),
-            );
-        }
         const shadows = m?.arena?.shadows ?? [];
         const alert = challenger && current === modes.battle && battle.fighting && shadows.length;
         this.warning.hidden = !alert;

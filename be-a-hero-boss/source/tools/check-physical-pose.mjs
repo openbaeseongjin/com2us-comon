@@ -167,3 +167,38 @@ for (const [height, upperLength, foreLength, bladeAlongZ] of [
     assert.ok(Math.abs(blade.getWorldPosition(new Vector3()).distanceTo(shoulder) - upperLength - foreLength) < 1e-5);
 }
 console.log('Boss and challenger blade world alignment, weight gating and reach passed.');
+
+// The torso keeps guarding the target. The trained lower body steps along
+// the measured path, reversing the foot cycle for diagonal retreats.
+for (const [dx, dy, action, side] of [
+    [1, 0, 'stepRight', 1],
+    [-1, 0, 'stepLeft', -1],
+    [1, 1, 'backRight', -1],
+    [-1, 1, 'backLeft', 1],
+    [0, -1, 'run', 0],
+]) {
+    const motion = new BattleMotion({ hero, boss });
+    const view = createBattle();
+    const rig = new CharacterRig(
+        rigs.boss,
+        rigs.boss.joints.map(() => new Bone()),
+        0.1,
+    );
+    view.boss.angle = -Math.PI / 2;
+    try {
+        for (let frame = 0; frame < 76; frame++) {
+            view.boss.x += dx;
+            view.boss.y += dy;
+            motion.update(view, 1 / 60, 1 / 60);
+            motion.boss.apply(rig);
+        }
+        assert.equal(motion.boss.action, action);
+        const right = (joint) => new Vector3(0, 0, -1).applyQuaternion(joint.quaternion).x;
+        const hip = right(rig.joints.hips);
+        assert.ok(side ? hip * side > 0.4 : Math.abs(hip) < 0.15, action);
+        assert.ok(Math.abs(right(rig.joints.torso)) < 0.4, action);
+    } finally {
+        motion.dispose();
+    }
+}
+console.log('Warden: trained forward, lateral and reverse strides follow displacement with stable upper-body aim.');
