@@ -1,5 +1,6 @@
 import { hashBytes, statelessRandom } from '../../../vendor/gamekit/deterministic.js';
 import { RecurrentPolicy } from './recurrent.js';
+import { MLPPolicy } from './mlp.js';
 import { WorldPolicySpace } from './world-space.js';
 import { regionAt } from '../world-map.js';
 
@@ -21,7 +22,7 @@ export class WorldPolicyController {
     #model;
     #seed;
     constructor(model, { seed = 1, greedy = false } = {}) {
-        this.#model = RecurrentPolicy.from(model);
+        this.#model = model.architecture === 'mlp3' ? MLPPolicy.from(model) : RecurrentPolicy.from(model);
         if (!Number.isSafeInteger(seed)) {
             throw new Error('Invalid policy seed');
         }
@@ -33,7 +34,7 @@ export class WorldPolicyController {
         ) {
             throw new Error('V3 model shape mismatch');
         }
-        this.hiddenSize = model.hidden;
+        this.hiddenSize = this.#model.hiddenSize;
         this.#seed = seed >>> 0;
         this.greedy = !!greedy;
         this.identity =
@@ -92,7 +93,7 @@ export class WorldPolicyController {
             )
         );
     }
-    decide(tick, view, state, memory) {
+    decide(tick, view, state, memory, trace = null) {
         const world = view.content.world;
         const player = world.players.find((p) => p.id === view.id);
         const phase = player?.place ?? null;
@@ -120,6 +121,7 @@ export class WorldPolicyController {
                     row.factors.every((value, i) => i === 1 || value === own.lastFactors[i]),
             );
             if (continuation) {
+                trace?.({ obs, rows, ctx, own, selected: null });
                 return {
                     command: continuation.command,
                     memory: {
@@ -132,6 +134,7 @@ export class WorldPolicyController {
             }
         }
         if (!rows.length) {
+            trace?.({ obs, rows, ctx, own, selected: null });
             return { command: null, memory: { ...this.initial(), hidden: nextHidden, phase, regionMemory } };
         }
         const playerHash = hashBytes(encoder.encode(view.id));
@@ -140,6 +143,7 @@ export class WorldPolicyController {
                 statelessRandom(this.#seed ^ playerHash, tick * WorldPolicySpace.factorSizes.length + i) / 2 ** 32,
         );
         const selection = this.#model.select(ctx, rows, uniforms, this.greedy);
+        trace?.({ obs, rows, ctx, own, selected: selection });
         const row = selection.candidate;
         const duration = row.durationTicks ?? 1;
         const next = {

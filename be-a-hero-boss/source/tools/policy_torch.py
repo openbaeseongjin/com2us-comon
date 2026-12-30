@@ -386,7 +386,7 @@ def load_checkpoint(
     return data["metadata"]
 
 
-def check_fixture(path: str, device: str) -> dict[str, Any]:
+def check_fixture(path: str, device: str, policy_class=TorchRecurrentPolicy) -> dict[str, Any]:
     """Run actual backend preflight; throws on parity, gradient or resume failure."""
     import json
     import tempfile
@@ -400,14 +400,14 @@ def check_fixture(path: str, device: str) -> dict[str, Any]:
         torch.backends.cuda.matmul.allow_tf32 = False
     seed_training(173)
     fixture = json.loads(Path(path).read_text(encoding="utf-8"))
-    model = TorchRecurrentPolicy(fixture["model"], device=device)
+    model = policy_class(fixture["model"], device=device)
     sequences = fixture["sequences"]
     b = len(sequences)
     t = max(len(s["steps"]) for s in sequences)
     c = max(len(step["candidates"]) for s in sequences for step in s["steps"])
     k, e, h, s = (
         model.schema["maxEntities"], model.schema["entityDim"],
-        model.schema["hidden"], model.schema["selfDim"],
+        model.hidden_size, model.schema["selfDim"],
     )
     # Only fixture serialization uses Python loops. Training forward/backward
     # operates on padded batched tensors without Python per-row dispatch.
@@ -475,7 +475,7 @@ def check_fixture(path: str, device: str) -> dict[str, Any]:
     compact["pointer_map"] = compact_pointer
     with torch.no_grad():
         compact_result = model(compact, initial, strict=True)
-        compact_error = max((result[name] - compact_result[name]).abs().max().item() for name in result)
+        compact_error = max((result[name] - compact_result[name]).abs().max().item() for name in result if result[name].numel())
         if compact_error > 1e-7:
             raise AssertionError(f"Compact legal masks mismatch {compact_error}")
     objective = sum((result[name] * weight).sum() for name, weight in coefficient.items())
@@ -486,14 +486,14 @@ def check_fixture(path: str, device: str) -> dict[str, Any]:
 
     errors = {}
     for key, reference in expected.items():
-        errors[f"{key}_max_abs"] = (result[key] - reference).abs().max().item()
-    errors["next_hidden_max_abs"] = (result["next_hidden"] - expected["hidden"][:, -1]).abs().max().item()
+        errors[f"{key}_max_abs"] = (result[key] - reference).abs().max().item() if reference.numel() else 0.0
+    errors["next_hidden_max_abs"] = (result["next_hidden"] - expected["hidden"][:, -1]).abs().max().item() if h else 0.0
     reference_grad = torch.tensor(fixture["gradient"], dtype=torch.float32, device=device)
     errors["weight_gradient_max_abs"] = (model.weights.grad - reference_grad).abs().max().item()
     errors["weight_gradient_relative_l2"] = (
         (model.weights.grad - reference_grad).norm() / reference_grad.norm().clamp_min(1e-10)
     ).item()
-    errors["initial_gradient_max_abs"] = (initial.grad - initial_expected).abs().max().item()
+    errors["initial_gradient_max_abs"] = (initial.grad - initial_expected).abs().max().item() if h else 0.0
     for name, error in errors.items():
         tolerance = 3e-3 if name == "weight_gradient_relative_l2" else 3e-4
         if not math.isfinite(error) or error > tolerance:
@@ -529,7 +529,7 @@ def check_fixture(path: str, device: str) -> dict[str, Any]:
         save_checkpoint(checkpoint, model, optimizer, {"update": 1, "seed": 173})
         first_random = random.random(), torch.rand(4).tolist(), torch.rand(4, device=device).cpu().tolist()
         first_metrics = update(model, optimizer)
-        resumed = TorchRecurrentPolicy(fixture["model"], device=device)
+        resumed = policy_class(fixture["model"], device=device)
         resumed_optimizer = torch.optim.Adam(resumed.parameters(), lr=3e-4)
         metadata = load_checkpoint(checkpoint, resumed, resumed_optimizer)
         second_random = random.random(), torch.rand(4).tolist(), torch.rand(4, device=device).cpu().tolist()
@@ -541,13 +541,14 @@ def check_fixture(path: str, device: str) -> dict[str, Any]:
         if resume_error > 1e-7 or metrics_error > 1e-7:
             raise AssertionError(f"Optimizer resume mismatch {resume_error} {metrics_error}")
 
-    exported = TorchRecurrentPolicy(model.export(), device=device)
+    exported = policy_class(model.export(), device=device)
     if not torch.equal(exported.weights, model.weights):
         raise AssertionError("JSON weight layout round-trip mismatch")
     return {
         "device": device,
         "device_name": torch.cuda.get_device_name() if device == "cuda" else "CPU",
         "torch_version": torch.__version__,
+        "architecture": fixture["model"].get("architecture", "entity-gru"),
         "model_parameters": model.parameter_count,
         "batch": b, "max_sequence": t, "candidate_capacity": c,
         "decisions": int(mask.sum().item()),

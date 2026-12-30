@@ -5,7 +5,7 @@ const VERSION = 3;
 
 // Differentiable fixed-order vector operations. The inference graph does not
 // retain a tape; the exact same operations record gradients during learning.
-class PolicyGraph {
+export class PolicyGraph {
     constructor(weights, gradient = null) {
         this.weights = weights;
         this.gradient = gradient;
