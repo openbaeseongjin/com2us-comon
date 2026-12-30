@@ -22,6 +22,9 @@ assert.ok(Array.isArray(learn) && new Set(learn).size === learn.length);
 assert.ok(learn.every((i) => Number.isInteger(i) && typeof models[i] === 'string'));
 assert.ok(!shaping || learn.length, 'No shaping in evaluation');
 assert.ok(!curriculum || learn.length === 4, 'Curriculum must hand all seats to learners');
+const { focusOnly = false, captureIndex = 0 } = request;
+assert.ok(typeof focusOnly === 'boolean' && (!focusOnly || curriculum === 'encounter'), 'Invalid focusOnly');
+assert.ok(Number.isSafeInteger(captureIndex) && captureIndex >= 0 && (!captureIndex || curriculum === 'encounter'));
 const { saveRecovery, revisitTicks = 64, finishCache } = request;
 assert.ok(!saveRecovery || (!curriculum && learn.length && Number.isSafeInteger(revisitTicks) && revisitTicks > 0));
 
@@ -112,6 +115,61 @@ function finish(captureTicks) {
     }
 }
 
+// Stop as soon as the requested encounter is reached. Save only one live
+// checkpoint, never a fabricated position, queued attack or attack in flight.
+function encounter(captureTicks) {
+    const seat = learn[0];
+    const host = createSessionHost({ matchId, seats: roster });
+    const positions = new Set();
+    try {
+        while (!host.ended && host.tick < captureTicks) {
+            host.step();
+            const { world } = host.summary();
+            const player = world.players[seat];
+            const hero = player.battle?.hero;
+            if (
+                host.ended ||
+                player.place !== 'field' ||
+                !hero?.hp ||
+                hero.attack ||
+                hero.charging ||
+                player.battle.queued
+            ) {
+                continue;
+            }
+            const distance = (m) => Math.hypot(m.x - hero.x, m.y - hero.y);
+            const target = world.hunt.monsters
+                .filter((m) => m.hp > 0 && distance(m) <= 85)
+                .sort((a, b) => distance(a) - distance(b))[0];
+            if (!target) {
+                continue;
+            }
+            // Ignore stationary frames and sub-unit jitter from the solver.
+            const position = [Math.round(hero.x), Math.round(hero.y)];
+            const key = position.join(',');
+            if (positions.has(key)) {
+                continue;
+            }
+            positions.add(key);
+            if (positions.size > captureIndex) {
+                const encounterStart = {
+                    captureIndex,
+                    x: hero.x,
+                    y: hero.y,
+                    target: target.id,
+                    targetHp: target.hp,
+                    distance: distance(target),
+                    positionHash: hash(position),
+                };
+                return { matchId, seats: roster, checkpoint: host.save(), tick: host.tick, seat, encounterStart };
+            }
+        }
+        return null;
+    } finally {
+        host.close();
+    }
+}
+
 function opening() {
     if (!curriculum) {
         return { matchId, seats: roster, tick: 0, seat: null };
@@ -140,6 +198,9 @@ function opening() {
     if (curriculum === 'recovery') {
         return loadState(request.recoveryFile, 'recovery');
     }
+    if (curriculum === 'encounter') {
+        return encounter(captureTicks);
+    }
     assert.ok(Object.hasOwn(diagnosticLimits, curriculum), 'Unknown curriculum');
     const { captures } = collectNaturalCheckpoints({ seeds: [matchId], skills: [curriculum], captureTicks });
     if (!captures.length) {
@@ -151,6 +212,11 @@ function opening() {
 // Auxiliary training only. Bounded, once per outcome, zero potential at a
 // true terminal. A timeout never becomes a scripted victory or defeat.
 function potential(m) {
+    if (curriculum === 'encounter') {
+        // Actual HP removed from a single monster life, then the first
+        // confirmed kill. Neither moving nor repeatedly entering earns credit.
+        return 0.5 * m.bestDamageFraction + 0.5 * Number(m.kills > 0);
+    }
     return (
         0.05 * Number(m.enteredField) +
         0.1 * Number(m.huntHits > 0) +
@@ -198,9 +264,20 @@ if (!start) {
     process.exit(0);
 }
 const seats = start.seats;
-const metrics = seats.map(() => ({ ...measures(), decisions: 0, illegal: 0 }));
+const metrics = seats.map(() => ({
+    ...measures(),
+    decisions: 0,
+    illegal: 0,
+    firstHitTick: null,
+    firstKillTick: null,
+    sameTargetHit: false,
+    repeatHits: 0,
+    maxHitsOnOne: 0,
+    bestDamageFraction: 0,
+}));
+const hits = seats.map(() => new Map());
 const encounters = seats.map(() => ({ id: null, startHp: 0 }));
-const traces = new Map(learn.map((i) => [i, recorder(i)]));
+const traces = new Map((focusOnly ? [start.seat] : learn).map((i) => [i, recorder(i)]));
 const controllers = models.map((path) =>
     path === null ? null : new ContentPolicyController(JSON.parse(readFileSync(path, 'utf8')), { seed }),
 );
@@ -224,6 +301,44 @@ function captureFailure(seat, triggerTick, reason) {
     recent.length = 0;
 }
 
+function observeHunt(i, view) {
+    const m = metrics[i];
+    const targets = hits[i];
+    const monsters = view.content.world.hunt.monsters;
+    for (const event of view.events) {
+        if (event.id !== view.id) {
+            continue;
+        }
+        if (event.type === 'hunt-kill') {
+            m.firstKillTick ??= view.tick;
+        }
+        if (event.type !== 'hunt-hit' || !(event.damage > 0)) {
+            continue;
+        }
+        const target = monsters.find((monster) => monster.id === event.monster);
+        assert.ok(target?.maxHp > 0, 'Missing confirmed hunt target');
+        const record = targets.get(target.id) ?? { count: 0, damage: 0, tick: -Infinity };
+        m.firstHitTick ??= view.tick;
+        const elapsed = view.tick - record.tick;
+        if (elapsed > 0 && elapsed <= 80) {
+            m.sameTargetHit = true;
+            m.repeatHits++;
+        }
+        record.tick = view.tick;
+        record.count++;
+        record.damage += event.damage;
+        targets.set(target.id, record);
+        m.maxHitsOnOne = Math.max(m.maxHitsOnOne, record.count);
+        m.bestDamageFraction = Math.max(m.bestDamageFraction, Math.min(1, record.damage / target.maxHp));
+    }
+    // A rival can also finish this target. A respawn reuses the spawn ID.
+    for (const id of targets.keys()) {
+        if (!monsters.some((monster) => monster.id === id && monster.hp > 0)) {
+            targets.delete(id);
+        }
+    }
+}
+
 function observe(i, view) {
     const m = metrics[i];
     if (view.tick === start.tick) {
@@ -233,6 +348,7 @@ function observe(i, view) {
         return;
     }
     readOutcome(view, view.id, m, encounters[i]);
+    observeHunt(i, view);
     if (traces.has(i)) {
         if (m.falls) {
             captureFailure(i, view.tick, 'fall');
@@ -325,6 +441,7 @@ try {
         startTick: start.tick,
         rewoundTicks: start.extra ?? 0,
         curriculumSeat: start.seat,
+        encounterStart: start.encounterStart,
         ticks: game.tick,
         winner,
         metrics,

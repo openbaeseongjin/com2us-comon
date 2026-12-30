@@ -426,6 +426,7 @@ function coreTensor(view, ctx, memory = {}) {
     const ownInput = phase === 'field' ? p.input : phase === 'shadow' ? h?.input : view.input;
     const stats = gearStats(p);
     const prior = memory.lastFactors ?? [];
+    const span = memory.duration > 8 ? (prior[0] === INTENT.combat ? 36 : 96) : 8;
     const out = Float32Array.from([
         ...['village', 'field', 'castle', 'shadow', 'dead'].map((x) => Number(x === phase)),
         normal(pos?.x, 2240),
@@ -486,8 +487,8 @@ function coreTensor(view, ctx, memory = {}) {
         Number(!!view.challenge),
         Number(!shadowBlock(world, p)),
         normal(Math.max(0, p.shadowReadyTick - world.tick) * 50, 60000),
-        normal(memory.remaining, memory.duration > 8 ? 96 : 8),
-        normal(memory.duration, memory.duration > 8 ? 96 : 8),
+        normal(memory.remaining, span),
+        normal(memory.duration, span),
         prior[0] === undefined ? -1 : normal(prior[0], 15),
         prior[2] === undefined ? -1 : normal(prior[2], 8),
         prior[5] === undefined ? -1 : normal(prior[5], 3),
@@ -757,10 +758,22 @@ export class ContentSpace {
         return encode(catalogRows(catalog, inventory, itemStats));
     }
 
-    static prepare(view, state, memory = {}, itemStats = false) {
+    static prepare(view, state, memory = {}, itemStats = false, combatOptions = false) {
         const { spatial, legal } = WorldPolicySpace.prepareRagged(view, state);
         const observation = this.#observe(view, memory, spatial, legal, itemStats);
-        return { observation, rows: this.#mapChoices(observation, legal) };
+        const rows = this.#mapChoices(observation, legal);
+        if (combatOptions) {
+            // Movement already has all three duration factors. Give each
+            // legal button the same support without adding new actions.
+            const count = rows.length;
+            for (let i = 0; i < count; i++) {
+                const row = rows[i];
+                if (row.intent === INTENT.combat && row.abilityKey !== 'ability:move') {
+                    rows.push({ ...row, durationTicks: 4 }, { ...row, durationTicks: 8 });
+                }
+            }
+        }
+        return { observation, rows };
     }
 
     static observe(view, state, memory = {}, itemStats = false) {

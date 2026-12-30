@@ -59,6 +59,38 @@ try {
     assert.equal(evaluation.initialHash, first.initialHash);
     assert.deepEqual(evaluation.metrics, first.metrics);
     assert.deepEqual(evaluation.episodes, []);
+    const baseline = run({ learn: [], models: Array(4).fill(null), ticks: 160 });
+    for (const m of baseline.metrics) {
+        assert.ok(m.firstHitTick > 0 && m.firstHitTick <= 160);
+        assert.equal(m.firstKillTick !== null, m.kills > 0);
+        assert.ok(m.huntDamage > 0 && m.sameTargetHit && m.repeatHits < m.huntHits);
+        assert.ok(m.maxHitsOnOne > 1 && m.maxHitsOnOne <= m.huntHits);
+    }
+    assert.ok(baseline.metrics.some((m) => m.firstKillTick > m.firstHitTick));
+    // Same four policies and world, one or four traces. Only the observation
+    // boundary and verified damage determine the training signal.
+    const practice = { curriculum: 'encounter', captureTicks: 120, seed: 6, ticks: 20, captureIndex: 3 };
+    const focused = run({ ...practice, focusOnly: true, shaping: true });
+    const unshaped = run(practice);
+    assert.equal(focused.initialHash, unshaped.initialHash);
+    assert.deepEqual(focused.metrics, unshaped.metrics);
+    assert.equal(focused.episodes.length, 1);
+    assert.equal(focused.episodes[0].seat, focused.curriculumSeat);
+    assert.ok(unshaped.episodes.every((e) => e.steps.every((step) => step.reward === 0)));
+    const ep = focused.episodes[0];
+    const metric = focused.metrics[ep.seat];
+    assert.ok(metric.huntDamage > 0 && metric.firstHitTick > focused.startTick);
+    assert.ok(ep.steps.slice(0, metric.firstHitTick - focused.startTick - 1).every((step) => step.reward === 0));
+    const discounted = ep.steps.reduceRight((next, step) => step.reward + ep.gamma * next, 0);
+    const potential = 0.5 * (metric.bestDamageFraction + Number(metric.kills > 0));
+    assert.ok(Math.abs(discounted - ep.gamma ** ep.count * potential) < 1e-8);
+    const early = run({ ...practice, captureIndex: 0, ticks: 1 });
+    assert.notEqual(early.encounterStart.positionHash, focused.encounterStart.positionHash);
+    assert.ok(early.startTick < focused.startTick && focused.encounterStart.distance <= 85);
+    const rotated = run({ ...practice, learn: [2, 3, 0, 1], focusOnly: true, ticks: 1 });
+    assert.equal(rotated.episodes[0].seat, 2);
+    assert.equal(run({ ...practice, captureTicks: 1 }).unavailable, 'encounter');
+    run({ focusOnly: true }, /Invalid focusOnly/);
     const retry = { curriculum: 'recovery', recoveryFile, seed: 72, ticks: 4 };
     const resumed = run(retry);
     assert.equal(resumed.initialHash, first.recovery.digest);
