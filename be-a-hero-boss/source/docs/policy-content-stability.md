@@ -107,3 +107,26 @@ raster source and standalone spatial encoder preflight passed. Dynamic content
 contract and combined model remain research implementations, no training
 or promotion. Candidate can proceed to actual natural-world validation only
 after exact legal action coverage and DNN shape/transfer tests.
+
+
+## Resolution ablation (actual 100 baseline field snapshots)
+
+Run node tools/bench-raster-resolution.mjs. Same scene, actor markers and
+current occupied wall geometry, different raster sampling. High-resolution
+samplings are references for this information-loss comparison, not a
+collision-ground-truth proof. Each timing includes raster paint + independent
+encoder and uses one raster at a time on user PC Node26, not game FPS.
+
+| Raster | marker cell aliases / co-visible pairs | blocked ref cells missed | P95 ms |
+| --- | ---: | ---: | ---: |
+| global56x40 | 30/4031 | 0/13800 | 1.460 |
+| global28x20 | 87/4031 | 3000/13800 | .195 |
+| local48x48 | 8/161 | 0/16990 | 1.200 |
+| local24x24 | 12/161 | 1136/16990 | .224 |
+
+Reduced raster has materially lower compute, but loses 21.7% global and
+6.7% local reference blocked samples and merges additional markers.
+Conservative max-coverage rasterization might trade misses for overblocking;
+measure if needed instead of assuming. Keep the 56/48 default research
+candidate for now; choose actual learning/throughput results before
+shipping either shape.
