@@ -99,6 +99,7 @@ for (const model of [global, local, new SpatialEncoder({ width: 17, height: 13, 
     const cleared = model.forward(empty, work);
     assert.ok(cleared.features.every((v) => v === 0) && cleared.mask.every((v) => v === 0));
     assert.deepEqual(cleared.embedding, new Float32Array(model.outputSize));
+    assert.deepEqual(cleared.context, new Float32Array(model.contextSize));
     input.mask[0] = 1;
     input.cells[0] = NaN;
     assert.throws(() => model.forward(input), /Non-finite/);
@@ -144,7 +145,7 @@ const changed = {
     ),
     mask: original.mask,
 };
-assert.deepEqual(expanded.forward(changed).embedding, global.forward(original).embedding);
+assert.deepEqual(expanded.forward(changed).context, global.forward(original).context);
 assert.ok(Array.from({ length: 9 }, (_, k) => expanded.weights[k * 11 + 10]).some((v) => v !== 0));
 for (let c = 0; c < expanded.first.output; c++) {
     assert.equal(expanded.weights[expanded.first.point + c * 11 + 10], 0);

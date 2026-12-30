@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { performance } from 'node:perf_hooks';
-import { SemanticRaster as Raster } from '../src/sim/policy/semantic-raster.js';
+import { SemanticRaster as Raster, SemanticRasterCache } from '../src/sim/policy/semantic-raster.js';
 import { createSessionHost, defaultDecisions } from '../src/session/inputs.js';
 import { WALLS } from '../src/sim/world-map.js';
 import { Village } from '../src/sim/village.js';
@@ -10,6 +10,7 @@ const channels = Raster.channels,
 const channel = (r, name) => r.data.filter((_, i) => i % c === channels.indexOf(name));
 const idleIds = ['a', 'b', 'c', 'd'];
 const examples = new Map();
+const cache = new SemanticRasterCache();
 const warningExamples = new Map();
 const game = createSessionHost({
     matchId: 'policy-raster-natural',
@@ -47,6 +48,8 @@ for (const [phase, view] of examples) {
     const a = Raster.observe(view),
         b = Raster.observe(structuredClone(view));
     assert.deepEqual(a, b);
+    assert.deepEqual(a, Raster.observe(view, cache));
+    assert.deepEqual(a, Raster.observe(view, cache));
     for (const [name, r] of Object.entries(a)) {
         assert.equal(r.data.length, r.width * r.height * c);
         assert.equal(r.mask.length, r.width * r.height);
@@ -89,6 +92,10 @@ for (const phase of ['field', 'castle']) {
 }
 const field = examples.get('field');
 const base = Raster.observe(field);
+assert.deepEqual(base, Raster.observe(field, cache));
+const mutated = Raster.observe(field, cache);
+mutated.global.data.fill(7);
+assert.deepEqual(base, Raster.observe(field, cache));
 assert.equal(base.global.cellX, 40);
 assert.equal(base.global.cellY, 40);
 assert.ok(channel(base.global, 'hostile').some((x) => x > 0));
@@ -104,6 +111,8 @@ assert.deepEqual(base, Raster.observe(oracle), 'raster must not inject hidden ty
 const changed = structuredClone(field);
 changed.content.world.open.shortcut = !changed.content.world.open.shortcut;
 assert.notDeepEqual(channel(base.global, 'blocked'), channel(Raster.observe(changed).global, 'blocked'));
+assert.deepEqual(Raster.observe(changed), Raster.observe(changed, cache));
+assert.deepEqual(base, Raster.observe(field, cache));
 const village = Village.navigationGeometry(0);
 assert.ok(village.walls.length > 0 && village.circles.length > 0);
 assert.equal(Village.navigationGeometry(2).circles.length, village.circles.length + 2);
@@ -119,6 +128,22 @@ const a = Raster.paint(scene, config),
 assert.equal(a.data.length, b.data.length);
 assert.notDeepEqual(a.data, b.data);
 assert.ok(WALLS.length > 0);
+const t0 = performance.now();
+for (let i = 0; i < 100; i++) {
+    Raster.observe(field);
+}
+const meanUncached = (performance.now() - t0) / 100;
+const t1 = performance.now();
+for (let i = 0; i < 100; i++) {
+    Raster.observe(field, cache);
+}
+const meanCached = (performance.now() - t1) / 100;
+console.log(
+    'Static field raster warm cache mean ms',
+    meanUncached,
+    meanCached,
+    '(same snapshot, no claim moving path)',
+);
 console.log(
     'Natural phase rasters, clone exact, hidden actor data invariant, real shortcut, map/counter geometry insertion fixed shape passed; no training.',
 );

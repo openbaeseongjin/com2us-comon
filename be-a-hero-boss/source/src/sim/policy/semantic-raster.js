@@ -22,13 +22,42 @@ const alive = (a) => a?.hp > 0;
 const circle = (v) => ({ x: v.x, y: v.y, radius: v.radius || 0 });
 const point = (kind, v, intensity = 1) => ({ kind, x: v.x, y: v.y, intensity });
 
+/** Per-controller memoized immutable terrain raster. Dynamic actor and warning
+ * channels are always regenerated. Geometry changes invalidate by exact value. */
+export class SemanticRasterCache {
+    #bases = new Map();
+    base(scene, view, create) {
+        const key = JSON.stringify([
+            scene.bounds,
+            scene.walls,
+            scene.circles,
+            scene.arena,
+            view.width,
+            view.height,
+            view.cellX,
+            view.cellY,
+            view.left,
+            view.top,
+        ]);
+        let base = this.#bases.get(key);
+        if (!base) {
+            base = create();
+            if (this.#bases.size >= 12) {
+                this.#bases.delete(this.#bases.keys().next().value);
+            }
+            this.#bases.set(key, base);
+        }
+        return { data: base.data.slice(), mask: base.mask.slice() };
+    }
+}
+
 export class SemanticRaster {
     static channels = channels;
     static globalShape = Object.freeze([56, 40]);
     static localShape = Object.freeze([48, 48]);
     static localCell = 10;
     /** Fixed tensor geometry and semantic IDs, variable actual map geometry and entity count. */
-    static paint(scene, { width, height, cellX, cellY, left, top, points, warnings = [] }) {
+    static #base(scene, { width, height, cellX, cellY, left, top }) {
         const data = new Float32Array(width * height * channels.length);
         const mask = new Uint8Array(width * height);
         const bounds = scene.bounds;
@@ -48,7 +77,26 @@ export class SemanticRaster {
                     scene.circles.some((c) => (x - c.x) ** 2 + (y - c.y) ** 2 <= c.radius ** 2) ||
                     (scene.arena && (x - scene.arena.x) ** 2 + (y - scene.arena.y) ** 2 > scene.arena.radius ** 2);
                 data[base + index.blocked] = Number(!!blocked);
-                data[base + index['warning-area']] = Number(warnings.some((shape) => this.#covers(shape, x, y)));
+            }
+        }
+        return { data, mask };
+    }
+    static paint(scene, view, cache = null) {
+        const { width, height, cellX, cellY, left, top, points, warnings = [] } = view;
+        const create = () => this.#base(scene, view);
+        const { data, mask } = cache ? cache.base(scene, view, create) : create();
+        if (warnings.length) {
+            for (let j = 0; j < height; j++) {
+                const y = top + (j + 0.5) * cellY;
+                for (let i = 0; i < width; i++) {
+                    const at = j * width + i;
+                    if (mask[at]) {
+                        const x = left + (i + 0.5) * cellX;
+                        data[at * channels.length + index['warning-area']] = Number(
+                            warnings.some((shape) => this.#covers(shape, x, y)),
+                        );
+                    }
+                }
             }
         }
         for (const p of points) {
@@ -235,7 +283,7 @@ export class SemanticRaster {
             }
         }
     }
-    static observe(view) {
+    static observe(view, cache = null) {
         const scene = this.scene(view),
             b = scene.bounds;
         const [gw, gh] = this.globalShape,
@@ -243,26 +291,34 @@ export class SemanticRaster {
             c = this.localCell;
         const hero = scene.hero ?? { x: (b.left + b.right) / 2, y: (b.top + b.bottom) / 2 };
         return {
-            global: this.paint(scene, {
-                width: gw,
-                height: gh,
-                cellX: (b.right - b.left) / gw,
-                cellY: (b.bottom - b.top) / gh,
-                left: b.left,
-                top: b.top,
-                points: scene.points,
-                warnings: scene.warnings,
-            }),
-            local: this.paint(scene, {
-                width: lw,
-                height: lh,
-                cellX: c,
-                cellY: c,
-                left: hero.x - (lw * c) / 2,
-                top: hero.y - (lh * c) / 2,
-                points: scene.local,
-                warnings: scene.localWarnings,
-            }),
+            global: this.paint(
+                scene,
+                {
+                    width: gw,
+                    height: gh,
+                    cellX: (b.right - b.left) / gw,
+                    cellY: (b.bottom - b.top) / gh,
+                    left: b.left,
+                    top: b.top,
+                    points: scene.points,
+                    warnings: scene.warnings,
+                },
+                cache,
+            ),
+            local: this.paint(
+                scene,
+                {
+                    width: lw,
+                    height: lh,
+                    cellX: c,
+                    cellY: c,
+                    left: hero.x - (lw * c) / 2,
+                    top: hero.y - (lh * c) / 2,
+                    points: scene.local,
+                    warnings: scene.localWarnings,
+                },
+                cache,
+            ),
         };
     }
 }
