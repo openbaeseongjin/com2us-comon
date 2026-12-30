@@ -203,8 +203,8 @@ hunt18 duels/gear/world/offerings/4peer), actual full main parity verified after
 7. Only objectively improved, verified model PR→CI→main→Pages. Research incomplete stays branch.
    No new deployment until actual skill and runtime gate, no unrelated team changes.
 
-**후속 실험에서 [전투 학습](policy-v4-learning.md)과 [장기 전략 학습](policy-strategy.md)을 진행했다.**
-전투 모델의 근접 성공 13/32를 유지했고 전략 모델은 네 판 중 두 판에서 사냥, 제작, 무장 도전을 이어 갔다.
-별도 네 판에서는 한 판만 같은 과정을 마쳤다. 여덟 판 모두 패했다. 7절 3단계에서 재료 경쟁과 장비 확보,
-마왕전 생존을 개선한 뒤 다시 평가한다. 본편과 배포는 그대로 유지한다.
+**후속 실험은 [전투 학습](policy-v4-learning.md), [장기 전략](policy-strategy.md), [마왕전 학습](policy-arena.md) 순서로 이어졌다.**
+기존 근접 성공 13/32와 네 판 중 두 판의 무장 도전을 유지했다. 마왕전 조작망을 추가해 기존 비교 네 판과 새 시드 네 판에서 각각 한 번 이겼다.
+새 시드의 승리에서도 마왕전 입력과 선택 1,607개가 훈련 자료와 모두 같았다. 상대나 콘텐츠를 바꾼 여덟 판에서는 전패했다.
+다음 연구는 7절의 일반화와 자기 대전 검증을 이어 간다. 본편과 배포는 유지한다.
 앞 절에서 미학습으로 표기한 V4와 INT8 수치는 후속 실험 이전 기록이다.

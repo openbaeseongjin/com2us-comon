@@ -1,3 +1,4 @@
+import { ArenaPolicy } from './arena-policy.mjs';
 import { hashBytes } from '../vendor/gamekit/deterministic.js';
 import { ContentPolicyController } from '../src/sim/policy/content-controller.js';
 import { ContentSpace } from '../src/sim/policy/content-space.js';
@@ -161,6 +162,7 @@ class Ranker {
 export class StrategyController {
     #base;
     #ranker;
+    #arena;
     static predict(manifest, features) {
         return new Ranker(manifest.weights).select(features);
     }
@@ -182,6 +184,17 @@ export class StrategyController {
             !Options.spans.includes(option.span) ||
             memory.remaining >= option.span ||
             !['village', 'field', 'castle', 'shadow', 'dead'].includes(option.phase)
+        ) {
+            return false;
+        }
+        if (
+            this.#arena &&
+            option.phase === 'castle' &&
+            (option.delegate !== undefined ||
+                !Number.isInteger(option.held) ||
+                option.held < 1 ||
+                option.held > 36 ||
+                option.span !== 1)
         ) {
             return false;
         }
@@ -216,6 +229,9 @@ export class StrategyController {
         ) {
             throw new Error('Wrong option schema');
         }
+        if (manifest.arena) {
+            this.#arena = new ArenaPolicy(manifest.arena);
+        }
         this.#base = new ContentPolicyController(manifest.base, { seed });
         this.#ranker = new Ranker(structuredClone(manifest.weights));
         this.identity =
@@ -227,6 +243,15 @@ export class StrategyController {
     }
     decide(tick, view, state, memory) {
         const space = Options.read(view, state);
+        if (this.#arena && space.phase === 'castle') {
+            const row = this.#arena.choose(view, space, memory.option);
+            const option = ArenaPolicy.memory(space, row, memory.option);
+            return {
+                command: row.command,
+                option: option.held === 1 ? option : undefined,
+                memory: { option, remaining: 0, base: memory.base },
+            };
+        }
         let { option, remaining, base } = memory;
         let row = remaining > 0 && Options.match(space, option);
         let selected, trace;

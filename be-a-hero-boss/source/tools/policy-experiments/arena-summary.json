@@ -1,0 +1,76 @@
+{
+    "node": "26.15.0",
+    "torch": "2.7.1+cu118",
+    "seed": 41,
+    "models": {
+        "arena1": { "sha256": "69998560b8fa33fcc21c0c1ea2059adb346f46012bcb7d32bd6b5758fb41c8eb", "bytes": 7142475 },
+        "arena2": { "sha256": "b6ed6eb598345c1ac9b0790819d177d25ee23e311123d96c2620273433203e7b", "bytes": 7135452 },
+        "arena3": { "sha256": "e9f83564986aecd3da59475b34ed5c640b5a5e65854c9210d28b428c0c753add", "bytes": 7135255 }
+    },
+    "retention": {
+        "kind": "strategy",
+        "modelSha256": "b6ed6eb598345c1ac9b0790819d177d25ee23e311123d96c2620273433203e7b",
+        "seed": 8721,
+        "match": "final-hit",
+        "captureTicks": 160,
+        "ticks": 16,
+        "replicas": 8,
+        "trials": 32,
+        "success": 13,
+        "bySeat": [2, 2, 5, 4],
+        "hits": 14,
+        "damage": 354,
+        "damageTaken": 24,
+        "falls": 0,
+        "paired": {
+            "priorSha256": "7a52f8fcaa86df11f11833a7eb2c7a489dbf8a2bda1107dcba760323429e45f1",
+            "retained": 13,
+            "lost": 0,
+            "gained": 0,
+            "bothMissed": 19
+        }
+    },
+    "audit": {
+        "matchId": "goal-ice",
+        "tick": 2283,
+        "winner": { "playerId": "a", "lifeId": 1, "tick": 2283 },
+        "decisions": 1607,
+        "reference": [
+            { "name": "spear.rows", "total": 1607, "same": 1607, "prefix": 1607 },
+            { "name": "sword.rows", "total": 1626, "same": 0, "prefix": 0 },
+            { "name": "bare.rows", "total": 2142, "same": 0, "prefix": 0 }
+        ]
+    },
+    "training": [
+        {
+            "matchId": "arena-train-a",
+            "seat": 0,
+            "weapon": "spear",
+            "initial": 676,
+            "end": 2283,
+            "searchTicks": 31222,
+            "samples": 1607,
+            "sampleSha256": "2882d5b170b892787bc589cb8c2e48e8675edfc85be7d4b9a059e30cbbd8725d"
+        },
+        {
+            "matchId": "training-sword",
+            "seat": 2,
+            "weapon": "sword",
+            "initial": 708,
+            "end": 2334,
+            "searchTicks": 19761,
+            "samples": 1626,
+            "sampleSha256": "668b9a75b39647046d6bf40c8fcd95b7b57ac7efae00670edf3bdbf15eaa24e5"
+        },
+        {
+            "matchId": "training-bare-c",
+            "seat": 3,
+            "weapon": "bare",
+            "initial": 513,
+            "end": 2655,
+            "searchTicks": 26142,
+            "samples": 2142,
+            "sampleSha256": "36d4a20fab01be90dad3fee1276f70d1f2c74dc5b7f7d9ece32a228ff7faadba"
+        }
+    ]
+}

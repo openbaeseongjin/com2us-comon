@@ -1,0 +1,339 @@
+{
+    "pairedFirstAttempts": { "games": 4, "totalAliveTicksDelta": 2799, "totalBossDamageDelta": 9888 },
+    "priorSha256": "350e23d73000fc1c9f386a6d47e424469477f75ae18cfceb96867d218603e58f",
+    "candidateSha256": "b6ed6eb598345c1ac9b0790819d177d25ee23e311123d96c2620273433203e7b",
+    "opponentSha256": null,
+    "ticks": 5200,
+    "prior": {
+        "games": 4,
+        "wins": 0,
+        "timeouts": 0,
+        "illegal": 0,
+        "entries": 4,
+        "kills": 0,
+        "pickups": 0,
+        "weaponForges": 0,
+        "armedGames": 0,
+        "chains": 0,
+        "bossGames": 4,
+        "attempts": 5,
+        "completedAttempts": 5,
+        "totalAliveTicks": 1534,
+        "meanCompletedAliveTicks": 306.8,
+        "sumBestBossDamage": 2730,
+        "totalBossDamage": 3190,
+        "castleTaken": 500,
+        "evades": 0,
+        "airClears": 4,
+        "parries": 0,
+        "guardedHits": 0,
+        "falls": 5
+    },
+    "candidate": {
+        "games": 4,
+        "wins": 0,
+        "timeouts": 0,
+        "illegal": 0,
+        "entries": 4,
+        "kills": 0,
+        "pickups": 0,
+        "weaponForges": 0,
+        "armedGames": 0,
+        "chains": 0,
+        "bossGames": 4,
+        "attempts": 4,
+        "completedAttempts": 4,
+        "totalAliveTicks": 3875,
+        "meanCompletedAliveTicks": 968.75,
+        "sumBestBossDamage": 11728,
+        "totalBossDamage": 11728,
+        "castleTaken": 400,
+        "evades": 2,
+        "airClears": 11,
+        "parries": 0,
+        "guardedHits": 0,
+        "falls": 4
+    },
+    "races": [
+        {
+            "seed": "shift-ice",
+            "seat": 0,
+            "initialHash": "e0620a17",
+            "prior": {
+                "chain": null,
+                "firstEntry": 57,
+                "kills": 0,
+                "pickups": 0,
+                "weaponForges": 0,
+                "firstEquip": null,
+                "firstWeaponForge": null,
+                "armedChallenges": 0,
+                "fights": [
+                    {
+                        "entry": 355,
+                        "weapon": null,
+                        "damage": 460,
+                        "taken": 100,
+                        "evades": 0,
+                        "airClears": 1,
+                        "parries": 0,
+                        "guardedHits": 0,
+                        "aliveTicks": 269,
+                        "result": "death"
+                    },
+                    {
+                        "entry": 1873,
+                        "weapon": null,
+                        "damage": 1350,
+                        "taken": 100,
+                        "evades": 0,
+                        "airClears": 0,
+                        "parries": 0,
+                        "guardedHits": 0,
+                        "aliveTicks": 458,
+                        "result": "death"
+                    }
+                ],
+                "bossDamage": 1350,
+                "falls": 2,
+                "illegal": 0,
+                "winner": "d",
+                "won": false,
+                "timeout": false,
+                "ticks": 3569
+            },
+            "candidate": {
+                "chain": null,
+                "firstEntry": 57,
+                "kills": 0,
+                "pickups": 0,
+                "weaponForges": 0,
+                "firstEquip": null,
+                "firstWeaponForge": null,
+                "armedChallenges": 0,
+                "fights": [
+                    {
+                        "entry": 355,
+                        "weapon": null,
+                        "damage": 3018,
+                        "taken": 100,
+                        "evades": 0,
+                        "airClears": 3,
+                        "parries": 0,
+                        "guardedHits": 0,
+                        "aliveTicks": 930,
+                        "result": "death"
+                    }
+                ],
+                "bossDamage": 3018,
+                "falls": 1,
+                "illegal": 0,
+                "winner": "c",
+                "won": false,
+                "timeout": false,
+                "ticks": 2553
+            }
+        },
+        {
+            "seed": "shift-moon",
+            "seat": 1,
+            "initialHash": "3c9b8bbc",
+            "prior": {
+                "chain": null,
+                "firstEntry": 57,
+                "kills": 0,
+                "pickups": 0,
+                "weaponForges": 0,
+                "firstEquip": null,
+                "firstWeaponForge": null,
+                "armedChallenges": 0,
+                "fights": [
+                    {
+                        "entry": 332,
+                        "weapon": null,
+                        "damage": 460,
+                        "taken": 100,
+                        "evades": 0,
+                        "airClears": 1,
+                        "parries": 0,
+                        "guardedHits": 0,
+                        "aliveTicks": 269,
+                        "result": "death"
+                    }
+                ],
+                "bossDamage": 460,
+                "falls": 1,
+                "illegal": 0,
+                "winner": "a",
+                "won": false,
+                "timeout": false,
+                "ticks": 2182
+            },
+            "candidate": {
+                "chain": null,
+                "firstEntry": 57,
+                "kills": 0,
+                "pickups": 0,
+                "weaponForges": 0,
+                "firstEquip": null,
+                "firstWeaponForge": null,
+                "armedChallenges": 0,
+                "fights": [
+                    {
+                        "entry": 332,
+                        "weapon": null,
+                        "damage": 2144,
+                        "taken": 100,
+                        "evades": 0,
+                        "airClears": 2,
+                        "parries": 0,
+                        "guardedHits": 0,
+                        "aliveTicks": 809,
+                        "result": "death"
+                    }
+                ],
+                "bossDamage": 2144,
+                "falls": 1,
+                "illegal": 0,
+                "winner": "a",
+                "won": false,
+                "timeout": false,
+                "ticks": 2435
+            }
+        },
+        {
+            "seed": "shift-fern",
+            "seat": 2,
+            "initialHash": "4dcbf408",
+            "prior": {
+                "chain": null,
+                "firstEntry": 57,
+                "kills": 0,
+                "pickups": 0,
+                "weaponForges": 0,
+                "firstEquip": null,
+                "firstWeaponForge": null,
+                "armedChallenges": 0,
+                "fights": [
+                    {
+                        "entry": 347,
+                        "weapon": null,
+                        "damage": 460,
+                        "taken": 100,
+                        "evades": 0,
+                        "airClears": 1,
+                        "parries": 0,
+                        "guardedHits": 0,
+                        "aliveTicks": 269,
+                        "result": "death"
+                    }
+                ],
+                "bossDamage": 460,
+                "falls": 1,
+                "illegal": 0,
+                "winner": "a",
+                "won": false,
+                "timeout": false,
+                "ticks": 3231
+            },
+            "candidate": {
+                "chain": null,
+                "firstEntry": 57,
+                "kills": 0,
+                "pickups": 0,
+                "weaponForges": 0,
+                "firstEquip": null,
+                "firstWeaponForge": null,
+                "armedChallenges": 0,
+                "fights": [
+                    {
+                        "entry": 347,
+                        "weapon": null,
+                        "damage": 3575,
+                        "taken": 100,
+                        "evades": 1,
+                        "airClears": 3,
+                        "parries": 0,
+                        "guardedHits": 0,
+                        "aliveTicks": 1207,
+                        "result": "death"
+                    }
+                ],
+                "bossDamage": 3575,
+                "falls": 1,
+                "illegal": 0,
+                "winner": "b",
+                "won": false,
+                "timeout": false,
+                "ticks": 2774
+            }
+        },
+        {
+            "seed": "shift-rain",
+            "seat": 3,
+            "initialHash": "bbd628d1",
+            "prior": {
+                "chain": null,
+                "firstEntry": 57,
+                "kills": 0,
+                "pickups": 0,
+                "weaponForges": 0,
+                "firstEquip": null,
+                "firstWeaponForge": null,
+                "armedChallenges": 0,
+                "fights": [
+                    {
+                        "entry": 377,
+                        "weapon": null,
+                        "damage": 460,
+                        "taken": 100,
+                        "evades": 0,
+                        "airClears": 1,
+                        "parries": 0,
+                        "guardedHits": 0,
+                        "aliveTicks": 269,
+                        "result": "death"
+                    }
+                ],
+                "bossDamage": 460,
+                "falls": 1,
+                "illegal": 0,
+                "winner": "a",
+                "won": false,
+                "timeout": false,
+                "ticks": 2446
+            },
+            "candidate": {
+                "chain": null,
+                "firstEntry": 57,
+                "kills": 0,
+                "pickups": 0,
+                "weaponForges": 0,
+                "firstEquip": null,
+                "firstWeaponForge": null,
+                "armedChallenges": 0,
+                "fights": [
+                    {
+                        "entry": 377,
+                        "weapon": null,
+                        "damage": 2991,
+                        "taken": 100,
+                        "evades": 1,
+                        "airClears": 3,
+                        "parries": 0,
+                        "guardedHits": 0,
+                        "aliveTicks": 929,
+                        "result": "death"
+                    }
+                ],
+                "bossDamage": 2991,
+                "falls": 1,
+                "illegal": 0,
+                "winner": "a",
+                "won": false,
+                "timeout": false,
+                "ticks": 2614
+            }
+        }
+    ]
+}
