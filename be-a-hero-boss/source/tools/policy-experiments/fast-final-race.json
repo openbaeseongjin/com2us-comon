@@ -1,0 +1,164 @@
+{
+    "mode": "race",
+    "model": "f344ccaa4361383eaea8f46dee167d53304ce3ce3807efc2164dbc254d38067f",
+    "cases": 4,
+    "priorSha256": "d155b46a023556554e57d30e2c51a0e0bf7208f7cbf13bb918f36133033d8f66",
+    "prior": {
+        "totalBossDamage": 6095,
+        "totalAliveTicks": 2768,
+        "wins": 0,
+        "bossGames": 4,
+        "chains": 2,
+        "timeouts": 0,
+        "illegal": 0,
+        "castleTaken": 388
+    },
+    "candidate": {
+        "totalBossDamage": 8348,
+        "totalAliveTicks": 2586,
+        "wins": 0,
+        "bossGames": 4,
+        "chains": 2,
+        "timeouts": 0,
+        "illegal": 0,
+        "castleTaken": 388
+    },
+    "details": [
+        {
+            "seed": "goal-ice",
+            "tempo": 66,
+            "order": 3,
+            "seat": 0,
+            "prior": [
+                {
+                    "entry": 676,
+                    "weapon": "spear",
+                    "damage": 1050,
+                    "taken": 100,
+                    "evades": 0,
+                    "airClears": 3,
+                    "parries": 0,
+                    "guardedHits": 0,
+                    "aliveTicks": 862,
+                    "result": "death"
+                }
+            ],
+            "candidate": [
+                {
+                    "entry": 676,
+                    "weapon": "spear",
+                    "damage": 3333,
+                    "taken": 100,
+                    "evades": 0,
+                    "airClears": 1,
+                    "parries": 0,
+                    "guardedHits": 0,
+                    "aliveTicks": 731,
+                    "result": "death"
+                }
+            ]
+        },
+        {
+            "seed": "goal-moon",
+            "tempo": 135,
+            "order": 2,
+            "seat": 1,
+            "prior": [
+                {
+                    "entry": 809,
+                    "weapon": null,
+                    "damage": 1976,
+                    "taken": 88,
+                    "evades": 0,
+                    "airClears": 1,
+                    "parries": 0,
+                    "guardedHits": 0,
+                    "aliveTicks": 585,
+                    "result": "death"
+                }
+            ],
+            "candidate": [
+                {
+                    "entry": 809,
+                    "weapon": null,
+                    "damage": 1976,
+                    "taken": 88,
+                    "evades": 0,
+                    "airClears": 1,
+                    "parries": 0,
+                    "guardedHits": 0,
+                    "aliveTicks": 585,
+                    "result": "death"
+                }
+            ]
+        },
+        {
+            "seed": "goal-fern",
+            "tempo": 114,
+            "order": 3,
+            "seat": 2,
+            "prior": [
+                {
+                    "entry": 708,
+                    "weapon": "sword",
+                    "damage": 2159,
+                    "taken": 100,
+                    "evades": 0,
+                    "airClears": 1,
+                    "parries": 0,
+                    "guardedHits": 0,
+                    "aliveTicks": 719,
+                    "result": "death"
+                }
+            ],
+            "candidate": [
+                {
+                    "entry": 708,
+                    "weapon": "sword",
+                    "damage": 2129,
+                    "taken": 100,
+                    "evades": 0,
+                    "airClears": 1,
+                    "parries": 0,
+                    "guardedHits": 0,
+                    "aliveTicks": 668,
+                    "result": "death"
+                }
+            ]
+        },
+        {
+            "seed": "goal-rain",
+            "tempo": 77,
+            "order": 2,
+            "seat": 3,
+            "prior": [
+                {
+                    "entry": 637,
+                    "weapon": null,
+                    "damage": 910,
+                    "taken": 100,
+                    "evades": 0,
+                    "airClears": 3,
+                    "parries": 0,
+                    "guardedHits": 0,
+                    "aliveTicks": 602,
+                    "result": "death"
+                }
+            ],
+            "candidate": [
+                {
+                    "entry": 637,
+                    "weapon": null,
+                    "damage": 910,
+                    "taken": 100,
+                    "evades": 0,
+                    "airClears": 3,
+                    "parries": 0,
+                    "guardedHits": 0,
+                    "aliveTicks": 602,
+                    "result": "death"
+                }
+            ]
+        }
+    ]
+}

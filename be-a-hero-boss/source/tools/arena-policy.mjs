@@ -168,9 +168,10 @@ export class ArenaPolicy {
         }
         return { control: y.slice(0, hold + 1), scores };
     }
-    choose(view, space, previous) {
+    choose(view, space, previous, adapt) {
         const features = ArenaPolicy.features(view, space, previous);
         const { control: y, scores } = this.forward(features);
+        adapt?.(features, y, scores);
         const continued = previous?.phase === 'castle' && Options.match(space, previous);
         // Mask targets by the current legal rows. Never infer target identity
         // from a training slot. Continuation expires if the target disappeared.

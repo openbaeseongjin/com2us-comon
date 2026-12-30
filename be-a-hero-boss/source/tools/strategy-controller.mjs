@@ -1,3 +1,4 @@
+import { FastMemory } from './fast-memory.mjs';
 import { ArenaPolicy } from './arena-policy.mjs';
 import { hashBytes } from '../vendor/gamekit/deterministic.js';
 import { ContentPolicyController } from '../src/sim/policy/content-controller.js';
@@ -163,12 +164,14 @@ export class StrategyController {
     #base;
     #ranker;
     #arena;
+    #plastic;
     static predict(manifest, features) {
         return new Ranker(manifest.weights).select(features);
     }
     validate(memory, tick) {
         if (
             !memory ||
+            (this.#plastic ? !FastMemory.valid(memory.plastic, tick) : memory.plastic !== undefined) ||
             !Number.isSafeInteger(memory.remaining) ||
             memory.remaining < 0 ||
             !this.#base.validate(memory.base, tick)
@@ -229,6 +232,12 @@ export class StrategyController {
         ) {
             throw new Error('Wrong option schema');
         }
+        if (manifest.plastic) {
+            if (!manifest.arena) {
+                throw new Error('Expected challenger');
+            }
+            this.#plastic = new FastMemory(manifest.plastic);
+        }
         if (manifest.arena) {
             this.#arena = new ArenaPolicy(manifest.arena);
         }
@@ -239,17 +248,33 @@ export class StrategyController {
         Object.freeze(this);
     }
     initial() {
-        return { option: null, remaining: 0, base: this.#base.initial() };
+        return {
+            option: null,
+            remaining: 0,
+            base: this.#base.initial(),
+            ...(this.#plastic ? { plastic: FastMemory.initial() } : {}),
+        };
     }
     decide(tick, view, state, memory) {
         const space = Options.read(view, state);
         if (this.#arena && space.phase === 'castle') {
-            const row = this.#arena.choose(view, space, memory.option);
+            let plastic;
+            const row = this.#arena.choose(
+                view,
+                space,
+                memory.option,
+                this.#plastic
+                    ? (features, control, scores) => {
+                          this.#plastic.apply(memory.plastic, features.x, control, scores);
+                          plastic = this.#plastic.update(memory.plastic, view, features, memory.option);
+                      }
+                    : undefined,
+            );
             const option = ArenaPolicy.memory(space, row, memory.option);
             return {
                 command: row.command,
                 option: option.held === 1 ? option : undefined,
-                memory: { option, remaining: 0, base: memory.base },
+                memory: { option, remaining: 0, base: memory.base, ...(plastic ? { plastic } : {}) },
             };
         }
         let { option, remaining, base } = memory;
@@ -271,6 +296,14 @@ export class StrategyController {
         } else {
             command = row.command;
         }
-        return { command, memory: { option, remaining: remaining - 1, base }, option: selected };
+        const plastic = this.#plastic
+            ? {
+                  plastic:
+                      memory.option?.phase === 'castle'
+                          ? { ...memory.plastic, pending: null, eligibility: 0 }
+                          : memory.plastic,
+              }
+            : {};
+        return { command, memory: { option, remaining: remaining - 1, base, ...plastic }, option: selected };
     }
 }

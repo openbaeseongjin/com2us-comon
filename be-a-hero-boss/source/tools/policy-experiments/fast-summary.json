@@ -1,0 +1,119 @@
+{
+    "candidate": "f344ccaa4361383eaea8f46dee167d53304ce3ce3807efc2164dbc254d38067f",
+    "control": "b6ed6eb598345c1ac9b0790819d177d25ee23e311123d96c2620273433203e7b",
+    "original": {
+        "games": 4,
+        "wins": 1,
+        "timeouts": 0,
+        "illegal": 0,
+        "entries": 4,
+        "kills": 7,
+        "pickups": 10,
+        "weaponForges": 2,
+        "armedGames": 2,
+        "chains": 2,
+        "bossGames": 4,
+        "attempts": 4,
+        "completedAttempts": 4,
+        "totalAliveTicks": 4826,
+        "meanCompletedAliveTicks": 1206.5,
+        "sumBestBossDamage": 15885,
+        "totalBossDamage": 15885,
+        "castleTaken": 289,
+        "evades": 2,
+        "airClears": 13,
+        "parries": 0,
+        "guardedHits": 0,
+        "falls": 3
+    },
+    "retention": {
+        "kind": "strategy",
+        "modelSha256": "f344ccaa4361383eaea8f46dee167d53304ce3ce3807efc2164dbc254d38067f",
+        "seed": 8721,
+        "match": "final-hit",
+        "captureTicks": 160,
+        "ticks": 16,
+        "replicas": 8,
+        "trials": 32,
+        "success": 13,
+        "bySeat": [2, 2, 5, 4],
+        "hits": 14,
+        "damage": 354,
+        "damageTaken": 24,
+        "falls": 0,
+        "paired": {
+            "priorSha256": "7a52f8fcaa86df11f11833a7eb2c7a489dbf8a2bda1107dcba760323429e45f1",
+            "retained": 13,
+            "lost": 0,
+            "gained": 0,
+            "bothMissed": 19
+        }
+    },
+    "sameActionsEventsAndMetrics": ["long-a", "long-b", "long-c", "long-d"],
+    "gainGrid": [
+        [0, 0, 1],
+        [6, 0, 0.04],
+        [6, 35, 0.04],
+        [6, 100, 0.04],
+        [16, 0, 0.04],
+        [16, 35, 0.04],
+        [16, 100, 0.04],
+        [32, 0, 0.04],
+        [32, 35, 0.04],
+        [32, 100, 0.04],
+        [64, 0, 0.04],
+        [64, 35, 0.04],
+        [64, 100, 0.04]
+    ],
+    "training": [
+        {
+            "match": "adapt-train-B",
+            "seat": 2,
+            "start": 829,
+            "firstError": 0.2601695385408232,
+            "horizon": 170,
+            "scores": [447, 383, 796, 704, 885, 917, 794, 381, 570, 485, 415, 335, -25]
+        },
+        {
+            "match": "learn-0",
+            "seat": 0,
+            "start": 789,
+            "firstError": -0.239830484384041,
+            "horizon": 170,
+            "scores": [-480, -461, -461, -20, 57, -56, -295, -621, 68, -68, 16, 225, 290]
+        },
+        {
+            "match": "learn-1",
+            "seat": 0,
+            "start": 802,
+            "firstError": 0.2601695385408232,
+            "horizon": 170,
+            "scores": [512, 405, -68, 107, 145, 224, -381, 287, -25, 254, 32, 515, 36]
+        },
+        {
+            "match": "learn-10",
+            "seat": 1,
+            "start": 996,
+            "firstError": -0.1395348911848395,
+            "horizon": 170,
+            "scores": [71, -991, -962, -1013, 18, 89, -184, 41, -943, 85, -991, 107, -151]
+        },
+        {
+            "match": "learn-11",
+            "seat": 3,
+            "start": 1650,
+            "firstError": 0.09999996561270368,
+            "horizon": 170,
+            "scores": [135, -1140, -90, -348, -253, -434, -155, -131, -1091, -103, -78, -1140, -1091]
+        },
+        {
+            "match": "training-sword",
+            "seat": 2,
+            "start": 815,
+            "firstError": -0.239830484384041,
+            "horizon": 170,
+            "scores": [38, 40, 48, 151, -1111, -18, -607, -1139, 296, 225, 185, -32, 23]
+        }
+    ],
+    "referencePopulation": { "candidates": 19, "pairedRollouts": 4 }
+}

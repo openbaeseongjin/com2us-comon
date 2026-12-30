@@ -1,0 +1,134 @@
+{
+    "mode": "probe",
+    "model": "5c722452e5726ba0109e7f14cce7b15a85820aef5b9a1fc20323f5b181e3bf5c",
+    "cases": 8,
+    "windows": 24,
+    "replayTicks": 1920,
+    "fixedChecks": 1920,
+    "byRelease": [
+        {
+            "release": 1,
+            "covered": 8,
+            "carried": { "bossDamage": 1263, "taken": 120, "deaths": 0, "aliveTicks": 640, "illegal": 0 },
+            "resetOnce": { "bossDamage": 1280, "taken": 100, "deaths": 0, "aliveTicks": 640, "illegal": 0 },
+            "resetEvery": { "bossDamage": 1280, "taken": 100, "deaths": 0, "aliveTicks": 640, "illegal": 0 },
+            "noCredit": { "bossDamage": 1377, "taken": 80, "deaths": 0, "aliveTicks": 640, "illegal": 0 }
+        },
+        {
+            "release": 2,
+            "covered": 8,
+            "carried": { "bossDamage": 1038, "taken": 140, "deaths": 0, "aliveTicks": 640, "illegal": 0 },
+            "resetOnce": { "bossDamage": 1101, "taken": 140, "deaths": 0, "aliveTicks": 640, "illegal": 0 },
+            "resetEvery": { "bossDamage": 1205, "taken": 100, "deaths": 0, "aliveTicks": 640, "illegal": 0 },
+            "noCredit": { "bossDamage": 1130, "taken": 100, "deaths": 0, "aliveTicks": 640, "illegal": 0 }
+        },
+        {
+            "release": 3,
+            "covered": 8,
+            "carried": { "bossDamage": 1211, "taken": 178, "deaths": 2, "aliveTicks": 541, "illegal": 0 },
+            "resetOnce": { "bossDamage": 927, "taken": 178, "deaths": 2, "aliveTicks": 541, "illegal": 0 },
+            "resetEvery": { "bossDamage": 916, "taken": 178, "deaths": 2, "aliveTicks": 541, "illegal": 0 },
+            "noCredit": { "bossDamage": 1433, "taken": 118, "deaths": 1, "aliveTicks": 561, "illegal": 0 }
+        }
+    ],
+    "columns": ["release", "pattern", "carried", "resetOnce", "resetEvery", "noCredit"],
+    "outcomeFields": ["bossDamage", "taken", "deaths", "aliveTicks", "illegal"],
+    "details": [
+        {
+            "seed": "goal-ice",
+            "tempo": 72,
+            "order": 1,
+            "seat": 0,
+            "ticks": 80,
+            "results": [
+                [1, "cleave", [117, 40, 0, 80, 0], [74, 40, 0, 80, 0], [74, 40, 0, 80, 0], [126, 0, 0, 80, 0]],
+                [2, "smash", [0, 40, 0, 80, 0], [0, 40, 0, 80, 0], [104, 0, 0, 80, 0], [106, 0, 0, 80, 0]],
+                [3, "rush", [203, 40, 0, 80, 0], [189, 40, 0, 80, 0], [189, 40, 0, 80, 0], [181, 40, 0, 80, 0]]
+            ]
+        },
+        {
+            "seed": "goal-moon",
+            "tempo": 97,
+            "order": 4,
+            "seat": 1,
+            "ticks": 80,
+            "results": [
+                [1, "cross", [388, 0, 0, 80, 0], [388, 0, 0, 80, 0], [388, 0, 0, 80, 0], [388, 0, 0, 80, 0]],
+                [2, "wave", [86, 20, 0, 80, 0], [86, 20, 0, 80, 0], [86, 20, 0, 80, 0], [86, 20, 0, 80, 0]],
+                [3, "smash", [27, 10, 0, 80, 0], [27, 10, 0, 80, 0], [27, 10, 0, 80, 0], [27, 10, 0, 80, 0]]
+            ]
+        },
+        {
+            "seed": "goal-fern",
+            "tempo": 122,
+            "order": 1,
+            "seat": 2,
+            "ticks": 80,
+            "results": [
+                [1, "cleave", [366, 0, 0, 80, 0], [215, 0, 0, 80, 0], [215, 0, 0, 80, 0], [434, 0, 0, 80, 0]],
+                [2, "smash", [0, 40, 0, 80, 0], [0, 40, 0, 80, 0], [0, 40, 0, 80, 0], [0, 40, 0, 80, 0]],
+                [3, "rush", [269, 40, 0, 80, 0], [183, 40, 0, 80, 0], [183, 40, 0, 80, 0], [216, 40, 0, 80, 0]]
+            ]
+        },
+        {
+            "seed": "goal-rain",
+            "tempo": 142,
+            "order": 4,
+            "seat": 3,
+            "ticks": 80,
+            "results": [
+                [1, "cross", [0, 0, 0, 80, 0], [0, 0, 0, 80, 0], [0, 0, 0, 80, 0], [0, 0, 0, 80, 0]],
+                [2, "wave", [250, 0, 0, 80, 0], [250, 0, 0, 80, 0], [250, 0, 0, 80, 0], [250, 0, 0, 80, 0]],
+                [3, "cleave", [291, 0, 0, 80, 0], [291, 0, 0, 80, 0], [291, 0, 0, 80, 0], [291, 0, 0, 80, 0]]
+            ]
+        },
+        {
+            "seed": "goal-ice",
+            "tempo": 118,
+            "order": 4,
+            "seat": 0,
+            "ticks": 80,
+            "results": [
+                [1, "wave", [73, 20, 0, 80, 0], [0, 20, 0, 80, 0], [0, 20, 0, 80, 0], [110, 20, 0, 80, 0]],
+                [2, "wave", [111, 20, 0, 80, 0], [186, 20, 0, 80, 0], [186, 20, 0, 80, 0], [92, 20, 0, 80, 0]],
+                [3, "smash", [247, 0, 0, 80, 0], [63, 0, 0, 80, 0], [52, 0, 0, 80, 0], [236, 0, 0, 80, 0]]
+            ]
+        },
+        {
+            "seed": "goal-moon",
+            "tempo": 82,
+            "order": 1,
+            "seat": 1,
+            "ticks": 80,
+            "results": [
+                [1, "smash", [63, 40, 0, 80, 0], [63, 40, 0, 80, 0], [63, 40, 0, 80, 0], [63, 40, 0, 80, 0]],
+                [2, "rush", [139, 0, 0, 80, 0], [139, 0, 0, 80, 0], [139, 0, 0, 80, 0], [139, 0, 0, 80, 0]],
+                [3, "cross", [0, 8, 1, 1, 0], [0, 8, 1, 1, 0], [0, 8, 1, 1, 0], [0, 8, 1, 1, 0]]
+            ]
+        },
+        {
+            "seed": "goal-fern",
+            "tempo": 90,
+            "order": 4,
+            "seat": 2,
+            "ticks": 80,
+            "results": [
+                [1, "wave", [0, 20, 0, 80, 0], [284, 0, 0, 80, 0], [284, 0, 0, 80, 0], [0, 20, 0, 80, 0]],
+                [2, "cross", [247, 0, 0, 80, 0], [235, 0, 0, 80, 0], [235, 0, 0, 80, 0], [252, 0, 0, 80, 0]],
+                [3, "cleave", [88, 60, 1, 60, 0], [88, 60, 1, 60, 0], [88, 60, 1, 60, 0], [396, 0, 0, 80, 0]]
+            ]
+        },
+        {
+            "seed": "goal-rain",
+            "tempo": 128,
+            "order": 1,
+            "seat": 3,
+            "ticks": 80,
+            "results": [
+                [1, "smash", [256, 0, 0, 80, 0], [256, 0, 0, 80, 0], [256, 0, 0, 80, 0], [256, 0, 0, 80, 0]],
+                [2, "wave", [205, 20, 0, 80, 0], [205, 20, 0, 80, 0], [205, 20, 0, 80, 0], [205, 20, 0, 80, 0]],
+                [3, "cross", [86, 20, 0, 80, 0], [86, 20, 0, 80, 0], [86, 20, 0, 80, 0], [86, 20, 0, 80, 0]]
+            ]
+        }
+    ]
+}

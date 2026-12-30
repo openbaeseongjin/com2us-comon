@@ -1,0 +1,131 @@
+{
+    "mode": "probe",
+    "model": "f339c05245e97602c01e6ee26ed960bab23d97cf70e8818d4463fe9901de1a9c",
+    "cases": 8,
+    "windows": 24,
+    "replayTicks": 1920,
+    "fixedChecks": 1920,
+    "byRelease": [
+        {
+            "release": 1,
+            "covered": 8,
+            "carried": { "bossDamage": 610, "taken": 220, "deaths": 0, "aliveTicks": 640, "illegal": 0 },
+            "resetOnce": { "bossDamage": 734, "taken": 180, "deaths": 0, "aliveTicks": 640, "illegal": 0 },
+            "resetEvery": { "bossDamage": 594, "taken": 220, "deaths": 0, "aliveTicks": 640, "illegal": 0 }
+        },
+        {
+            "release": 2,
+            "covered": 8,
+            "carried": { "bossDamage": 1268, "taken": 169, "deaths": 2, "aliveTicks": 616, "illegal": 0 },
+            "resetOnce": { "bossDamage": 942, "taken": 169, "deaths": 2, "aliveTicks": 616, "illegal": 0 },
+            "resetEvery": { "bossDamage": 942, "taken": 169, "deaths": 2, "aliveTicks": 616, "illegal": 0 }
+        },
+        {
+            "release": 3,
+            "covered": 8,
+            "carried": { "bossDamage": 842, "taken": 189, "deaths": 2, "aliveTicks": 483, "illegal": 0 },
+            "resetOnce": { "bossDamage": 752, "taken": 209, "deaths": 3, "aliveTicks": 463, "illegal": 0 },
+            "resetEvery": { "bossDamage": 752, "taken": 209, "deaths": 3, "aliveTicks": 463, "illegal": 0 }
+        }
+    ],
+    "columns": ["release", "pattern", "carried", "resetOnce", "resetEvery"],
+    "outcomeFields": ["bossDamage", "taken", "deaths", "aliveTicks", "illegal"],
+    "details": [
+        {
+            "seed": "long-a",
+            "tempo": 81,
+            "order": 0,
+            "seat": 0,
+            "ticks": 80,
+            "results": [
+                [1, "wave", [41, 20, 0, 80, 0], [0, 20, 0, 80, 0], [0, 20, 0, 80, 0]],
+                [2, "cleave", [52, 60, 0, 80, 0], [0, 60, 0, 80, 0], [0, 60, 0, 80, 0]],
+                [3, "smash", [203, 0, 0, 80, 0], [0, 20, 1, 60, 0], [0, 20, 1, 60, 0]]
+            ]
+        },
+        {
+            "seed": "long-b",
+            "tempo": 93,
+            "order": 0,
+            "seat": 1,
+            "ticks": 80,
+            "results": [
+                [1, "cleave", [49, 40, 0, 80, 0], [49, 40, 0, 80, 0], [49, 40, 0, 80, 0]],
+                [2, "smash", [0, 29, 1, 63, 0], [0, 29, 1, 63, 0], [0, 29, 1, 63, 0]],
+                [3, "rush", [0, 29, 1, 1, 0], [0, 29, 1, 1, 0], [0, 29, 1, 1, 0]]
+            ]
+        },
+        {
+            "seed": "long-c",
+            "tempo": 119,
+            "order": 0,
+            "seat": 2,
+            "ticks": 80,
+            "results": [
+                [1, "wave", [104, 20, 0, 80, 0], [120, 20, 0, 80, 0], [120, 20, 0, 80, 0]],
+                [2, "smash", [301, 0, 0, 80, 0], [249, 0, 0, 80, 0], [249, 0, 0, 80, 0]],
+                [3, "rush", [105, 40, 0, 80, 0], [172, 40, 0, 80, 0], [172, 40, 0, 80, 0]]
+            ]
+        },
+        {
+            "seed": "long-d",
+            "tempo": 137,
+            "order": 0,
+            "seat": 3,
+            "ticks": 80,
+            "results": [
+                [1, "cleave", [71, 60, 0, 80, 0], [71, 60, 0, 80, 0], [71, 60, 0, 80, 0]],
+                [2, "smash", [27, 40, 1, 73, 0], [27, 40, 1, 73, 0], [27, 40, 1, 73, 0]],
+                [3, "rush", [27, 40, 1, 2, 0], [27, 40, 1, 2, 0], [27, 40, 1, 2, 0]]
+            ]
+        },
+        {
+            "seed": "long-a",
+            "tempo": 133,
+            "order": 2,
+            "seat": 0,
+            "ticks": 80,
+            "results": [
+                [1, "smash", [22, 0, 0, 80, 0], [63, 0, 0, 80, 0], [52, 0, 0, 80, 0]],
+                [2, "rush", [346, 0, 0, 80, 0], [152, 0, 0, 80, 0], [152, 0, 0, 80, 0]],
+                [3, "wave", [19, 20, 0, 80, 0], [111, 20, 0, 80, 0], [111, 20, 0, 80, 0]]
+            ]
+        },
+        {
+            "seed": "long-b",
+            "tempo": 115,
+            "order": 3,
+            "seat": 1,
+            "ticks": 80,
+            "results": [
+                [1, "wave", [204, 20, 0, 80, 0], [204, 20, 0, 80, 0], [204, 20, 0, 80, 0]],
+                [2, "cross", [81, 20, 0, 80, 0], [81, 20, 0, 80, 0], [81, 20, 0, 80, 0]],
+                [3, "wave", [49, 20, 0, 80, 0], [49, 20, 0, 80, 0], [49, 20, 0, 80, 0]]
+            ]
+        },
+        {
+            "seed": "long-c",
+            "tempo": 80,
+            "order": 2,
+            "seat": 2,
+            "ticks": 80,
+            "results": [
+                [1, "smash", [119, 40, 0, 80, 0], [227, 0, 0, 80, 0], [98, 40, 0, 80, 0]],
+                [2, "wave", [241, 20, 0, 80, 0], [213, 20, 0, 80, 0], [213, 20, 0, 80, 0]],
+                [3, "cross", [390, 0, 0, 80, 0], [344, 0, 0, 80, 0], [344, 0, 0, 80, 0]]
+            ]
+        },
+        {
+            "seed": "long-d",
+            "tempo": 91,
+            "order": 3,
+            "seat": 3,
+            "ticks": 80,
+            "results": [
+                [1, "wave", [0, 20, 0, 80, 0], [0, 20, 0, 80, 0], [0, 20, 0, 80, 0]],
+                [2, "cross", [220, 0, 0, 80, 0], [220, 0, 0, 80, 0], [220, 0, 0, 80, 0]],
+                [3, "cleave", [49, 40, 0, 80, 0], [49, 40, 0, 80, 0], [49, 40, 0, 80, 0]]
+            ]
+        }
+    ]
+}
