@@ -457,9 +457,7 @@ export class AttackIndicators {
                         markShadow(this.paint, s, view, camera);
                         if (!s.spawning && !s.reaction) {
                             this.#warning(s, SHADOW_ATTACKS);
-                            if (s.variantId) {
-                                this.#impact(s, SHADOW_ATTACKS);
-                            }
+                            this.#impact(s, SHADOW_ATTACKS);
                         }
                     }
                 }
@@ -699,7 +697,9 @@ export class AttackIndicators {
         const SWEEP = clamp01(ageMs / spec.activeMs);
         const BLADE = 1 - clamp01((ageMs - spec.activeMs) / 200);
         const spin = boss.variantId === 2;
-        const reverse = spin || (boss.variantId === 1 && !!boss.second !== !!boss.shadow);
+        // Match the physical sweep of the blade, including an ordinary
+        // shadow's second, reversed cut.
+        const reverse = spin || (boss.shadow ? !!boss.second : !boss.second);
         const FIRST = boss.angle + (spin ? 0 : reverse ? -spec.halfAngle : spec.halfAngle);
         const LEAD = FIRST + (reverse ? 1 : -1) * 2 * spec.halfAngle * SWEEP;
         const TAIL = reverse ? Math.max(FIRST, LEAD - 1.6) : Math.min(FIRST, LEAD + 1.6);

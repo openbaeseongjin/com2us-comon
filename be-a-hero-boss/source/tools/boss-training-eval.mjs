@@ -4,16 +4,22 @@ import { registerHooks } from 'node:module';
 
 // Replay a published controller in an isolated test process only. Loading the
 // previous core also preserves its original attack scheduler and phase data.
+const links = process.argv.includes('--links');
 if (process.argv.includes('--before')) {
-    const path = new URL('../src/sim/core.js', import.meta.url);
-    const source = execFileSync(
-        'git',
-        ['show', '05f6fea3e96f2c47310ba28a1bb3fd3d857f8fa7:be-a-hero-boss/source/src/sim/core.js'],
-        { cwd: import.meta.dirname },
-    );
+    const commit = links ? '3cdc16c31707d7b2c1afe8adaad4acc53a40beb3' : '05f6fea3e96f2c47310ba28a1bb3fd3d857f8fa7';
+    const sources = new Map();
+    for (const file of links ? ['core.js', 'boss-policy.js', 'boss-policy-weights.js'] : ['core.js']) {
+        const path = new URL('../src/sim/' + file, import.meta.url);
+        const source = execFileSync('git', ['show', commit + ':be-a-hero-boss/source/src/sim/' + file], {
+            cwd: import.meta.dirname,
+        });
+        sources.set(path.href, source);
+    }
     registerHooks({
         load(url, context, next) {
-            return url === path.href ? { format: 'module', shortCircuit: true, source } : next(url, context);
+            return sources.has(url)
+                ? { format: 'module', shortCircuit: true, source: sources.get(url) }
+                : next(url, context);
         },
     });
 }
@@ -33,7 +39,9 @@ function play(kind, weapon, seed, result) {
         kind === 'clean' || kind === 'missEvery5' ? createBossPilot({ missEvery: kind === 'clean' ? 0 : 5 }) : null;
     const timeLimit = pilot ? 180000 : 32000;
     let elapsed = 0,
-        previousWarning;
+        previousWarning,
+        lastTurn,
+        lastStrike;
     try {
         for (let tick = 0; tick < timeLimit / STEP_MS && battle.status === 'fighting'; tick++) {
             elapsed += STEP_MS;
@@ -78,6 +86,12 @@ function play(kind, weapon, seed, result) {
             for (const event of battle.events) {
                 if (event.type === 'warning') {
                     result.strikes[event.pattern] = (result.strikes[event.pattern] ?? 0) + 1;
+                    if (boss.turn === lastTurn) {
+                        const pair = lastStrike + '>' + event.pattern;
+                        result.links[pair] = (result.links[pair] ?? 0) + 1;
+                    }
+                    lastTurn = boss.turn;
+                    lastStrike = event.pattern;
                     if (boss.turn === 1) {
                         result.openings.add(event.pattern);
                     }
@@ -98,8 +112,12 @@ function play(kind, weapon, seed, result) {
     }
 }
 const duel = process.argv.includes('--duel');
-const seeds = duel ? [0, 25831, 47908] : [500, 1500, 2500, 3500];
-for (const kind of duel ? ['clean', 'missEvery5'] : ['still', 'orbit', 'kite', 'mash', 'miss3', 'miss5', 'defend']) {
+const seeds = links ? [101, 25831, 47908] : duel ? [0, 25831, 47908] : [500, 1500, 2500, 3500];
+for (const kind of links
+    ? ['clean']
+    : duel
+      ? ['clean', 'missEvery5']
+      : ['still', 'orbit', 'kite', 'mash', 'miss3', 'miss5', 'defend']) {
     const result = {
         kind,
         games: 0,
@@ -111,11 +129,12 @@ for (const kind of duel ? ['clean', 'missEvery5'] : ['still', 'orbit', 'kite', '
         idle: 0,
         lateral: 0,
         strikes: {},
+        links: {},
         openings: new Set(),
     };
     for (const seed of seeds) {
-        for (let weapon = 0; weapon < 6; weapon++) {
-            play(kind, weapon, duel ? seed : seed + weapon, result);
+        for (const weapon of links ? [0, 2, 5] : [0, 1, 2, 3, 4, 5]) {
+            play(kind, weapon, duel || links ? seed : seed + weapon, result);
         }
     }
     result.openings = [...result.openings];

@@ -31,7 +31,7 @@ function scene(checkpoint) {
 for (const [key, pattern, y] of [
     ['attackPressed', 'cleave', 530],
     ['heavyPressed', 'smash', 502],
-    ['parryPressed', 'rush', 410],
+    ['heavyPressed', 'rush', 410],
 ]) {
     const game = scene();
     try {

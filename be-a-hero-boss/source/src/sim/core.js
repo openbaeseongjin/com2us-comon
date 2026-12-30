@@ -1,4 +1,4 @@
-import { approach, readOpponent } from './boss-policy.js';
+import { approach, followBudget, nextStrike, readOpponent } from './boss-policy.js';
 import { contactOf, pressure, stagger } from './contacts.js';
 import { diskHits, sectorHits, sweptHits, waveHits } from './attack-shapes.js';
 import { deterministicMath as M, statelessRandom } from '../../vendor/gamekit/deterministic.js';
@@ -71,8 +71,6 @@ const HERO_HURT_MS = 250;
 const BOSS_HURT_MS = 160;
 const LANDING_MS = 220;
 const ARENA = Object.freeze({ width: 1120, height: 760, x: 560, y: 408, radius: 306 });
-// The original three indices are retained for existing replays.
-const PATTERNS = ['cleave', 'rush', 'wave', 'smash', 'cross'];
 const BOSS_HEALTH = 7200;
 const REACTION = Object.freeze({ none: 0, hit: 1, knock: 2, rise: 3 });
 const REACTION_MS = Object.freeze([0, 300, 850, 1000]);
@@ -389,24 +387,22 @@ function hurtHero(battle, amount, source, boss = battle.boss) {
     return true;
 }
 
-function beginBossAttack(battle, chained = false) {
+function beginBossAttack(battle, follow = null) {
     const boss = battle.boss,
         hero = battle.hero;
     const phase = BOSS_PHASES[boss.phase - 1];
-    if (!chained) {
-        boss.pattern = boss.plan.pattern;
-        boss.plan = null;
-        boss.penultimateStrike = boss.lastStrike;
-        boss.lastStrike = boss.pattern;
+    boss.pattern = follow ?? boss.plan.pattern;
+    boss.plan = null;
+    boss.penultimateStrike = boss.lastStrike;
+    boss.lastStrike = boss.pattern;
+    if (follow) {
+        boss.combo--;
+        if (follow === 'wave' || follow === 'cross') {
+            boss.combo = 0;
+        }
+    } else {
         boss.turn++;
-        boss.combo =
-            boss.phase === 1
-                ? 0
-                : boss.pattern === 'smash'
-                  ? boss.phase - 1
-                  : boss.phase === 3 && (boss.pattern === 'cleave' || boss.pattern === 'rush')
-                    ? 1
-                    : 0;
+        boss.combo = followBudget(boss);
     }
     // 가벼운 경직은 다음 예고의 시작을 지연시키지 않는다.
     if (boss.reaction === REACTION.hit) {
@@ -421,7 +417,7 @@ function beginBossAttack(battle, chained = false) {
     const spec = attackSpec(boss, BOSS_ATTACKS);
     boss.durationMs = M.round(spec.windupMs * phase.windupScale);
     // Follow-up attacks get their own fixed warning and target.
-    if (chained) {
+    if (follow) {
         boss.durationMs = M.max(650, M.round(boss.durationMs * 0.9));
     }
     boss.timerMs = boss.durationMs;
@@ -1131,10 +1127,14 @@ function resolveBoss(battle, previous, impacts) {
             });
             return;
         }
-        if (boss.combo > 0) {
-            boss.combo--;
-            beginBossAttack(battle, true);
+        const follow = nextStrike(boss, hero, BOSS_ATTACKS);
+        const variant = offeredVariant(follow, battle.offerings);
+        // Extra blades and shockwaves consume two slots. Never cut off
+        // their promised hit or silently stretch a three-hit sequence.
+        if (follow && (boss.combo >= 2 || (variant !== 1 && variant !== 3))) {
+            beginBossAttack(battle, follow);
         } else {
+            boss.combo = 0;
             boss.state = 'recovery';
             boss.durationMs = M.round(attack.recoveryMs * phase.recoveryScale);
             boss.timerMs = boss.durationMs;
@@ -1223,7 +1223,6 @@ export {
     HERO_HURT_MS,
     BOSS_HURT_MS,
     LANDING_MS,
-    PATTERNS,
     BOSS_PHASES,
     SMASH,
     ATTACKS,

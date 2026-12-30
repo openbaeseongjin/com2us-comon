@@ -1,6 +1,5 @@
 // 시뮬레이션과 화면이 주고받는 고정 길이 표본의 형식입니다. 두 쪽이 이 파일 하나만 봅니다.
 import { tickTime } from '../../vendor/gamekit/deterministic.js';
-import { PATTERNS } from './core.js';
 
 export const TICK_RATE = 20;
 export const TICK_TIME = tickTime({ tickRate: TICK_RATE });
@@ -11,6 +10,8 @@ export const HIT_STOP_SPEED = 0.1;
 
 export const GAME_STATES = ['title', 'playing', 'paused', 'dead', 'won'];
 const BATTLE_STATUSES = ['fighting', 'dead', 'won'];
+// The original three indices are retained for existing replays.
+export const PATTERNS = ['cleave', 'rush', 'wave', 'smash', 'cross'];
 const BOSS_STATES = ['idle', 'windup', 'active', 'recovery'];
 
 /** 부드러운 표시를 위해 최근 몇 틱의 위치를 함께 보냅니다. */

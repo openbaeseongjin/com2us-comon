@@ -13,7 +13,7 @@ function trial(shadow, offering, pattern, gap, inspect) {
     if (shadow) {
         b.shadows = [attacker];
         Object.assign(b.boss, { timerMs: 10000, x: 360, y: 460 });
-        const button = { rush: 'parryPressed', smash: 'heavyPressed', cleave: 'attackPressed' }[pattern];
+        const button = pattern === 'cleave' ? 'attackPressed' : 'heavyPressed';
         Object.assign(attacker, { spawning: false, input: { aimBoss: true, [button]: true } });
     } else {
         // Test the committed pattern independently of policy weights and attack history.
@@ -96,7 +96,7 @@ for (const shadow of [false, true]) {
         });
     }
     for (const front of [false, true]) {
-        trial(shadow, { special: 'sword' }, shadow ? 'rush' : 'cleave', 60, (b, a, tick) => {
+        trial(shadow, { special: 'sword' }, shadow ? 'rush' : 'cleave', shadow ? 180 : 60, (b, a, tick) => {
             assert.equal(a.shieldMs, 2000);
             b.hero.y = a.y + (front ? 50 : -50);
             tick({ attackPressed: true, aimX: a.x, aimY: a.y });

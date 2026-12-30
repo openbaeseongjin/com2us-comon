@@ -68,7 +68,7 @@ npm start
 
 AI 세 명은 첫 시뮬레이션 틱부터 사냥터로 움직입니다. [도전 시점](src/sim/village-ai.js)은 첫 출발부터 지난 시간과 무기 보유 여부로 정하며 출발 시점과는 별개입니다. [도전자 AI](src/sim/boss-ai.js)는 용사와 파수꾼의 상태를 보고 공격하고, 분신이 공격을 예고하면 회피를 시도합니다. 전투 중 AI가 조작을 넘겨받아도 같은 규칙을 씁니다.
 
-[실시간 관전창](src/ui/raid-watch.js)은 매 틱 전달받는 `match.arena`를 읽습니다. [관전 카메라](src/view/raid-camera.js)는 도전자와 마왕을 함께 담고 분신과 공격 예고를 표시합니다. 320×180 화면을 초당 최대 15회 그립니다. 관전창을 누르거나 G를 누르면 같은 개입 조건을 확인하고 공통 세션에 요청을 보냅니다. `node tools/check-shadow-control.mjs`로 소환과 이동, 회복 중 입력 예약을 확인합니다.
+[실시간 관전창](src/ui/raid-watch.js)은 매 틱 전달받는 `match.arena`를 읽습니다. [관전 카메라](src/view/raid-camera.js)는 도전자와 마왕을 함께 담고 분신과 공격 예고를 표시합니다. 320×180 화면을 초당 최대 15회 그립니다. 관전창을 누르거나 G를 누르면 같은 개입 조건을 확인하고 공통 세션에 요청을 보냅니다. `node tools/check-shadow-control.mjs`로 소환과 이동, 회복 중 입력 예약, 거리별 돌진과 평타 두 번 뒤의 마무리를 확인합니다. `node tools/check-boss-combo.mjs`는 도전자가 피한 방향에 따른 마왕의 후속타와 연계 도중 상태 복원을 검사합니다.
 
 [파수꾼의 학습](docs/boss-training.md)에서 상황별 이동과 공격 조합을 검증합니다. [방향별 보행 학습](tools/motion/README.md)은 화면에 그릴 골격 자세를 다룹니다.
 
