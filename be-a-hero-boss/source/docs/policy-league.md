@@ -1,6 +1,6 @@
 # 네 용사가 경기 결과로 배우는가
 
-[Colab에서 자기 대전 시작](https://colab.research.google.com/github/openbaeseongjin/com2us-comon/blob/180be0792e2ea4826f47c683b018f6c7ba6980ee/be-a-hero-boss/source/tools/main-training.ipynb) · [학습기](../tools/league.py) · [승격 판정](../tools/league_eval.py)
+[Colab에서 자기 대전 시작](https://colab.research.google.com/github/openbaeseongjin/com2us-comon/blob/cac4dd4acfdc037355e2595cdc0a7501a426cf72/be-a-hero-boss/source/tools/main-training.ipynb) · [학습기](../tools/league.py) · [승격 판정](../tools/league_eval.py)
 
 **승격된 모델이 여러 세대에 걸쳐 새 경기에서 더 자주 이겨야 지속적인 향상을 확인할 수 있다.** 학습 횟수, 연습 중 승리, 피해량, 대장간 방문 횟수만으로는 부족하다. 이 실험은 경쟁 용사 네 자리를 다룬다. 마왕 자체의 공격을 학습하는 실험은 [마왕 전투 기록](boss-training.md)에서 다룬다.
 
@@ -39,5 +39,5 @@ python -B tools/review-league.py RUN
 
 - 각 세대의 record.json에서 정규 경기 race와 보조 연습 practice를 구분한다. 종료 시각, 승자, 자리별 행동 결과와 입력 오류를 확인한다.
 - evaluation.json에 후보와 기준의 승수, 탈락 사유, 모델 해시가 남는다. 검사가 중단되면 같은 폴더에서 이어서 실행한다.
-- 승수가 늘지 않았으면 실제 도전 기회와 피해, 사망, 시간 초과를 확인한다. 먼저 막힌 구간의 원인을 한 가지씩 바꿔 비교한다. 평가를 통과하려고 상대를 쉽게 바꾸거나 연습 성과를 더하지 않는다.
+- 승수가 늘지 않았으면 실제 도전 기회와 피해, 사망, 시간 초과를 확인한다. 먼저 막힌 구간의 원인을 한 가지씩 바꿔 비교한다. learnerOutcomes는 0틱에서 시작한 학습 자리별 승리, 패배, 시간 초과 횟수다. practiceOnly는 연습에서 이어받은 자리의 결과다. 평가를 통과하려고 상대를 쉽게 바꾸거나 연습 성과를 더하지 않는다.
 - 다른 초기화 난수를 비교할 때는 새 폴더를 사용한다. 검증을 통과해도 본편에는 자동으로 배포하지 않는다.
