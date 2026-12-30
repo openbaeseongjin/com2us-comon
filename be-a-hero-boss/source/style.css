@@ -1391,10 +1391,74 @@ body.online #hud [data-part='pause'] {
         font-size: 15px;
     }
 }
-#gate #join {
+#gate #join,
+#gate #invite-open,
+#gate #invite-back {
     background: #222e30;
     color: #f4d699;
     border: 1px solid #937a51;
+}
+#gate #invite-open {
+    display: block;
+    margin: clamp(10px, 2.6vh, 24px) auto 0;
+}
+#invite {
+    display: grid;
+    gap: 14px;
+    justify-items: center;
+    width: min(90vw, 350px);
+}
+#invite form,
+#invite > div {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 5px 8px;
+    width: 100%;
+    text-align: left;
+}
+#invite label,
+#invite-sharing span {
+    grid-column: 1 / -1;
+    font-size: 15px;
+}
+#gate #invite button {
+    min-width: 116px;
+    font-size: 16px;
+    min-height: 44px;
+}
+#gate #invite input,
+#invite select {
+    width: 100%;
+    min-width: 0;
+    margin: 0;
+    font-size: 16px;
+    color: var(--ink);
+    border: 1px solid #78684d;
+    background: #141f21;
+    padding: 6px;
+    text-align: center;
+}
+#invite-code {
+    display: block;
+    user-select: text;
+    -webkit-user-select: text;
+    -webkit-touch-callout: default;
+    font:
+        bold 36px ui-monospace,
+        monospace;
+    letter-spacing: 0.16em;
+    color: var(--gold);
+}
+@media (max-height: 360px) {
+    #gate:has(#invite:not([hidden])) h1 {
+        font-size: 32px;
+    }
+    #gate:has(#invite:not([hidden])) #product {
+        display: none;
+    }
+    #invite {
+        gap: 9px;
+    }
 }
 #network details {
     margin-top: 14px;

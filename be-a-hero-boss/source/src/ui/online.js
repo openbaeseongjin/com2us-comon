@@ -1,3 +1,4 @@
+import { groupInvite } from '../../vendor/gamekit/transport.js';
 import { connectMesh } from '../net/mesh.js';
 
 function endpoint() {
@@ -8,7 +9,7 @@ function endpoint() {
     if (location.protocol === 'file:' || ['localhost', '127.0.0.1'].includes(location.hostname)) {
         return 'ws://127.0.0.1:5190';
     }
-    return '';
+    return 'wss://bloom-matchmaking.byh-playground.workers.dev/matchmaking/group';
 }
 
 export function chooseSession(gate, measuring) {
@@ -20,6 +21,10 @@ export function chooseSession(gate, measuring) {
     const bots = gate.querySelector('#fill-bots');
     const settings = configuration.querySelector('details');
     const address = gate.querySelector('#signaler');
+    const inviteOpen = gate.querySelector('#invite-open');
+    const panel = gate.querySelector('#invite');
+    const sharing = gate.querySelector('#invite-sharing');
+    const code = gate.querySelector('#invite-input');
     const badge = gate.querySelector('#product').dataset;
     const version = badge.version + '-' + badge.build;
     address.value = endpoint();
@@ -33,16 +38,16 @@ export function chooseSession(gate, measuring) {
     let connecting = null;
     return new Promise((resolve) => {
         function waiting(party) {
-            bots.hidden = !party?.leader;
+            bots.hidden = !party?.canFill;
             bots.disabled = false;
             bots.onclick = null;
             if (!party) {
                 return;
             }
-            const { count, leader, fill } = party;
+            const { count, leader, canFill, fill } = party;
             const left = 4 - count;
             text.textContent = `대기 인원 ${count}/4명 · ${leader ? '내가 방장' : '방장이 빈자리를 봇으로 채울 수 있어요'}`;
-            if (leader) {
+            if (canFill) {
                 bots.textContent = count === 1 ? local.textContent : `나머지 봇으로 채우기 (${left}명)`;
                 bots.onclick = () => {
                     if (fill()) {
@@ -52,11 +57,12 @@ export function chooseSession(gate, measuring) {
                 };
             }
         }
-        function restore(reason) {
+        function restore(reason, inviting = false) {
             connecting = null;
-            local.hidden = false;
+            local.hidden = online.hidden = settings.hidden = inviteOpen.hidden = inviting;
+            panel.hidden = !inviting;
+            sharing.hidden = true;
             waiting(null);
-            settings.hidden = false;
             online.textContent = matchLabel;
             address.disabled = false;
             text.hidden = !reason;
@@ -67,10 +73,29 @@ export function chooseSession(gate, measuring) {
             resolve(null);
         }
         local.onclick = startSolo;
-        online.onclick = async () => {
+        inviteOpen.onclick = () => {
+            restore('', true);
+            panel.focus();
+        };
+        panel.querySelector('#invite-back').onclick = () => {
+            restore('');
+            inviteOpen.focus();
+        };
+        panel.querySelector('#invite-host').onclick = () => {
+            const playerCount = Number(panel.querySelector('#invite-count').value);
+            connect({ invite: groupInvite({ capacity: 4, playerCount }) });
+        };
+        panel.querySelector('form').onsubmit = (event) => {
+            event.preventDefault();
+            const room = code.value;
+            if (/^[0-9]{4}$/.test(room)) {
+                connect({ invite: groupInvite({ capacity: 4, room }) });
+            }
+        };
+        online.onclick = () => {
             if (connecting) {
                 connecting.abort();
-                restore('');
+                restore('', !sharing.hidden);
                 return;
             }
             let url;
@@ -85,19 +110,28 @@ export function chooseSession(gate, measuring) {
                     throw new Error();
                 }
             } catch {
-                restore('팀 매칭 서버 주소를 입력해 주세요. HTTPS에서는 wss:// 주소가 필요해요.');
+                restore('매칭 서버 주소를 확인해 주세요. HTTPS에서는 wss:// 주소가 필요해요.');
                 settings.open = true;
                 address.focus();
                 return;
             }
+            connect({ url: url.href });
+        };
+        async function connect(options) {
+            const { invite } = options;
             const controller = new AbortController();
             connecting = controller;
-            local.hidden = true;
-            settings.hidden = true;
+            local.hidden = settings.hidden = inviteOpen.hidden = panel.hidden = true;
             address.disabled = true;
-            online.textContent = '매칭 취소';
-            text.hidden = false;
-            text.textContent = '매칭 서버 연결 중';
+            online.hidden = text.hidden = false;
+            online.textContent = invite ? '초대 취소' : '매칭 취소';
+            text.textContent = invite ? '초대 연결 준비 중' : '매칭 서버 연결 중';
+            if (invite) {
+                sharing.querySelector('span').textContent =
+                    invite.role === 'host' ? '친구에게 코드를 알려 주세요' : '참가할 초대 코드';
+                sharing.querySelector('#invite-code').textContent = invite.room;
+                sharing.hidden = false;
+            }
             let target;
             const before = [];
             function deliver(packet) {
@@ -110,11 +144,17 @@ export function chooseSession(gate, measuring) {
             try {
                 const link = await connectMesh({
                     version,
-                    url: url.href,
+                    ...options,
                     signal: controller.signal,
-                    onWaiting: waiting,
+                    onWaiting: (party) => {
+                        if (!controller.signal.aborted) {
+                            waiting(party);
+                        }
+                    },
                     onStatus: (message) => {
-                        text.textContent = message;
+                        if (!controller.signal.aborted) {
+                            text.textContent = message;
+                        }
                     },
                     onMessage: (from, bytes) => deliver({ type: 'peer-data', from, bytes }),
                     onDisconnect: (from) => deliver({ type: 'peer-lost', from }),
@@ -144,10 +184,10 @@ export function chooseSession(gate, measuring) {
                 });
             } catch (error) {
                 if (!controller.signal.aborted) {
-                    restore(error.message || '매칭 서버에 연결할 수 없습니다.');
+                    restore(error.message || '연결할 수 없습니다. 다시 시도해 주세요.', !!invite);
                 }
             }
-        };
+        }
     });
 }
 
