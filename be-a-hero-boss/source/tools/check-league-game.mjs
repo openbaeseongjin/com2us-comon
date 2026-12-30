@@ -37,6 +37,7 @@ function run(extra, error) {
 
 try {
     writeFileSync(model, JSON.stringify(ContentPolicyController.createModel({ seed: 11 })));
+    assert.equal(run({ curriculum: 'finish', captureTicks: 1 }).unavailable, 'finish');
     const first = run({ saveRecovery: recoveryFile, revisitTicks: 32, stream: true });
     assert.equal(first.winner, null);
     assert.equal(first.recovery.reason, 'timeout');
@@ -77,6 +78,9 @@ try {
             assert.equal(ep.steps.at(-1).reward, end.winner === ep.seat ? 1 : -1 / 3);
         }
         assert.deepEqual(run(config), end);
+        const live = run({ curriculum: 'finish', beforeWin: 1, ticks: 8, requireDecision: true, stream: true });
+        assert.ok(live.rewoundTicks > 0);
+        assert.equal(live.startTick + live.rewoundTicks, end.startTick);
     }
     console.log('Four seats, training/eval parity, truncated rewards, recovery, cache identity OK');
 } finally {

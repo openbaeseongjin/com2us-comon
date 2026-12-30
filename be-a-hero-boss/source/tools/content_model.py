@@ -1,7 +1,7 @@
 """Differentiable FP32 counterpart of ContentPolicy and SpatialEncoder.
 
-Each call processes one tick per independent game. Pass the returned hidden
-state to the next tick without detaching for BPTT. The game supplies conditional
+Each call processes one tick per game or a time-major packed BPTT window.
+Variable-length games may drop out of a batch only at the tail. The game supplies conditional
 legal sets *after* each recorded prefix, never inferred from the learner.
 """
 
@@ -304,14 +304,25 @@ class ContentModel(nn.Module):
             entropy = entropy - (lp.exp() * lp.masked_fill(~valid, 0)).sum(1)
         return {"logProb": log_prob, "entropy": entropy, "logits": logits}
 
-    def forward(self, steps, hidden=None):
+    def forward(self, steps, hidden=None, *, batch_sizes=None):
+        """Encode all real rows together. batch_sizes gives active games per tick."""
+
         if not steps or any(
             len(s["legal"]) != 6 or len(s["factors"]) != 6 for s in steps
         ):
             raise ValueError("Expected a batch of six-factor records")
+        if batch_sizes is None:
+            batch_sizes = [len(steps)]
+        if (
+            not batch_sizes
+            or any(type(size) is not int or size < 1 for size in batch_sizes)
+            or any(a < b for a, b in zip(batch_sizes, batch_sizes[1:]))
+            or sum(batch_sizes) != len(steps)
+        ):
+            raise ValueError("Invalid packed sequence lengths")
         if hidden is None:
-            hidden = self.initial_hidden(len(steps))
-        if hidden.shape != (len(steps), self.hidden_size):
+            hidden = self.initial_hidden(batch_sizes[0])
+        if hidden.shape != (batch_sizes[0], self.hidden_size):
             raise ValueError("Invalid hidden state")
         observations = [step["observation"] for step in steps]
         own = self._encode_pair(
@@ -328,14 +339,18 @@ class ContentModel(nn.Module):
 
         # JS gates the recurrent input before the candidate projection and
         # interpolates *toward* the proposal. torch.nn.GRU is not equivalent.
-        z = torch.sigmoid(
-            (self.dense("zi", fused) + self.dense("zh", hidden)).clamp(-40, 40)
-        )
-        r = torch.sigmoid(
-            (self.dense("ri", fused) + self.dense("rh", hidden)).clamp(-40, 40)
-        )
-        n = torch.tanh(self.dense("ni", fused) + self.dense("nh", r * hidden))
-        state = hidden + z * (n - hidden)
+        # Only the hidden-to-hidden projections depend on earlier ticks.
+        # Chunked views keep the time loop free of host/device transfers.
+        inputs = [self.dense(gate, fused).split(batch_sizes) for gate in ("zi", "ri", "ni")]
+        states = []
+        for zi, ri, ni in zip(*inputs):
+            hidden = hidden[: zi.size(0)]
+            z = torch.sigmoid((zi + self.dense("zh", hidden)).clamp(-40, 40))
+            r = torch.sigmoid((ri + self.dense("rh", hidden)).clamp(-40, 40))
+            n = torch.tanh(ni + self.dense("nh", r * hidden))
+            hidden = hidden + z * (n - hidden)
+            states.append(hidden)
+        state = torch.cat(states, dim=0) if len(states) > 1 else states[0]
         value = self.dense("critic2", F.softsign(self.dense("critic1", state))).squeeze(
             1
         )

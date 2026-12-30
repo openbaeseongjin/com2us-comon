@@ -5,7 +5,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from league_eval import evaluate
+from league_eval import evaluate, validate_verdict
+from policy_training.evaluation import EvaluationSchedule, PairedRotation, PromotionGate
 
 
 class EvaluationTests(unittest.TestCase):
@@ -62,6 +63,124 @@ class EvaluationTests(unittest.TestCase):
                 [(x, y) for x, y in zip(a["models"], b["models"]) if x != y],
                 [(str(self.old), str(self.new))],
             )
+
+    def test_schedule_never_runs_out_of_power_for_perfect_gain(self):
+        last = 2**31 - 1
+        for look in range(1, 501):
+            seeds, alpha = EvaluationSchedule.seeds(look, 12)
+            self.assertEqual(seeds[0], last + 1)
+            self.assertLessEqual(2 ** -(len(seeds) - 4), alpha)
+            last = seeds[-1]
+        self.assertEqual(EvaluationSchedule.seeds(14, 1)[0], [2**31 + 13])
+        for args in ((0, 12), (1, 0), (2**31, 12)):
+            with self.assertRaises(ValueError):
+                EvaluationSchedule.seeds(*args)
+
+    def test_variable_seats_and_no_early_promotion(self):
+        for opponents in (1, 2, 5):
+            panel = list(range(opponents))
+            plan = PairedRotation(range(8), [panel])
+            gate = PromotionGate(plan, 0.05)
+            for _, _, seat, row in plan.pairs():
+                self.assertFalse(gate.verdict()["passed"])
+                self.assertFalse(gate.futile())
+                self.assertEqual(plan.lineup("new", row, seat)[seat], "new")
+                gate.record(1)
+            self.assertTrue(gate.verdict()["passed"])
+            self.assertEqual(gate.verdict()["bySeat"], [8] * (opponents + 1))
+        self.assertEqual(PromotionGate.sign_test(iter([1, -1, 0])), (1, 1, 0.75))
+
+    def test_futility_preserves_every_possible_promotion(self):
+        def ties_before(seed):
+            def modify(game, r, new, seat):
+                if r["seed"] < seed:
+                    game["winner"] = (seat + 1) % 4
+            return modify
+
+        # Five positive clusters out of five informative seeds can still pass.
+        possible = self.gate(ties_before(3), early_reject=True)
+        self.assertTrue(possible["passed"])
+        self.assertFalse(possible["stoppedEarly"])
+        # Four remaining seeds cannot reach p <= .05, even with perfect wins.
+        impossible = self.gate(ties_before(4), early_reject=True)
+        self.assertFalse(impossible["passed"])
+        self.assertIn("unreachable", impossible["reasons"])
+        self.assertEqual(impossible["pairs"], 32)
+        self.assertEqual(impossible["plannedPairs"], 64)
+        self.assertFalse(self.gate(ties_before(4))["passed"])
+
+    def test_timeout_rejection_replays_only_complete_pairs(self):
+        def save(request):
+            path = Path(request["output"])
+            game = self.game(request)
+            game["winner"] = None
+            path.with_suffix(".request.json").write_text(json.dumps(request))
+            path.write_text(json.dumps(game))
+            return game
+
+        self.modify = None
+        args = (self.new, self.old, self.panels, range(8), 5200)
+        report = evaluate(save, *args, self.out, early_reject=True)
+        self.assertEqual(report["pairs"], 1)
+        self.assertEqual(report["bySeed"], [])
+        self.assertIn("timeout", report["reasons"])
+        self.assertTrue(report["stoppedEarly"])
+        self.assertFalse(report["passed"])
+        self.assertEqual(len(self.calls), 2)
+        validate_verdict(report, *args, 0.05, self.out, early_reject=True)
+        with self.assertRaises(ValueError):
+            validate_verdict(dict(report, passed=True), *args, 0.05, self.out)
+        with self.assertRaises(ValueError):
+            validate_verdict(report, *args, 0.05, self.out, early_reject=False)
+
+    def test_validate_saved_evidence_after_relocation(self):
+        old_root = self.out / "original"
+        for i in (0, 1):
+            folder = old_root / f"g{i:06}"
+            folder.mkdir(parents=True)
+            (folder / "model.json").write_text(str(i))
+        self.old = old_root / "g000000/model.json"
+        self.new = old_root / "g000001/model.json"
+        pairs = self.new.parent / "pairs"
+        panels = [[None] * 3]
+        self.modify = None
+
+        def save(request):
+            path = Path(request["output"])
+            game = self.game(request)
+            path.with_suffix(".request.json").write_text(json.dumps(request))
+            path.write_text(json.dumps(game))
+            return game
+
+        report = evaluate(save, self.new, self.old, panels, [1], 80, pairs)
+        report["reasons"].append("shortDiagnostic")
+        report["previousChampion"] = 0
+        root = old_root.rename(self.out / "relocated")
+        pairs = root / "g000001/pairs"
+        args = (root / "g000001/model.json", root / "g000000/model.json",
+                panels, [1], 80, 0.05, pairs)
+        validate_verdict(report, *args)
+        with self.assertRaises(ValueError):
+            validate_verdict(dict(report, passed=True), *args)
+        with self.assertRaises(ValueError):
+            validate_verdict(dict(report, previousChampion=2), *args)
+        game = pairs / "1-0-0-candidate.json"
+        request = game.with_suffix(".request.json")
+        original = request.read_bytes()
+        request.write_text(json.dumps(dict(json.loads(original), seed=99)))
+        with self.assertRaisesRegex(ValueError, "Wrong paired request"):
+            validate_verdict(report, *args)
+        request.write_bytes(original)
+        # Changing the other seats' stats doesn't affect wins, but is still detected.
+        data = json.loads(game.read_bytes())
+        data["metrics"][2]["kills"] = 1234
+        game.write_text(json.dumps(data))
+        with self.assertRaisesRegex(ValueError, "Evaluation differs"):
+            validate_verdict(report, *args)
+        game.unlink()
+        with self.assertRaisesRegex(ValueError, "Missing"):
+            validate_verdict(report, *args)
+        self.assertFalse(game.exists())
 
     def test_no_pseudoreplication_or_adaptive_threshold(self):
         self.assertIn("tooFewSeeds", self.gate(seeds=range(7))["reasons"])

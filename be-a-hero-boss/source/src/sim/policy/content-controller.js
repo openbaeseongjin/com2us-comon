@@ -70,6 +70,7 @@ export class ContentPolicyController {
     #seed;
     #greedy;
     #longTravel;
+    #itemStats;
     static createModel({ seed = 1, hybrid = false } = {}) {
         const policy = new ContentPolicy({ seed });
         const [gw, gh] = SemanticRaster.globalShape,
@@ -112,6 +113,7 @@ export class ContentPolicyController {
         if (
             manifest.schema !== ContentPolicyController.schema ||
             (manifest.longTravel !== undefined && typeof manifest.longTravel !== 'boolean') ||
+            (manifest.itemStats !== undefined && typeof manifest.itemStats !== 'boolean') ||
             !Number.isSafeInteger(seed) ||
             !!manifest.global !== !!manifest.local
         ) {
@@ -146,6 +148,7 @@ export class ContentPolicyController {
         this.#seed = seed >>> 0;
         this.#greedy = !!greedy;
         this.#longTravel = manifest.longTravel === true;
+        this.#itemStats = manifest.itemStats === true;
         this.identity =
             ContentPolicyController.schema +
             '-' +
@@ -216,7 +219,7 @@ export class ContentPolicyController {
         return obs;
     }
     observe(view, state, memory) {
-        return this.#withSpatial(view, ContentSpace.observe(view, state, memory));
+        return this.#withSpatial(view, ContentSpace.observe(view, state, memory, this.#itemStats));
     }
     trace(tick, view, state, memory) {
         const trace = {};
@@ -239,7 +242,7 @@ export class ContentPolicyController {
             phase === memory.phase
                 ? { ...memory, regionMemoryById }
                 : { ...this.initial(), hidden: memory.hidden, phase, regionMemoryById };
-        const { observation, rows } = ContentSpace.prepare(view, state, own);
+        const { observation, rows } = ContentSpace.prepare(view, state, own, this.#itemStats);
         const obs = this.#withSpatial(view, observation, trace),
             ctx = this.#policy.forward(obs, own.hidden);
         if (trace) {

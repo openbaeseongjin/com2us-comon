@@ -8,6 +8,7 @@ import { deserialize, serialize } from 'node:v8';
 import { gzipSync } from 'node:zlib';
 import { createSessionHost, defaultDecisions } from '../src/session/inputs.js';
 import { ContentPolicyController } from '../src/sim/policy/content-controller.js';
+import { PolicyEpisode } from '../vendor/gamekit/policy-training.js';
 import { recordStep } from './content-record.mjs';
 import { collectNaturalCheckpoints, diagnosticLimits, hash, measures, readOutcome } from './evaluate-policy-skills.mjs';
 
@@ -64,28 +65,48 @@ function finish(captureTicks) {
         while (!host.ended && host.tick < captureTicks) {
             if (host.tick % 32 === 0) {
                 ring.push({ tick: host.tick, save: host.save() });
-                if (ring.length > Math.ceil(beforeWin / 32) + 1) {
+                if (ring.length > Math.ceil(beforeWin / 32) + 7) {
                     ring.shift();
                 }
             }
             host.step();
         }
-        assert.ok(host.ended, 'No real winner for ' + matchId + ' within captureTicks=' + captureTicks);
-        const tick = host.tick - beforeWin;
-        const seat = roster.findIndex((s) => s.id === host.summary(false).winner.playerId);
-        const prior = ring.findLast((sample) => sample.tick <= tick);
-        assert.ok(prior, 'beforeWin exceeds original match length');
-        // A sealed match cannot advance again. Replay at most 31 steps in a fresh host.
-        const replay = createSessionHost({ matchId, seats: roster });
-        try {
-            replay.load(prior.save);
-            while (replay.tick < tick) {
-                replay.step();
-            }
-            return { matchId, seats: roster, checkpoint: replay.save(), tick, seat };
-        } finally {
-            replay.close();
+        if (!host.ended || host.tick <= beforeWin) {
+            return null;
         }
+        const seat = roster.findIndex((s) => s.id === host.summary(false).winner.playerId);
+        // A committed strike can kill the boss without a single new decision.
+        // Probe the real world with no inputs, then step back if already decided.
+        for (let extra = 0; extra <= 192; extra += 64) {
+            const tick = host.tick - beforeWin - extra;
+            const prior = ring.findLast((sample) => sample.tick <= tick);
+            if (!prior) {
+                break;
+            }
+            const replay = createSessionHost({ matchId, seats: roster });
+            const idle = createSessionHost({ matchId, seats: roster, decide: () => null });
+            try {
+                replay.load(prior.save);
+                while (replay.tick < tick) {
+                    replay.step();
+                }
+                const checkpoint = replay.save();
+                if (request.requireDecision) {
+                    idle.load(checkpoint);
+                    while (!idle.ended && idle.tick < tick + ticks + extra) {
+                        idle.step();
+                    }
+                    if (idle.ended) {
+                        continue;
+                    }
+                }
+                return { matchId, seats: roster, checkpoint, tick, seat, extra };
+            } finally {
+                replay.close();
+                idle.close();
+            }
+        }
+        return null;
     } finally {
         host.close();
     }
@@ -102,12 +123,17 @@ function opening() {
             const saved = loadState(finishCache, 'finish');
             assert.equal(saved.matchId, matchId);
             assert.equal(saved.beforeWin, request.beforeWin ?? 80);
+            assert.equal(saved.probeTicks, request.requireDecision ? ticks : 0);
             assert.ok(saved.tick + saved.beforeWin <= captureTicks);
             return saved;
         }
         const sample = finish(captureTicks);
-        if (finishCache) {
-            saveState(finishCache, 'finish', { ...sample, beforeWin: request.beforeWin ?? 80 });
+        if (sample && finishCache) {
+            saveState(finishCache, 'finish', {
+                ...sample,
+                beforeWin: request.beforeWin ?? 80,
+                probeTicks: request.requireDecision ? ticks : 0,
+            });
         }
         return sample;
     }
@@ -116,7 +142,9 @@ function opening() {
     }
     assert.ok(Object.hasOwn(diagnosticLimits, curriculum), 'Unknown curriculum');
     const { captures } = collectNaturalCheckpoints({ seeds: [matchId], skills: [curriculum], captureTicks });
-    assert.ok(captures.length, 'No natural ' + curriculum + ' start for ' + matchId);
+    if (!captures.length) {
+        return null;
+    }
     return captures.find((row) => row.seat === learn[0]) ?? captures[(seed >>> 0) % captures.length];
 }
 
@@ -136,7 +164,8 @@ function potential(m) {
 }
 
 function recorder(seat) {
-    const info = { seat, steps: [], count: 0, bootstrap: 0, terminal: false };
+    const episode = new PolicyEpisode({ seat, startTick: start.tick, gamma });
+    const info = { steps: [] };
     const buffer = [];
     if (request.stream) {
         info.file = resolve(output + '.' + seat + '.jsonl.gz');
@@ -150,7 +179,6 @@ function recorder(seat) {
         }
     }
     function add(step) {
-        info.count++;
         if (request.stream) {
             buffer.push(JSON.stringify(step) + '\n');
             if (buffer.length >= 32) {
@@ -160,10 +188,15 @@ function recorder(seat) {
             info.steps.push(step);
         }
     }
-    return { info, flush, add };
+    return { episode, info, flush, add };
 }
 
 const start = opening();
+if (!start) {
+    assert.ok(curriculum && learn.length && !output.endsWith('.gz'));
+    writeFileSync(output, JSON.stringify({ matchId, unavailable: curriculum }));
+    process.exit(0);
+}
 const seats = start.seats;
 const metrics = seats.map(() => ({ ...measures(), decisions: 0, illegal: 0 }));
 const encounters = seats.map(() => ({ id: null, startHp: 0 }));
@@ -174,8 +207,6 @@ const controllers = models.map((path) =>
 // The controller XORs this shared seed with the player ID hash, then indexes
 // stateless draws by tick and factor. No sequential RNG is shared across seats.
 const memories = controllers.map((c) => c?.initial());
-const previous = seats.map(() => 0);
-const pending = seats.map(() => null);
 const requested = seats.map(() => false);
 const recent = [];
 let recovery = null;
@@ -206,11 +237,16 @@ function observe(i, view) {
         if (m.falls) {
             captureFailure(i, view.tick, 'fall');
         }
-        const next = shaping && !view.winner ? potential(m) : 0;
-        pending[i].reward = (view.winner ? (m.won ? 1 : -1 / 3) : 0) + gamma * next - previous[i];
-        traces.get(i).add(pending[i]);
-        previous[i] = next;
-        pending[i] = null;
+        const trace = traces.get(i);
+        trace.add(
+            trace.episode.advance({
+                seat: i,
+                tick: view.tick,
+                reward: view.winner ? (m.won ? 1 : -1 / 3) : 0,
+                terminal: !!view.winner,
+                potential: shaping ? potential(m) : 0,
+            }),
+        );
     }
 }
 
@@ -230,7 +266,7 @@ const game = createSessionHost({
         const memory = memories[i];
         const result = traces.has(i) ? actor.trace(tick, view, state, memory) : actor.decide(tick, view, state, memory);
         if (traces.has(i)) {
-            pending[i] = recordStep({ result, memory });
+            traces.get(i).episode.record({ seat: i, tick, step: recordStep({ result, memory }) });
         }
         memories[i] = result.memory;
         metrics[i].decisions += Number(!!result.selection);
@@ -253,7 +289,7 @@ try {
     if (start.checkpoint) {
         assert.equal(initialHash, hash(start.checkpoint));
     }
-    while (!game.ended && game.tick - start.tick < ticks) {
+    while (!game.ended && game.tick - start.tick < ticks + (start.extra ?? 0)) {
         if (saveRecovery && !recovery && game.tick % 32 === 0) {
             recent.push({ tick: game.tick, checkpoint: game.save() });
             if (recent.length > Math.ceil(revisitTicks / 32) + 1) {
@@ -271,12 +307,10 @@ try {
         const trace = traces.get(i);
         if (trace) {
             trace.flush();
+            const bootstrap = game.ended ? 0 : controllers[i].trace(game.tick, view, view.state, memories[i]).ctx.value;
+            Object.assign(trace.info, trace.episode.finish({ tick: game.tick, bootstrap }));
             assert.equal(trace.info.count, game.tick - start.tick);
-            trace.info.terminal = game.ended;
-            if (!game.ended) {
-                trace.info.bootstrap = controllers[i].trace(game.tick, view, view.state, memories[i]).ctx.value;
-                assert.ok(Number.isFinite(trace.info.bootstrap));
-            }
+            assert.equal(trace.info.terminal, game.ended);
         }
     }
     captureFailure(
@@ -289,6 +323,7 @@ try {
         recovery,
         initialHash,
         startTick: start.tick,
+        rewoundTicks: start.extra ?? 0,
         curriculumSeat: start.seat,
         ticks: game.tick,
         winner,

@@ -1,0 +1,10 @@
+{
+    "version": "0.87.0",
+    "source": "c0655a89f4fb51172144b1b86519d7a83c286dcd",
+    "sha256": {
+        "ppo.py": "5e89b01209ee00b6e64c66d41861004ead42b4a4bf581d227b6ce2ab3e004ba4",
+        "evaluation.py": "2548cc846cfef16472ecb134c828c9481ec8f14aa2a78637c8e880b80b1eadf5",
+        "checkpoint.py": "dabf1e23b356c1a1ed17f4e8c9452f4a6373ca69d78d8e04c29a8af11cd214de",
+        "policy-training.js": "d2d9c979db3db384e7c8a48e5f0cc4afb2cd80a83538d9525e3e72398834d18a"
+    }
+}

@@ -216,7 +216,47 @@ function isAffordable(bag, cost) {
     return !!cost && Object.entries(cost).every(([id, n]) => (bag[id] ?? 0) >= n);
 }
 
-function catalogRows(catalog, inventory) {
+// Pointers see the item's outgoing slot link, not its incoming recipe and
+// attack links. Expose those semantics on the item without adding columns,
+// ordinal IDs or a hard-coded preference. Keep detail on the linked rows.
+function itemSummary(item, costs, bag) {
+    let requirement = 0;
+    let quantity = 0;
+    let shortage = 0;
+    for (const [resource, amount] of Object.entries(costs ?? {})) {
+        const held = bag[resource] ?? 0;
+        requirement += amount;
+        quantity += held;
+        shortage += Math.max(0, amount - held);
+    }
+    const summary = {
+        requirement: normal(requirement, 64),
+        quantity: normal(quantity, 64),
+        shortage: normal(shortage, 64),
+    };
+    if (item.slot === 'weapon' && Number.isInteger(item.weapon)) {
+        // The two unmodified opening attacks are public catalog information.
+        // Use their mean in the same units as an individual ability token.
+        const hero = { weapon: item.weapon };
+        const light = weaponAttack(hero, false, 1);
+        const heavy = weaponAttack(hero, true, 0);
+        const mean = (field, scale) => normal(light[field] + heavy[field], 2 * scale);
+        Object.assign(summary, {
+            radius: mean('radius', 100),
+            duration: mean('durationMs', 1000),
+            start: mean('startMs', 1000),
+            end: mean('endMs', 1000),
+            cost: mean('cost', 100),
+            damage: mean('damage', 100),
+            arc: mean('halfAngle', M.PI),
+            hitCount: mean('hits', 8),
+            signedStep: mean('step', 200),
+        });
+    }
+    return summary;
+}
+
+function catalogRows(catalog, inventory, itemStats = false) {
     const { items = [], materials = {}, slots = {}, stats = {}, abilities = [], landmarks = [] } = catalog;
     const { bag = {}, levels = {}, equippedBySlot = {} } = inventory;
     const rows = [];
@@ -281,6 +321,7 @@ function catalogRows(catalog, inventory) {
                     hasNext: Number(next !== undefined),
                     isWeapon: Number(item.slot === 'weapon'),
                     isOfferable: Number(!!item.offerable),
+                    ...(itemStats ? itemSummary(item, costs, bag) : {}),
                 },
                 null,
                 prefixed('slot', item.slot),
@@ -712,22 +753,22 @@ export class ContentSpace {
     static selfCount = SELF_IDS.length;
 
     /** Synthetic or actual visible catalogs share this exact descriptor schema. */
-    static describeCatalog(catalog, inventory = {}) {
-        return encode(catalogRows(catalog, inventory));
+    static describeCatalog(catalog, inventory = {}, itemStats = false) {
+        return encode(catalogRows(catalog, inventory, itemStats));
     }
 
-    static prepare(view, state, memory = {}) {
+    static prepare(view, state, memory = {}, itemStats = false) {
         const { spatial, legal } = WorldPolicySpace.prepareRagged(view, state);
-        const observation = this.#observe(view, memory, spatial, legal);
+        const observation = this.#observe(view, memory, spatial, legal, itemStats);
         return { observation, rows: this.#mapChoices(observation, legal) };
     }
 
-    static observe(view, state, memory = {}) {
+    static observe(view, state, memory = {}, itemStats = false) {
         const { spatial, legal } = WorldPolicySpace.prepareRagged(view, state);
-        return this.#observe(view, memory, spatial, legal);
+        return this.#observe(view, memory, spatial, legal, itemStats);
     }
 
-    static #observe(view, memory, spatial, legal) {
+    static #observe(view, memory, spatial, legal, itemStats) {
         const ctx = ownContext(view);
         const { p } = ctx;
         const enabledTargets = new Set(legal.map((row) => row.targetKey));
@@ -750,11 +791,15 @@ export class ContentSpace {
             abilities: abilityDescriptors(view, ctx, legal, equippedWeapon),
             landmarks: landmarkDescriptors(ctx, legal),
         };
-        const rows = catalogRows(catalog, {
-            bag: p.bag,
-            levels: p.gear.levels,
-            equippedBySlot: { ...p.gear.worn, weapon: equippedWeapon ?? null },
-        });
+        const rows = catalogRows(
+            catalog,
+            {
+                bag: p.bag,
+                levels: p.gear.levels,
+                equippedBySlot: { ...p.gear.worn, weapon: equippedWeapon ?? null },
+            },
+            itemStats,
+        );
         rows.push(...contextualDescriptors(view, ctx, spatial, legal, memory));
         for (const [i, key] of spatial.keys.entries()) {
             const t = spatial.entities.slice(i * WorldPolicySpace.entityWidth, (i + 1) * WorldPolicySpace.entityWidth);

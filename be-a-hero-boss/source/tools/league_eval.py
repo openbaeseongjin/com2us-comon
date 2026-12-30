@@ -1,21 +1,18 @@
 """Compare one learner seat against a fixed schedule of full games from tick zero."""
 
 import hashlib
-import math
+import json
 from pathlib import Path
+
+from policy_training.evaluation import PairedRotation, PromotionGate
+
+
+def _canonical(data):
+    return json.dumps(data, allow_nan=False, separators=(",", ":"), sort_keys=True)
 
 
 def _fingerprints(paths):
     return {name: hashlib.sha256(Path(name).read_bytes()).hexdigest() for name in paths}
-
-
-def _sign_test(deltas):
-    """Exact one-sided binomial tail. Each independent seed contributes at most one sign."""
-    better = sum(d > 0 for d in deltas)
-    worse = sum(d < 0 for d in deltas)
-    n = better + worse
-    p = sum(math.comb(n, i) for i in range(better, n + 1)) / (1 << n)
-    return better, worse, p
 
 
 def _result(game, seat, ticks, match_id):
@@ -46,94 +43,136 @@ def _result(game, seat, ticks, match_id):
     }
 
 
-def evaluate(play, candidate, incumbent, opponents, seeds, ticks, directory, *, alpha=0.05):
-    """Use fresh held-out seeds per attempt. Set alpha for the planned number of looks.
+def evaluate(
+    play, candidate, incumbent, opponents, seeds, ticks, directory, *, alpha=0.05,
+    early_reject=False,
+):
+    """Play from tick zero, rotating one learner through all four seats.
 
-    play writes the per-game report to request["output"] and returns its decoded data.
-    Cluster seats and opponent panels together: these observations share the same seed.
-    Diagnostic matches below the evidence threshold can never authorize promotion.
+    Each seed is one statistical observation across all seats and panels.
+    Early rejection never promotes and only uses irreversible failure conditions.
     """
-    seeds = list(seeds)
-    if not seeds or any(type(s) is not int or not 0 <= s < 2**32 for s in seeds):
-        raise ValueError("Expected uint32 evaluation seeds")
-    if len(seeds) != len(set(seeds)):
-        raise ValueError("Duplicate evaluation seed")
-    if type(ticks) is not int or ticks < 1 or not 0 < alpha <= 0.05:
-        raise ValueError("Invalid tick budget or significance threshold")
+    if type(ticks) is not int or ticks < 1 or type(early_reject) is not bool:
+        raise ValueError("Invalid tick budget or early rejection setting")
     panels = [[str(p) if p is not None else None for p in row] for row in opponents]
-    if not panels or any(len(p) != 3 for p in panels):
+    plan = PairedRotation(seeds, panels)
+    if plan.seats != 4:
         raise ValueError("Each opponent panel needs three seats")
+    gate = PromotionGate(plan, alpha)
     models = {"incumbent": str(incumbent), "candidate": str(candidate)}
     paths = set(models.values()) | {p for panel in panels for p in panel if p is not None}
     hashes = _fingerprints(sorted(paths))
     directory = Path(directory)
-    directory.mkdir(parents=True, exist_ok=True)
+    if not directory.is_dir():
+        directory.mkdir(parents=True, exist_ok=True)
+    evidence = hashlib.sha256()
     totals = {name: {} for name in models}
-    by_seed = []
-    by_seat = [0] * 4
-    by_opponent = [0] * len(panels)
-    for seed in seeds:
-        delta = 0
-        for index, panel in enumerate(panels):
-            for seat in range(4):
-                pair = {}
-                initial = None
-                for name, path in models.items():
-                    # Rotate the entire table, preserving relative opponent positions.
-                    table = [path, *panel]
-                    request = {
-                        "matchId": f"league-eval-{seed}",
-                        "seed": seed,
-                        "models": table[-seat:] + table[:-seat],
-                        "learn": [],
-                        "ticks": ticks,
-                        "output": str(directory / f"{seed}-{index}-{seat}-{name}.json"),
-                    }
-                    game = play(request)
-                    result = _result(game, seat, ticks, request["matchId"])
-                    if pair and game["initialHash"] != initial:
-                        raise ValueError("Mismatched initial states in paired evaluation")
-                    initial = game["initialHash"]
-                    pair[name] = result["wins"]
-                    for key, value in result.items():
-                        totals[name][key] = totals[name].get(key, 0) + value
-                diff = pair["candidate"] - pair["incumbent"]
-                delta += diff
-                by_seat[seat] += diff
-                by_opponent[index] += diff
-        by_seed.append(delta)
+    timeout = False
+    futile = False
+    for seed, index, seat, panel in plan.pairs():
+        pair = {}
+        initial = None
+        for name, path in models.items():
+            request = {
+                "matchId": f"league-eval-{seed}",
+                "seed": seed,
+                "models": plan.lineup(path, panel, seat),
+                "learn": [],
+                "ticks": ticks,
+                "output": str(directory / f"{seed}-{index}-{seat}-{name}.json"),
+            }
+            game = play(request)
+            evidence.update((_canonical(game) + "\n").encode())
+            result = _result(game, seat, ticks, request["matchId"])
+            if pair and game["initialHash"] != initial:
+                raise ValueError("Mismatched initial states in paired evaluation")
+            initial = game["initialHash"]
+            pair[name] = result["wins"]
+            for key, value in result.items():
+                totals[name][key] = totals[name].get(key, 0) + value
+        gate.record(pair["candidate"] - pair["incumbent"])
+        timeout = any(r["timeouts"] for r in totals.values())
+        if early_reject and (timeout or gate.futile()):
+            futile = not timeout
+            break
     if hashes != _fingerprints(hashes):
         raise ValueError("Model changed during evaluation")
 
-    pairs = len(seeds) * len(panels) * 4
-    for result in totals.values():
-        result["winRate"] = result["wins"] / pairs
-    better, worse, p = _sign_test(by_seed)
-    failures = {
+    vetoes = {
         "identicalModels": hashes[str(candidate)] == hashes[str(incumbent)],
-        "tooFewSeeds": len(seeds) < 8,
-        "timeout": any(r["timeouts"] for r in totals.values()),
+        "timeout": timeout,
         "illegal": any(r["illegal"] for r in totals.values()),
-        "noWinGain": sum(by_seed) <= 0,
-        "seatRegression": min(by_seat) < 0,
-        "opponentRegression": min(by_opponent) < 0,
-        "insufficientEvidence": p > alpha,
+        "unreachable": futile,
     }
-    reasons = [key for key, failed in failures.items() if failed]
+    result = gate.verdict([name for name, failed in vetoes.items() if failed])
+    for metrics in totals.values():
+        metrics["winRate"] = metrics["wins"] / result["pairs"]
     return {
-        "passed": not reasons,
-        "reasons": reasons,
-        "pairs": pairs,
+        **result,
         **totals,
-        "seeds": seeds,
+        "earlyReject": early_reject,
+        "plannedPairs": plan.total,
+        "stoppedEarly": result["pairs"] < plan.total,
+        "seeds": list(plan.seeds),
         "models": models,
         "opponents": panels,
         "sha256": hashes,
-        "bySeed": by_seed,
-        "bySeat": by_seat,
-        "byOpponent": by_opponent,
-        "betterSeeds": better,
-        "worseSeeds": worse,
-        "pValue": p,
-        "alpha": alpha,
+        "gamesHash": evidence.hexdigest(),
     }
+
+
+def _portable(path, parts=2):
+    # A run can be copied from a Windows PC to a Linux worker. Keep the
+    # generation name and filename, never open an absolute path from a report.
+    return None if path is None else "/".join(path.replace("\\", "/").split("/")[-parts:])
+
+
+def _request_key(request):
+    return _canonical({
+        **request,
+        "output": _portable(request["output"], 3),
+        "models": [_portable(p) for p in request["models"]],
+    })
+
+
+def _verdict_key(report):
+    hashes = {_portable(k): v for k, v in report["sha256"].items()}
+    if len(hashes) != len(report["sha256"]):
+        raise ValueError("Ambiguous model identities")
+    return _canonical({
+        **report,
+        "models": {k: _portable(v) for k, v in report["models"].items()},
+        "opponents": [[_portable(p) for p in row] for row in report["opponents"]],
+        "sha256": hashes,
+    })
+
+
+def validate_verdict(
+    verdict, candidate, incumbent, opponents, seeds, ticks, alpha, directory, *,
+    early_reject=None,
+):
+    """Recompute from local per-game evidence only. Fail closed on incomplete runs."""
+    if not Path(directory).is_dir():
+        raise ValueError("Missing paired evaluation directory")
+
+    def replay(request):
+        file = Path(request["output"])
+        saved = json.loads(file.with_suffix(".request.json").read_bytes())
+        if _request_key(request) != _request_key(saved):
+            raise ValueError(f"Wrong paired request for {file.name}")
+        return json.loads(file.read_bytes())
+
+    try:
+        expected = evaluate(
+            replay, candidate, incumbent, opponents, seeds, ticks, directory, alpha=alpha,
+            early_reject=verdict["earlyReject"] if early_reject is None else early_reject,
+        )
+        if ticks < 5200:
+            expected["passed"] = False
+            expected["reasons"].append("shortDiagnostic")
+        if "previousChampion" in verdict:
+            expected["previousChampion"] = int(Path(incumbent).parent.name.removeprefix("g"))
+        if _verdict_key(verdict) != _verdict_key(expected):
+            raise ValueError("Evaluation differs from saved pairs or model fingerprints")
+    except (OSError, AttributeError, KeyError, TypeError, IndexError) as exc:
+        raise ValueError("Missing or invalid paired evidence") from exc

@@ -5,6 +5,11 @@ from pathlib import Path
 
 
 def review(root):
+    if (root / "active.json").exists():
+        key = json.loads((root / "active.json").read_bytes())["run"]
+        if len(key) != 64 or any(ch not in "0123456789abcdef" for ch in key):
+            raise ValueError("Invalid active run")
+        root = root / key
     totals = dict(races=0, selfPlay=0, timeouts=0, mixedWins=0, mixed=0,
                   seats=0, field=0, forged=0, challenged=0, bossDamage=0, falls=0)
     champion = 0
