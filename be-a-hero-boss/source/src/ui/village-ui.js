@@ -1,5 +1,6 @@
 // 마을의 글자와 창입니다. 장소 이름표, 말 걸기 안내, 이름 입력, 무덤과 영웅의 목록을 그립니다.
 import { gearStats } from '../sim/gear.js';
+import { POWERS } from '../sim/offerings.js';
 import { NAME_LIMIT } from '../records.js';
 import { Parts, toScreen } from './parts.js';
 
@@ -215,13 +216,16 @@ export class VillageUi {
      * @param {import('../records.js').Records} records
      * @param {{ fade: number, touch: boolean, dt: number }} state fade는 장면이 바뀔 때의 어둠
      */
-    update(scene, records, { adventurer, occupied, online, fade, touch, dt }) {
+    update(scene, records, { adventurer, offerings, occupied, online, fade, touch, dt }) {
         const { data: DATA, displayName: NAME } = records;
         const HERO = DATA.champion ? `마을의 영웅 ${DATA.champion.name}` : '아직 영웅이 없습니다';
         const memorial = !online && !!DATA.champion;
         this.parts.set('newRound', 'hidden', !memorial || this.busy);
         this.parts.set('newRound', 'text', touch ? '새 판 시작' : 'R · 새 판 시작');
         const stats = adventurer && gearStats(adventurer);
+        const powers = Object.values(offerings ?? {})
+            .filter(Boolean)
+            .map((id) => POWERS[id].boss);
         this.parts.set(
             'round',
             'text',
@@ -240,7 +244,7 @@ export class VillageUi {
         const manual = NEARBY?.action && (!NEARBY.title || (NEARBY.id === 'boss' && memorial));
         this.parts.set('prompt', 'hidden', this.busy || !manual);
         if (manual) {
-            const action = memorial && NEARBY.id === 'smith' ? '회차 기록 보기' : NEARBY.action;
+            const action = memorial && ['smith', 'altar'].includes(NEARBY.id) ? '회차 기록 보기' : NEARBY.action;
             this.parts.set('prompt', 'text', touch ? action : `E · ${action}`);
         }
         this.parts.set('help', 'hidden', this.busy || touch);
@@ -259,7 +263,7 @@ export class VillageUi {
             );
         }
         this.#placeLabels(
-            { champion: online ? null : DATA.champion, graves: DATA.graves, occupied },
+            { champion: online ? null : DATA.champion, graves: DATA.graves, occupied, powers },
             NEARBY,
             CAMERA,
             toScreen(BODY, CAMERA),
@@ -267,9 +271,16 @@ export class VillageUi {
         this.#showNotice(records, dt);
     }
 
-    #subtitleOf(landmark, { champion, graves, occupied }) {
+    #subtitleOf(landmark, { champion, graves, occupied, powers }) {
         return {
-            boss: champion ? '격파 완료' : occupied ? '다른 용사가 도전 중' : '멈추면 보스 도전',
+            boss: champion
+                ? '격파 완료'
+                : occupied
+                  ? '다른 용사가 도전 중'
+                  : powers.length
+                    ? powers.join(' · ')
+                    : '멈추면 보스 도전',
+            altar: champion ? '경쟁 종료' : powers.length ? `권능 ${powers.length} / 3` : '무기 헌납',
             hunt: champion ? '경쟁 종료' : '멈추면 입장',
             ruins: champion ? '경쟁 종료' : '멈추면 입장',
             monument: champion ? champion.name : '아직 영웅이 없다',

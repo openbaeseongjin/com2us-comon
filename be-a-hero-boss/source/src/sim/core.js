@@ -4,7 +4,15 @@ import { deterministicMath as M, statelessRandom } from '../../vendor/gamekit/de
 import { weaponAttack } from './weapons.js';
 import { recordContribution } from './shadow-loot.js';
 import { UNARMED } from './gear.js';
-import { SHADOW_ATTACKS, finishShadow, shadowStrike, updateShadow } from './shadow-combat.js';
+import {
+    SHADOW_ATTACKS,
+    finishShadow,
+    shadowStrike,
+    updateShadow,
+    attackSpec,
+    offeredVariant,
+    followUp,
+} from './shadow-combat.js';
 
 export function canEquip(h) {
     return !(
@@ -232,6 +240,10 @@ function createBattle() {
             ...reactionState(),
             poise: BOSS_POISE,
             steady: false,
+            variantId: 0,
+            second: 0,
+            shieldMs: 0,
+            shieldCooldownMs: 0,
             maxPoise: BOSS_POISE,
             z: 0,
             x: 560,
@@ -395,7 +407,13 @@ function beginBossAttack(battle, chained = false) {
         Object.assign(boss, reactionState());
     }
     boss.state = 'windup';
-    boss.durationMs = M.round(BOSS_ATTACKS[boss.pattern].windupMs * phase.windupScale);
+    boss.variantId = offeredVariant(boss.pattern, battle.offerings);
+    boss.second = 0;
+    if (boss.variantId === 1 || boss.variantId === 3) {
+        boss.combo = 0;
+    }
+    const spec = attackSpec(boss, BOSS_ATTACKS);
+    boss.durationMs = M.round(spec.windupMs * phase.windupScale);
     // Follow-up attacks get their own fixed warning and target.
     if (chained) {
         boss.durationMs = M.max(650, M.round(boss.durationMs * 0.9));
@@ -405,8 +423,8 @@ function beginBossAttack(battle, chained = false) {
     boss.originX = boss.x;
     boss.originY = boss.y;
     const endpoint = {
-        x: boss.x + M.cos(boss.angle) * 440,
-        y: boss.y + M.sin(boss.angle) * 440,
+        x: boss.x + M.cos(boss.angle) * (spec.range ?? 440),
+        y: boss.y + M.sin(boss.angle) * (spec.range ?? 440),
         radius: boss.radius,
     };
     clampToArena(endpoint);
@@ -782,7 +800,8 @@ function damageTarget(battle, amount, heavy, move, boss) {
     const h = battle.hero;
     // Advance once per confirmed contact. Both fields are part of the rolled-back hero.
     const critical = statelessRandom(h.critSeed, h.critRoll++) / 2 ** 32 < h.crit / 100;
-    const baseDamage = M.round((amount * (100 + h.power)) / 100);
+    const blocked = boss.shieldMs > 0 && M.abs(angleDelta(M.atan2(h.y - boss.y, h.x - boss.x), boss.angle)) <= M.PI / 3;
+    const baseDamage = M.round((amount * (100 + h.power)) / (blocked ? 500 : 100));
     const damage = M.min(baseDamage * (critical ? 2 : 1), boss.hp);
     boss.hp -= damage;
     boss.hurtMs = battle.hero.air ? 210 : BOSS_HURT_MS;
@@ -804,6 +823,9 @@ function damageTarget(battle, amount, heavy, move, boss) {
     ) {
         recoil(boss, h, impact, knock);
         if (knock) {
+            if (boss.shieldMs) {
+                boss.shieldMs = 0;
+            }
             // After getting up the boss has a chance to finish one telegraphed attack.
             if (boss === battle.boss) {
                 boss.steady = true;
@@ -824,6 +846,7 @@ function damageTarget(battle, amount, heavy, move, boss) {
         {
             damage,
             critical,
+            ...(blocked ? { blocked: true } : {}),
             heavy,
             move,
             weapon: h.weapon,
@@ -978,6 +1001,9 @@ function parryBoss(battle, boss = battle.boss) {
     hero.regenDelayMs = M.min(hero.regenDelayMs, 120);
     battle.parries++;
     boss.steady = false;
+    if (boss.shieldMs) {
+        boss.shieldMs = 0;
+    }
     boss.attackHit = true;
     boss.parried = true;
     boss.combo = 0;
@@ -991,6 +1017,8 @@ function updateBoss(battle, dtMs, motor) {
     const boss = battle.boss,
         hero = battle.hero;
     boss.hurtMs = M.max(0, boss.hurtMs - dtMs);
+    boss.shieldMs = M.max(0, boss.shieldMs - dtMs);
+    boss.shieldCooldownMs = M.max(0, boss.shieldCooldownMs - dtMs);
     advanceReaction(boss, dtMs);
     const nextPhase = boss.hp <= boss.maxHp * 0.3 ? 3 : boss.hp <= boss.maxHp * 0.7 ? 2 : 1;
     if (boss.phase !== nextPhase) {
@@ -1013,9 +1041,15 @@ function updateBoss(battle, dtMs, motor) {
     }
     if (boss.state === 'idle') {
         const angle = M.atan2(hero.y - boss.y, hero.x - boss.x);
-        boss.angle = angle;
+        if (!boss.shieldMs) {
+            boss.angle = angle;
+        }
+        if (battle.offerings?.special === 'sword' && !boss.shieldCooldownMs && !boss.reaction) {
+            boss.shieldMs = 2000;
+            boss.shieldCooldownMs = 10000;
+        }
         if (!boss.reaction && distance(boss, hero) > 88) {
-            const speed = [55, 76, 97][boss.phase - 1];
+            const speed = [55, 76, 97][boss.phase - 1] * (boss.shieldMs ? 0.5 : 1);
             motor.x = M.cos(angle) * speed;
             motor.y = M.sin(angle) * speed;
         }
@@ -1024,13 +1058,13 @@ function updateBoss(battle, dtMs, motor) {
         }
     } else if (boss.state === 'windup' && boss.timerMs === 0) {
         boss.state = 'active';
-        const attack = BOSS_ATTACKS[boss.pattern];
+        const attack = attackSpec(boss, BOSS_ATTACKS);
         boss.durationMs =
             boss.pattern === 'rush' ? M.max(80, M.round((1000 * boss.rushDistance) / attack.speed)) : attack.activeMs;
         boss.timerMs = boss.durationMs;
         emit(battle, 'release', boss.x, boss.y, { pattern: boss.pattern });
     } else if (boss.state === 'active') {
-        const attack = BOSS_ATTACKS[boss.pattern];
+        const attack = attackSpec(boss, BOSS_ATTACKS);
         if (boss.pattern === 'rush') {
             const fraction = M.min(dtMs, remainingMs) / boss.durationMs;
             motor.x = ((boss.targetX - boss.originX) * fraction * 1000) / dtMs;
@@ -1050,14 +1084,23 @@ function updateBoss(battle, dtMs, motor) {
 function resolveBoss(battle, previous, impacts) {
     const { boss, hero } = battle;
     const phase = BOSS_PHASES[boss.phase - 1];
-    const attack = BOSS_ATTACKS[boss.pattern];
+    const attack = attackSpec(boss, BOSS_ATTACKS);
     let struck = false;
     if (boss.pattern === 'cleave') {
         struck = !!contactOf(boss, hero);
     } else if (boss.pattern === 'rush') {
-        struck = impacts.get(boss) === hero;
+        struck =
+            boss.variantId === 4
+                ? sweptHits({ x: previous.x, y: previous.y }, boss, attack.radius, hero)
+                : impacts.get(boss) === hero;
     } else if (boss.pattern === 'wave') {
-        struck = waveHits(boss, previous, boss.waveRadius, attack.radius, hero);
+        struck = waveHits(
+            boss.variantId === 3 ? { x: boss.originX, y: boss.originY } : boss,
+            previous,
+            boss.waveRadius,
+            attack.radius,
+            hero,
+        );
     } else if (boss.pattern === 'smash') {
         struck = diskHits(boss.targetX, boss.targetY, attack.radius, hero);
     } else if (boss.pattern === 'cross') {
@@ -1075,6 +1118,14 @@ function resolveBoss(battle, previous, impacts) {
     resolveIncoming(battle, boss, attack, struck);
     if (boss.state === 'active' && boss.timerMs === 0) {
         boss.steady = false;
+        if (followUp(boss, hero)) {
+            emit(battle, 'warning', boss.originX, boss.originY, {
+                pattern: boss.pattern,
+                combo: 0,
+                parryable: attackSpec(boss, BOSS_ATTACKS).parryable,
+            });
+            return;
+        }
         if (boss.combo > 0) {
             boss.combo--;
             beginBossAttack(battle, true);
@@ -1115,8 +1166,10 @@ function stepBattle(battle, input, dtMs, physics) {
     const previous =
         boss.state === 'active'
             ? {
-                  dx: boss.x - hero.x,
-                  dy: boss.y - hero.y,
+                  x: boss.x,
+                  y: boss.y,
+                  dx: (boss.variantId === 3 ? boss.originX : boss.x) - hero.x,
+                  dy: (boss.variantId === 3 ? boss.originY : boss.y) - hero.y,
                   waveRadius: boss.waveRadius,
               }
             : null;
@@ -1130,7 +1183,7 @@ function stepBattle(battle, input, dtMs, physics) {
             continue;
         }
         advanceReaction(s, dtMs);
-        updateShadow(s, hero, dtMs, motors.get(s));
+        updateShadow(s, hero, dtMs, motors.get(s), battle.offerings);
         if (!s.dodgeMs) {
             targets.push(s);
         }
@@ -1147,9 +1200,9 @@ function stepBattle(battle, input, dtMs, physics) {
         if (s.spawning || !s.hp || s.state !== 'active' || s.reaction) {
             continue;
         }
-        resolveIncoming(battle, s, SHADOW_ATTACKS[s.pattern], shadowStrike(s, hero, impacts));
+        resolveIncoming(battle, s, attackSpec(s, SHADOW_ATTACKS), shadowStrike(s, hero, impacts));
         if (s.state === 'active') {
-            finishShadow(s, dtMs, impacts);
+            finishShadow(s, dtMs, impacts, hero);
         }
     }
     return battle;

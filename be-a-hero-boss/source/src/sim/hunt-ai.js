@@ -4,7 +4,7 @@ import { ITEMS, UNARMED, levelOf } from './gear.js';
 import { canEquip } from './core.js';
 import { HUNT_TYPES } from './hunt.js';
 import { closest, distance, toward, waypoint } from './field-route.js';
-import { shouldReturn, villageDecision, wantedMaterials, wantsChallenge } from './village-ai.js';
+import { offeringFor, shouldReturn, villageDecision, wantedMaterials, wantsChallenge } from './village-ai.js';
 
 // Derive each decision from this seat's snapshot. Local scene changes have no part in travel.
 export function fieldDecision(tick, seat, view) {
@@ -54,7 +54,7 @@ export function fieldDecision(tick, seat, view) {
             return input({ ...facing, ...toward(hero, warning), dodge: true });
         }
     }
-    if (shouldReturn(p) || wantsChallenge(tick, seat, view, p)) {
+    if (shouldReturn(p) || wantsChallenge(tick, seat, view, p) || offeringFor(view, p)) {
         return returnGate(hero) ? input({}) : walk(closest(hero, GATES));
     }
     const wanted = wantedMaterials(p);

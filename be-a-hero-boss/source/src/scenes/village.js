@@ -5,6 +5,7 @@ import { UNARMED } from '../sim/gear.js';
 import { GATE_WAIT_MS } from '../sim/world-map.js';
 import { EXITS, GRAVE_SLOTS, LANDMARKS, START } from '../sim/village.js';
 import { VillagePeers } from '../view/village-peers.js';
+import { createAltar } from '../view/altar.js';
 import { VILLAGE } from '../view/looks.js';
 import { paintColor } from '../view/paint.js';
 import { approach, place, turn } from '../view/space.js';
@@ -34,7 +35,7 @@ const LABELS = [
     label('monument', '영웅의 기념비', 560, 323, 4.5),
     label('graves', '도전자의 묘지', 178, 334, 1.5),
     label('smith', '대장간', 232, 247, 2.5),
-    label(null, '여관', 887, 247, 2.6),
+    label('altar', '마왕의 제단', 880, 244, 2.85),
     label('elder', '마을지기', 427, 552, 2.15),
 ];
 
@@ -45,6 +46,7 @@ export class VillageScene {
     /** 용사의 몸짓은 전투용 그림을 그대로 씁니다. 자리와 걸음만 마을의 값을 넣습니다. */
     #stand = createBattle();
     #peers;
+    #altar;
 
     /** @param {import('../view/stage.js').Stage} stage @param {import('../records.js').Records} records */
     constructor(stage, records, walker) {
@@ -52,6 +54,7 @@ export class VillageScene {
         this.stage = stage;
         this.records = records;
         this.labels = LABELS;
+        this.#altar = createAltar(stage.villagePeers.parent, 880, 267);
         /** @type {import('../sim/village.js').LANDMARKS[number] | null} */
         this.nearby = null;
     }
@@ -107,6 +110,7 @@ export class VillageScene {
     update(dt, move, busy, peers = [], waitMs = 0, weapon = UNARMED, seat) {
         const { stage: STAGE, village: VILLAGE_NOW } = this;
         STAGE.time.value += dt;
+        this.#altar(STAGE.time.value);
         Object.assign(VILLAGE_NOW, this.walker.frame(dt, move));
         this.nearby = LANDMARKS.find((item) => item.id === VILLAGE_NOW.nearby) ?? null;
         this.#syncHero();

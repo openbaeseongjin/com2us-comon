@@ -90,6 +90,10 @@ const HERO_FIELDS = [
 const BOSS_FIELDS = [
     ...POSE_FIELDS,
     ...IMPULSE_FIELDS,
+    'variantId',
+    'second',
+    'shieldMs',
+    'shieldCooldownMs',
     'steady',
     'poise',
     'maxPoise',

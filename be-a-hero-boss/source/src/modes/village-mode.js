@@ -62,7 +62,13 @@ export class VillageMode {
 
     /** 가상 조이스틱을 쓸 수 있는 때인지 */
     get walking() {
-        return !this.game.gear.active && !this.game.modes.hunt.choosing && !this.ui.busy && this.#leavingFor === null;
+        return (
+            !this.game.altar.active &&
+            !this.game.gear.active &&
+            !this.game.modes.hunt.choosing &&
+            !this.ui.busy &&
+            this.#leavingFor === null
+        );
     }
 
     status() {
@@ -103,6 +109,7 @@ export class VillageMode {
         this.ui.update(this.scene, GAME.records, {
             adventurer: GAME.modes.hunt.self,
             occupied: !!GAME.battle.match?.challenge,
+            offerings: GAME.battle.match?.world.offerings,
             online: !!GAME.online,
             fade: this.#fade,
             touch: GAME.controls.isTouch(),
@@ -183,6 +190,8 @@ export class VillageMode {
             return;
         }
         const PANELS = {
+            altar: () =>
+                this.game.records.data.champion && !this.game.online ? this.#showGate() : this.game.altar.open(),
             smith: () =>
                 this.game.records.data.champion && !this.game.online ? this.#showGate() : this.game.gear.open(true),
             boss: () => this.#showGate(),

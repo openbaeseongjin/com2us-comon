@@ -12,6 +12,7 @@ import { Records } from './records.js';
 import { createSound } from './sound.js';
 import { FilmUi } from './ui/film-ui.js';
 import { GearMenu } from './ui/gear-menu.js';
+import { Altar } from './ui/altar.js';
 import { SoloRace } from './ui/solo-race.js';
 import { ShadowMode } from './modes/shadow-mode.js';
 import { ShadowUI } from './ui/shadow-ui.js';
@@ -88,6 +89,7 @@ export class Game {
             onGesture: () => sound.unlock(),
         });
         this.gear = new GearMenu(this);
+        this.altar = new Altar(this);
         this.race = new SoloRace(this);
         this.shadowUI = new ShadowUI(this);
         this.muteButton = document.querySelector('#mute');
@@ -112,8 +114,12 @@ export class Game {
 
     /** @param {'intro' | 'village' | 'hunt' | 'battle' | 'shadow' | 'ending'} name */
     go(name) {
+        this.altar.close();
         this.gear.close(false);
         this.current?.exit();
+        if (name === 'battle' || name === 'shadow') {
+            this.modes.hunt.note.hidden = true;
+        }
         this.#name = name;
         this.current = this.modes[name];
         this.current.enter();
@@ -137,6 +143,7 @@ export class Game {
         this.modes.shadow.sync();
         this.current.frame(dt);
         this.gear.update();
+        this.altar.update();
         this.shadowUI.update();
         this.#dressPage();
         this.stage.render();

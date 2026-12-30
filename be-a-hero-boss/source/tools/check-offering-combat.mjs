@@ -1,0 +1,109 @@
+import assert from 'node:assert/strict';
+import { createBattle, stepBattle } from '../src/sim/core.js';
+import { createPhysics } from '../src/sim/physics.js';
+import { createShadow } from '../src/sim/shadow-combat.js';
+import { STEP_MS } from '../src/sim/frame.js';
+
+function trial(shadow, offering, turn, gap, inspect) {
+    const physics = createPhysics();
+    const b = createBattle();
+    assert.equal(b.boss.maxHp, 7200);
+    b.offerings = offering;
+    const attacker = shadow ? createShadow(b, 'a', 0, 0) : b.boss;
+    if (shadow) {
+        b.shadows = [attacker];
+        Object.assign(b.boss, { timerMs: 10000, x: 360, y: 460 });
+        const button = turn === 3 ? 'parryPressed' : turn === 2 ? 'heavyPressed' : 'attackPressed';
+        Object.assign(attacker, { spawning: false, input: { aimBoss: true, [button]: true } });
+    }
+    Object.assign(attacker, { x: 560, y: 360, timerMs: 0, turn });
+    b.hero.y = 360 + gap;
+    const tick = (input = {}) => stepBattle(b, input, STEP_MS, physics);
+    try {
+        tick();
+        assert.equal(attacker.state, 'windup');
+        // The next offering cannot rewrite a warning already on screen.
+        b.offerings = {};
+        inspect(b, attacker, tick, physics);
+    } finally {
+        physics.free();
+    }
+}
+
+for (const shadow of [false, true]) {
+    trial(shadow, { normal: 'greatsword' }, 1, 60, (_b, a, tick) => {
+        assert.equal(a.variantId, 1);
+        let count = 0;
+        for (let i = 0; i < 60 && a.state !== 'recovery'; i++) {
+            if (a.state === 'windup' && a.second && a.timerMs === 550) {
+                count++;
+            }
+            tick();
+        }
+        assert.equal(count, 1);
+        assert.equal(a.state, 'recovery');
+        assert.equal(a.variantId, 1);
+    });
+    trial(shadow, { normal: 'axe' }, 1, 60, (b, a, tick) => {
+        b.hero.y = 300;
+        assert.equal(a.variantId, 2);
+        for (let i = 0; i < 40; i++) {
+            tick();
+        }
+        assert.equal(b.hitsTaken, 1, 'spin must also cover the rear once');
+    });
+    trial(shadow, { special: 'spear' }, 3, 180, (b, a, tick, physics) => {
+        assert.equal(a.variantId, 4);
+        while (a.state === 'windup') {
+            tick();
+        }
+        const clone = structuredClone(b);
+        const replay = createPhysics(physics.save());
+        try {
+            for (let i = 0; i < 10; i++) {
+                tick();
+                stepBattle(clone, {}, STEP_MS, replay);
+                assert.deepEqual(b, clone);
+            }
+            assert.equal(b.hitsTaken, 1);
+            assert.ok(a.y > 570, 'spear must pass through a struck target');
+        } finally {
+            replay.free();
+        }
+    });
+    for (const jump of [false, true]) {
+        trial(shadow, { heavy: 'hammer' }, 2, 86, (b, a, tick) => {
+            b.hero.x = 680;
+            assert.equal(a.variantId, 3);
+            let warned = false,
+                cleared = false;
+            for (let i = 0; i < 60; i++) {
+                if (a.second && a.pattern === 'wave' && a.timerMs === 600) {
+                    warned = true;
+                }
+                tick({ jump: jump && a.second === 1 && a.timerMs === 100 && a.state === 'windup' });
+                if (b.events.some((e) => e.type === 'airClear')) {
+                    cleared = true;
+                }
+            }
+            assert.ok(warned);
+            assert.equal(cleared, jump);
+            assert.equal(b.hero.hp, jump ? 100 : shadow ? 94 : 88);
+        });
+    }
+    for (const front of [false, true]) {
+        trial(shadow, { special: 'sword' }, shadow ? 3 : 1, 60, (b, a, tick) => {
+            assert.equal(a.shieldMs, 2000);
+            b.hero.y = a.y + (front ? 50 : -50);
+            tick({ attackPressed: true, aimX: a.x, aimY: a.y });
+            const hit = b.events.find((e) => e.type === 'hit');
+            assert.equal(!!hit.blocked, front);
+            assert.equal(hit.damage, front ? 2 : 8);
+            for (let i = 0; i < 50; i++) {
+                tick();
+            }
+            assert.equal(a.shieldMs, 0);
+        });
+    }
+}
+console.log('Offerings: shield direction, second cut, spin, piercing rush, jumpable wave and replay passed.');

@@ -261,6 +261,7 @@ export class BattleMode {
         const ACTION_DT = VISIBLE_DT - slow * (1 - HIT_STOP_SPEED);
         VIEW.tick = this.match?.tick;
         VIEW.shadows = this.match?.arena?.shadows ?? [];
+        VIEW.offerings = this.match?.world.offerings;
         this.scene.update(VIEW, VISIBLE_DT, ACTION_DT, null);
         CONTROLS.update();
         this.hud.update(

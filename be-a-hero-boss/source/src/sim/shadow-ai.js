@@ -1,6 +1,7 @@
 import { deterministicMath as M } from '../../vendor/gamekit/deterministic.js';
 import { UNARMED } from './gear.js';
 import { shadowBlock } from './shadows.js';
+import { offeringFor } from './village-ai.js';
 
 // Remaining boss health, in percent. Non-overlapping windows also resolve the
 // first decision after a controller handoff without any private AI timers.
@@ -39,7 +40,7 @@ function joinOpportunity(seat, p, world, arena, challenge) {
     return true;
 }
 
-function steer(s, hero, tick) {
+function steer(s, hero, tick, offerings) {
     const value = { moveX: 0, moveY: 0, aimBoss: true };
     if (s.spawning || s.state !== 'idle' || s.dodgeMs || s.reaction || !s.hp) {
         return value;
@@ -55,14 +56,16 @@ function steer(s, hero, tick) {
     if (hero.reaction || hero.invulnerableMs || hero.air || (tick + s.seat) % 6 !== 0) {
         return value;
     }
-    if (d > 120 && d < 205 && !s.rushCooldownMs) {
+    const piercing = offerings?.special === 'spear';
+    const shield = offerings?.special === 'sword' && (hero.attack || hero.charging) && d < 115;
+    if (((d > 120 && d < (piercing ? 290 : 205)) || shield) && !s.rushCooldownMs) {
         value.parryPressed = true;
     } else if (d <= 65) {
         if (hero.attack?.heavy && !s.dodgeCooldownMs && d) {
             value.dodge = true;
             value.moveX = -dy / d;
             value.moveY = dx / d;
-        } else if (s.pattern !== 'smash' && (hero.attack || hero.charging)) {
+        } else if (s.pattern !== 'smash' && (hero.attack || hero.charging || offerings?.heavy === 'hammer')) {
             value.heavyPressed = true;
         } else {
             value.attackPressed = true;
@@ -71,7 +74,8 @@ function steer(s, hero, tick) {
     return value;
 }
 
-export function shadowDecision(seat, { challenge, arena, content }) {
+export function shadowDecision(seat, view) {
+    const { challenge, arena, content } = view;
     if (!challenge || !arena) {
         return null;
     }
@@ -80,7 +84,17 @@ export function shadowDecision(seat, { challenge, arena, content }) {
     const challengeId = challenge.id;
     if (p.place === 'shadow') {
         const s = arena.shadows.find((other) => other.id === p.id);
-        return s ? { type: 'shadow', intent: 'control', challengeId, value: steer(s, arena.hero, world.tick) } : null;
+        return s
+            ? {
+                  type: 'shadow',
+                  intent: 'control',
+                  challengeId,
+                  value: steer(s, arena.hero, world.tick, arena.offerings),
+              }
+            : null;
+    }
+    if (offeringFor(view, p)) {
+        return null;
     }
     return joinOpportunity(seat, p, world, arena, challenge) ? { type: 'shadow', intent: 'join', challengeId } : null;
 }

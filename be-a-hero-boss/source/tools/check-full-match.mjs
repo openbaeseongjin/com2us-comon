@@ -3,7 +3,7 @@ import { Worker, isMainThread, parentPort, workerData } from 'node:worker_thread
 import { createSessionHost } from '../src/session/inputs.js';
 import { soloSeats } from '../src/session/roster.js';
 import { ITEMS, UNARMED, ready } from '../src/sim/gear.js';
-import { villageRoute } from '../src/sim/village-ai.js';
+import { villageRoute, visitAltar } from '../src/sim/village-ai.js';
 import { STEP_MS } from '../src/sim/frame.js';
 import { createBossPilot } from './fixtures/boss-pilot.mjs';
 import { createFieldPilot, destination } from './fixtures/field-pilot.mjs';
@@ -12,7 +12,8 @@ const stop = { type: 'move', x: 0, y: 0 };
 const seconds = (t) => (t * STEP_MS) / 1000;
 const weapons = ITEMS.filter((i) => i.slot === 'weapon');
 const id = 'player';
-function prepare(game, item) {
+function prepare(game, item, donate = false) {
+    let offered = false;
     const field = item && createFieldPilot(item);
     let last = '',
         path,
@@ -29,6 +30,12 @@ function prepare(game, item) {
             if (e.id !== id) {
                 continue;
             }
+            if (e.type === 'world-offer' && donate) {
+                assert.equal(e.item, item.id);
+                assert.ok(craftTick !== null && kills && pickups);
+                assert.equal(p.gear.levels[item.id], -1);
+                offered = true;
+            }
             if (e.type === 'hunt-pickup') {
                 pickups++;
             }
@@ -37,12 +44,16 @@ function prepare(game, item) {
             }
         }
         if (p.place === 'castle') {
-            assert.equal(p.weapon, item?.weapon ?? UNARMED);
+            assert.equal(p.weapon, donate ? UNARMED : (item?.weapon ?? UNARMED));
+            if (donate) {
+                assert.ok(offered);
+                assert.equal(v.battle.offerings.special, item.id);
+            }
             if (item) {
                 assert.ok(craftTick !== null && pickups > 0);
-                assert.equal(p.gear.levels[item.id], 0);
+                assert.equal(p.gear.levels[item.id], donate ? -1 : 0);
             }
-            return { prep: seconds(game.tick), field: seconds(fieldTicks), hpIn: p.hp, kills, pickups };
+            return { prep: seconds(game.tick), field: seconds(fieldTicks), hpIn: p.hp, kills, pickups, offered };
         }
         assert.notEqual(p.place, 'dead', 'Died while gathering for ' + item?.id);
         let action;
@@ -50,12 +61,22 @@ function prepare(game, item) {
             fieldTicks++;
             last = '';
             action = { type: 'input', value: field(world, p) };
+        } else if (donate && !offered && p.weapon === item.weapon) {
+            last = '';
+            action = visitAltar(v.walk, p, item);
         } else {
             const target =
-                !item || p.weapon === item.weapon ? 'boss' : ready(p, item.craft) ? 'smith' : destination(item);
+                !item || offered || p.weapon === item.weapon
+                    ? 'boss'
+                    : ready(p, item.craft)
+                      ? 'smith'
+                      : destination(item);
             if (target !== last) {
                 last = target;
                 path = villageRoute(target, v.walk);
+                if (offered && v.walk.x > 810 && v.walk.y < 370) {
+                    path.unshift([851, 395]);
+                }
             }
             const { x, y, nearby } = v.walk;
             if (nearby === (target === 'forest' ? 'hunt' : target)) {
@@ -167,11 +188,12 @@ function fight(game, missEvery) {
     };
 }
 function run(name, misses) {
-    const item = weapons.find((i) => i.id === name);
+    const donate = name === 'offer-sword';
+    const item = weapons.find((i) => i.id === (donate ? 'sword' : name));
     assert.ok(item || name === 'bare');
     const game = createSessionHost({ matchId: 'full-match', seats: soloSeats(id) });
     try {
-        const prep = prepare(game, item);
+        const prep = prepare(game, item, donate);
         const start = game.save();
         return misses.map((miss, i) => {
             // Replay the real entry state to isolate defensive mistakes from the gathering route.

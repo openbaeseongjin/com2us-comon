@@ -14,6 +14,7 @@ const WALLS = [
     ...HOUSES.map(({ x, y, w, h }) => rect(x - 4, y - 5, w + 8, h + 9)),
     // 기념비, 정원 문기둥, 묘지 담, 우물, 사냥터 문
     rect(520, 290, 80, 66),
+    rect(827, 252, 106, 30),
     rect(473, 55, 24, 76),
     rect(623, 55, 24, 76),
     rect(68, 329, 220, 10),
@@ -68,6 +69,7 @@ export const LANDMARKS = [
     { id: 'graves', x: 300, y: 420, radius: 82, action: '무덤 기록 보기' },
     { id: 'elder', x: 427, y: 552, radius: 76, action: '마을지기와 대화하기' },
     { id: 'smith', x: 234, y: 283, radius: 65, action: '대장간 · 제작과 강화' },
+    { id: 'altar', x: 880, y: 297, radius: 65, action: '마왕의 제단 · 무기 헌납' },
 ];
 
 export const START = { x: 560, y: 576 };
