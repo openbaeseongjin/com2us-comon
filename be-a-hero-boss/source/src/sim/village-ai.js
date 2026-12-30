@@ -113,12 +113,19 @@ function toward(walk, [x, y]) {
     return d === 0 ? stop : { type: 'move', x: dx / d, y: dy / d };
 }
 export function visitAltar(walk, p, item) {
-    const { x, y, nearby } = walk;
-    if (nearby === 'altar') {
+    if (walk.nearby === 'altar') {
         if (walk.walk || p.altarTicks < 14) {
             return stop;
         }
         return { type: 'world', intent: 'offer', item: item.id, level: levelOf(p, item) };
+    }
+    return routeVillage('altar', walk, p);
+}
+
+function altarRoute(walk) {
+    const { x, y, nearby } = walk;
+    if (nearby === 'altar') {
+        return stop;
     }
     // The two lanes above and below the monument also avoid the lamps
     // lining the northern houses.
@@ -161,7 +168,7 @@ function northGate(walk, p) {
 }
 export function villageDecision(tick, seat, view, p) {
     const { walk } = view;
-    const { x, y, nearby } = walk;
+    const { nearby } = walk;
     const offering = offeringFor(view, p);
     if (offering) {
         return visitAltar(walk, p, offering);
@@ -174,8 +181,28 @@ export function villageDecision(tick, seat, view, p) {
             }
             return { type: 'world', intent: 'forge', item: item.id, level: levelOf(p, item) };
         }
-        // Derive our next turn from the current location, not a local route
-        // cursor which a rollback or control handoff could leave stale.
+        return routeVillage('smith', walk, p);
+    }
+    if (wantsChallenge(tick, seat, view, p)) {
+        return routeVillage('boss', walk, p);
+    }
+    return routeVillage(seat % 2 ? 'ruins' : 'forest', walk, p);
+}
+
+// Geometry adapter only. The selected destination belongs to the policy.
+export function routeVillage(target, walk, p) {
+    const { x, y, nearby } = walk;
+    if (target === 'altar') {
+        return altarRoute(walk);
+    }
+    if (target === 'boss') {
+        return northGate(walk, p);
+    }
+    if (target === 'smith') {
+        if (nearby === 'smith') {
+            return stop;
+        }
+        // Derive our next turn from the current location, not a local route cursor.
         const [entry, corner, smith] = villageRoute('smith', walk);
         if (x > 724 && y > 275) {
             return toward(walk, [717, 268]);
@@ -188,9 +215,6 @@ export function villageDecision(tick, seat, view, p) {
         }
         return toward(walk, corner);
     }
-    if (wantsChallenge(tick, seat, view, p)) {
-        return northGate(walk, p);
-    }
     // If another player entered while we were walking north, take the
     // western lane back around the monument and keep hunting.
     if (y < 290 && x > 505 && x < 635) {
@@ -199,7 +223,6 @@ export function villageDecision(tick, seat, view, p) {
     if (y < 390 && x >= 446 && x <= 505) {
         return toward(walk, [497, 396]);
     }
-    const target = seat % 2 ? 'ruins' : 'forest';
     if (nearby === (target === 'forest' ? 'hunt' : 'ruins')) {
         return stop;
     }

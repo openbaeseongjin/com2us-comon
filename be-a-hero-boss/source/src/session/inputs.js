@@ -24,6 +24,7 @@ export function createSessionHost({
     matchId,
     seats,
     decide = defaultDecisions,
+    policyController = null,
     inputDelayTicks = INPUT_DELAY_TICKS,
     onInputs,
     ...options
@@ -36,7 +37,17 @@ export function createSessionHost({
     }
     const ids = seats.map((seat) => seat.id);
     const world = createMatch({ ...options, matchId, ids });
-    const streams = new Map(seats.map(({ id, source }) => [id, { source, seq: 0, generation: 0 }]));
+    const streams = new Map(
+        seats.map(({ id, source }) => [
+            id,
+            {
+                source,
+                seq: 0,
+                generation: 0,
+                ...(policyController ? { policyMemory: policyController.initial() } : {}),
+            },
+        ]),
+    );
     // Only commands, ownership and the target tick enter this queue. Its contents
     // must be restored with the world before replaying a corrected frame.
     let queue = [];
@@ -83,6 +94,9 @@ export function createSessionHost({
             queue = queue.filter((entry) => entry.id !== id);
             stream.source = source;
             stream.generation++;
+            if (policyController) {
+                stream.policyMemory = policyController.initial();
+            }
             world.neutral(id);
         }
         return true;
@@ -92,9 +106,18 @@ export function createSessionHost({
             return;
         }
         for (const [seat, id] of ids.entries()) {
-            const source = streams.get(id).source;
+            const stream = streams.get(id);
+            const { source } = stream;
             if (source === 'ai') {
-                const action = decide(world.tick, seat, () => world.snapshot(id).snapshot, world.state(id));
+                const read = () => world.snapshot(id).snapshot;
+                let action;
+                if (policyController) {
+                    const result = policyController.decide(world.tick, read(), world.state(id), stream.policyMemory);
+                    action = result.command;
+                    stream.policyMemory = result.memory;
+                } else {
+                    action = decide(world.tick, seat, read, world.state(id));
+                }
                 if (action) {
                     send(source, id, action);
                 }
@@ -125,13 +148,15 @@ export function createSessionHost({
         return {
             match: world.save(),
             delay: inputDelayTicks,
+            ...(policyController ? { policy: policyController.identity } : {}),
             queue: structuredClone(queue),
-            streams: ids.map((id) => ({ ...streams.get(id) })),
+            streams: ids.map((id) => structuredClone(streams.get(id))),
         };
     }
     function validate(data) {
         return (
             data?.delay === inputDelayTicks &&
+            (data.policy ?? null) === (policyController?.identity ?? null) &&
             world.validate(data.match) &&
             Array.isArray(data.streams) &&
             data.streams.length === ids.length &&
@@ -139,7 +164,8 @@ export function createSessionHost({
                 (s) =>
                     ['local', 'ai', 'remote', 'replay', 'offline'].includes(s?.source) &&
                     Number.isSafeInteger(s.seq) &&
-                    Number.isSafeInteger(s.generation),
+                    Number.isSafeInteger(s.generation) &&
+                    (!policyController || policyController.validate(s.policyMemory, data.match.tick)),
             ) &&
             Array.isArray(data.queue) &&
             data.queue.length <= ids.length * 64 * (inputDelayTicks + 1) &&
@@ -163,7 +189,7 @@ export function createSessionHost({
             throw new Error('Invalid seat input timeline');
         }
         world.load(data.match);
-        ids.forEach((id, i) => streams.set(id, { ...data.streams[i] }));
+        ids.forEach((id, i) => streams.set(id, structuredClone(data.streams[i])));
         queue = structuredClone(data.queue);
     }
     return {
