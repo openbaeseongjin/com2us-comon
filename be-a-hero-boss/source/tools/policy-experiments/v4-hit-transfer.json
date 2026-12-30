@@ -1,0 +1,89 @@
+{
+    "columns": ["cases", "before", "after", "incumbent"],
+    "results": [
+        {
+            "run": "changed-11-fresh",
+            "policy": "969d3c1a5cd711b94af2a6b246d10408ed37aa9271da3d17c29af109232536fc",
+            "initial": "235c5b1858e4f8b5e82771b7a8cfe81e008a3f7f209ab5574545c32080fda3d4",
+            "decisions": 154,
+            "ticks": 384,
+            "maxDrift": 4.76837158203125e-7,
+            "seconds": 19.033,
+            "learnerSeconds": 5.691,
+            "illegal": 0,
+            "skills": { "encounter": [4, 1, 0, 4] },
+            "trainEvents": { "huntHits": 0, "pickups": 0, "forges": 0, "weaponForges": 0, "damageTaken": 0 },
+            "repeated": { "seed": 8721, "match": "final-hit", "trials": 32, "before": 1, "after": 2 }
+        },
+        {
+            "run": "changed-11-warm",
+            "policy": "a36df6074519ccfce776c650b147a6aac3397c46b61c3acaf46dd96ea49d0d29",
+            "initial": "7a52f8fcaa86df11f11833a7eb2c7a489dbf8a2bda1107dcba760323429e45f1",
+            "decisions": 258,
+            "ticks": 384,
+            "maxDrift": 9.5367431640625e-7,
+            "seconds": 14.404,
+            "learnerSeconds": 4.417,
+            "illegal": 0,
+            "skills": { "encounter": [4, 3, 3, 4] },
+            "trainEvents": { "huntHits": 12, "pickups": 0, "forges": 0, "weaponForges": 0, "damageTaken": 8 },
+            "repeated": { "seed": 8721, "match": "final-hit", "trials": 32, "before": 12, "after": 14 }
+        },
+        {
+            "run": "changed-23-fresh",
+            "policy": "f48ae96a78cf0d164654e1b5d48791446c34f8dffac4fe1179527c3ee0126c8d",
+            "initial": "800e46c864d20fa312b14efb51e5bbde728d3e8def001bdc865a501fbd4ecd97",
+            "decisions": 160,
+            "ticks": 384,
+            "maxDrift": 9.5367431640625e-7,
+            "seconds": 19.6,
+            "learnerSeconds": 6.22,
+            "illegal": 0,
+            "skills": { "encounter": [4, 1, 1, 4] },
+            "trainEvents": { "huntHits": 2, "pickups": 0, "forges": 0, "weaponForges": 0, "damageTaken": 0 },
+            "repeated": { "seed": 8721, "match": "final-hit", "trials": 32, "before": 4, "after": 5 }
+        },
+        {
+            "run": "changed-23-warm",
+            "policy": "5b03875fa6f5e38339b538f69f3441033e76e6bd81b9703a9c976b1ffd27962a",
+            "initial": "6ea77bbbe93a7ff073187acbc22b59135a5752912c84d4411a3a93248aab407c",
+            "decisions": 221,
+            "ticks": 384,
+            "maxDrift": 1.430511474609375e-6,
+            "seconds": 14.51,
+            "learnerSeconds": 4.422,
+            "illegal": 0,
+            "skills": { "encounter": [4, 1, 0, 4] },
+            "trainEvents": { "huntHits": 11, "pickups": 0, "forges": 0, "weaponForges": 0, "damageTaken": 0 },
+            "repeated": { "seed": 8721, "match": "final-hit", "trials": 32, "before": 10, "after": 11 }
+        },
+        {
+            "run": "changed-47-fresh",
+            "policy": "bf8276720c279fd2f208c42b8488e12eb62c58205ce959757923aba5182073ee",
+            "initial": "5b59e761bf947b92059bc072c33af1a064716709fedd9d1cb75aa24a0ea699be",
+            "decisions": 177,
+            "ticks": 384,
+            "maxDrift": 9.5367431640625e-7,
+            "seconds": 19.562,
+            "learnerSeconds": 6.412,
+            "illegal": 0,
+            "skills": { "encounter": [4, 1, 1, 4] },
+            "trainEvents": { "huntHits": 3, "pickups": 0, "forges": 0, "weaponForges": 0, "damageTaken": 0 },
+            "repeated": { "seed": 8721, "match": "final-hit", "trials": 32, "before": 3, "after": 3 }
+        },
+        {
+            "run": "changed-47-warm",
+            "policy": "8fa120ce2eeebe5e69e50c340a666d3bd47e34198dd00741f7c465c09dab28a8",
+            "initial": "3327531e1a459c8ed060d30badf00c9408c5f3721d5a08936d4601945fda7ef6",
+            "decisions": 287,
+            "ticks": 384,
+            "maxDrift": 9.5367431640625e-7,
+            "seconds": 14.517,
+            "learnerSeconds": 4.382,
+            "illegal": 0,
+            "skills": { "encounter": [4, 1, 2, 4] },
+            "trainEvents": { "huntHits": 14, "pickups": 0, "forges": 0, "weaponForges": 0, "damageTaken": 8 },
+            "repeated": { "seed": 8721, "match": "final-hit", "trials": 32, "before": 11, "after": 14 }
+        }
+    ]
+}

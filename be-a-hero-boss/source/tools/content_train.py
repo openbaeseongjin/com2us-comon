@@ -216,6 +216,8 @@ def main():
     parser.add_argument("--epochs", type=int, default=3)
     parser.add_argument("--lr", type=float, default=0.001)
     parser.add_argument("--pool", action="store_true")
+    parser.add_argument("--replicas", type=int, default=1)
+    parser.add_argument("--train-ticks", type=int)
     args = parser.parse_args()
     torch.set_num_threads(2)
     torch.manual_seed(args.seed)
@@ -250,10 +252,16 @@ def run(args):
         for k, v in vars(args).items()
         if k not in ("iterations", "dir", "seconds")
     }
+    config["torch"] = str(torch.__version__)
     config["source"] = {
         p.name: digest(p)
         for p in sorted(Path("tools").glob("content*"))
         if p.suffix in (".py", ".mjs")
+    }
+    config["engine"] = {
+        p.as_posix(): digest(p)
+        for base in ("src/session", "src/sim", "vendor/gamekit")
+        for p in sorted(Path(base).rglob("*.js"))
     }
     if args.warm:
         config["warm"] = digest(args.warm)
@@ -300,7 +308,7 @@ def run(args):
             "--capture-ticks",
             str(args.capture),
             "--run-ticks",
-            str(args.ticks if evaluate else 8 * args.decisions),
+            str(args.ticks if evaluate else (args.train_ticks or 8 * args.decisions)),
             "--max-cases",
             str(args.cases),
             "--seeds",
@@ -312,7 +320,14 @@ def run(args):
             command.append("--baseline" if mode == "baseline" else "--eval")
         else:
             command.extend(
-                ["--decisions", str(args.decisions), "--offset", str(i * args.cases)]
+                [
+                    "--decisions",
+                    str(args.decisions),
+                    "--offset",
+                    str(i * args.cases),
+                    "--replicas",
+                    str(args.replicas),
+                ]
             )
             if args.pool and i:
                 opponent = history[(i - 1) // 2]
@@ -333,6 +348,8 @@ def run(args):
         result = json.loads(output.read_bytes())
         if mode != "baseline" and result["modelSha256"] != digest(current):
             raise ValueError("Stale rollout")
+        if not evaluate and any(e["metrics"]["illegal"] for e in result["episodes"]):
+            raise ValueError("Unapplied actor input")
         if not result["episodes"]:
             raise ValueError("No natural opportunities")
         return result

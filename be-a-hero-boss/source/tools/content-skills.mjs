@@ -32,6 +32,7 @@ const { values: options } = parseArgs({
                 'offset',
                 'per-seat',
                 'decisions',
+                'replicas',
                 'cache',
                 'gamma',
                 'output',
@@ -99,6 +100,11 @@ function checkpoints(request) {
 // harvesting cannot generate more shaping credit. No preference for a weapon
 // or a timing script. Only a real winner closes the return.
 function potential(m, skill) {
+    // The encounter diagnostic measures one actual hit. A portal or pickup
+    // elsewhere is not evidence of hitting the nearby monster.
+    if (skill === 'encounter') {
+        return Number(m.huntHits > 0) - 0.25 * Number(m.falls > 0);
+    }
     return (
         0.15 * Number(m.enteredField) +
         0.08 * Number(m.huntHits > 0) +
@@ -116,9 +122,11 @@ function potential(m, skill) {
     );
 }
 
-function episode(entry, candidate, opponents, runTicks, decisionLimit) {
+function episode(entry, candidate, opponents, runTicks, decisionLimit, replica) {
     const { id, matchId, seats, skill } = entry;
-    const rng = hashBytes(new TextEncoder().encode(JSON.stringify([seed, matchId, id, skill, entry.tick])));
+    const rng = hashBytes(
+        new TextEncoder().encode(JSON.stringify([seed, matchId, id, skill, entry.tick, ...(replica ? [replica] : [])])),
+    );
     const controller = candidate ? new Controller(candidate.model, { seed: rng, greedy: options.greedy }) : null;
     let memory = controller?.initial();
     const rivals = opponents.map(({ model }) => (model ? new Controller(model, { seed: rng }) : null));
@@ -210,6 +218,7 @@ function episode(entry, candidate, opponents, runTicks, decisionLimit) {
         const end = player(view);
         Object.assign(metrics, {
             seed: entry.seed,
+            replica,
             seat: entry.seat,
             id,
             skill,
@@ -265,7 +274,9 @@ function run() {
         collected: captures.filter((e) => e.skill === skill).length,
         evaluated: cases.filter((e) => e.skill === skill).length,
     }));
+    const replicas = integer('replicas', 1);
     const meta = {
+        replicas,
         content: shifted ? 'shift-v1' : 'base',
         request,
         races,
@@ -282,8 +293,10 @@ function run() {
     };
     writeFileSync(options.output, JSON.stringify(meta).slice(0, -1) + ',"episodes":[');
     for (const [i, entry] of cases.entries()) {
-        const output = episode(entry, candidate, opponents, runTicks, decisions);
-        appendFileSync(options.output, (i ? ',' : '') + JSON.stringify(output));
+        for (let replica = 0; replica < replicas; replica++) {
+            const output = episode(entry, candidate, opponents, runTicks, decisions, replica);
+            appendFileSync(options.output, (i || replica ? ',' : '') + JSON.stringify(output));
+        }
     }
     appendFileSync(options.output, ']}\n');
     console.log(JSON.stringify(coverage));

@@ -1,0 +1,182 @@
+[
+    {
+        "models": [null, "7a52f8fcaa86df11f11833a7eb2c7a489dbf8a2bda1107dcba760323429e45f1"],
+        "seed": 1093,
+        "ticks": 5200,
+        "paired": [
+            {
+                "seed": "race-unseen-a",
+                "seat": 0,
+                "id": "skill-a",
+                "checkpoint": "5e89abb6",
+                "outcomes": [
+                    {
+                        "winner": "skill-d",
+                        "elapsedTicks": 3296,
+                        "firstEntry": 57,
+                        "kills": 4,
+                        "pickups": 19,
+                        "firstForge": 228,
+                        "weaponForges": 1,
+                        "firstChallenge": null,
+                        "bossDamage": 0,
+                        "falls": 0,
+                        "illegal": 0,
+                        "won": false,
+                        "timeout": false
+                    },
+                    {
+                        "winner": "skill-b",
+                        "elapsedTicks": 2135,
+                        "firstEntry": 21,
+                        "kills": 0,
+                        "pickups": 0,
+                        "firstForge": null,
+                        "weaponForges": 0,
+                        "firstChallenge": null,
+                        "bossDamage": 0,
+                        "falls": 1,
+                        "illegal": 0,
+                        "won": false,
+                        "timeout": false
+                    }
+                ]
+            }
+        ]
+    },
+    {
+        "models": [null, "7a52f8fcaa86df11f11833a7eb2c7a489dbf8a2bda1107dcba760323429e45f1"],
+        "seed": 1093,
+        "ticks": 5200,
+        "paired": [
+            {
+                "seed": "race-unseen-b",
+                "seat": 1,
+                "id": "skill-c",
+                "checkpoint": "7a373a7b",
+                "outcomes": [
+                    {
+                        "winner": "skill-a",
+                        "elapsedTicks": 3296,
+                        "firstEntry": 11,
+                        "kills": 6,
+                        "pickups": 15,
+                        "firstForge": 405,
+                        "weaponForges": 2,
+                        "firstChallenge": 766,
+                        "bossDamage": 5185,
+                        "falls": 1,
+                        "illegal": 0,
+                        "won": false,
+                        "timeout": false
+                    },
+                    {
+                        "winner": "skill-b",
+                        "elapsedTicks": 2222,
+                        "firstEntry": null,
+                        "kills": 0,
+                        "pickups": 0,
+                        "firstForge": null,
+                        "weaponForges": 0,
+                        "firstChallenge": null,
+                        "bossDamage": 0,
+                        "falls": 0,
+                        "illegal": 0,
+                        "won": false,
+                        "timeout": false
+                    }
+                ]
+            }
+        ]
+    },
+    {
+        "models": [null, "7a52f8fcaa86df11f11833a7eb2c7a489dbf8a2bda1107dcba760323429e45f1"],
+        "seed": 1093,
+        "ticks": 5200,
+        "paired": [
+            {
+                "seed": "race-unseen-c",
+                "seat": 2,
+                "id": "skill-a",
+                "checkpoint": "989cb30c",
+                "outcomes": [
+                    {
+                        "winner": "skill-b",
+                        "elapsedTicks": 3296,
+                        "firstEntry": 57,
+                        "kills": 6,
+                        "pickups": 15,
+                        "firstForge": 607,
+                        "weaponForges": 1,
+                        "firstChallenge": null,
+                        "bossDamage": 0,
+                        "falls": 0,
+                        "illegal": 0,
+                        "won": false,
+                        "timeout": false
+                    },
+                    {
+                        "winner": "skill-d",
+                        "elapsedTicks": 2135,
+                        "firstEntry": null,
+                        "kills": 0,
+                        "pickups": 0,
+                        "firstForge": null,
+                        "weaponForges": 0,
+                        "firstChallenge": null,
+                        "bossDamage": 0,
+                        "falls": 0,
+                        "illegal": 0,
+                        "won": false,
+                        "timeout": false
+                    }
+                ]
+            }
+        ]
+    },
+    {
+        "models": [null, "7a52f8fcaa86df11f11833a7eb2c7a489dbf8a2bda1107dcba760323429e45f1"],
+        "seed": 1093,
+        "ticks": 5200,
+        "paired": [
+            {
+                "seed": "race-unseen-d",
+                "seat": 3,
+                "id": "skill-c",
+                "checkpoint": "948121a1",
+                "outcomes": [
+                    {
+                        "winner": "skill-c",
+                        "elapsedTicks": 3296,
+                        "firstEntry": 11,
+                        "kills": 3,
+                        "pickups": 6,
+                        "firstForge": 579,
+                        "weaponForges": 1,
+                        "firstChallenge": 1948,
+                        "bossDamage": 7200,
+                        "falls": 0,
+                        "illegal": 0,
+                        "won": true,
+                        "timeout": false
+                    },
+                    {
+                        "winner": "skill-b",
+                        "elapsedTicks": 2943,
+                        "firstEntry": null,
+                        "kills": 0,
+                        "pickups": 0,
+                        "firstForge": null,
+                        "weaponForges": 0,
+                        "firstChallenge": null,
+                        "bossDamage": 0,
+                        "falls": 0,
+                        "illegal": 0,
+                        "won": false,
+                        "timeout": false
+                    }
+                ]
+            }
+        ]
+    }
+]

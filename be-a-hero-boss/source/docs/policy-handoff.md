@@ -203,6 +203,8 @@ hunt18 duels/gear/world/offerings/4peer), actual full main parity verified after
 7. Only objectively improved, verified model PR→CI→main→Pages. Research incomplete stays branch.
    No new deployment until actual skill and runtime gate, no unrelated team changes.
 
-**Current handoff: significant research/source/numerical/actual browser world preflight; no learned
-V4 candidate, no actual V4 learner parity, no content-transfer outcome or commercial gameplay proof.
-Existing main/public game untouched.**
+**후속 실험에서 V4의 CPU·GPU 정합성을 확인했고 짧은 자기 대전을 진행했다.**
+[학습 결과와 재현 방법](policy-v4-learning.md)을 먼저 확인한다. 공격을 따로 연습한 구조형은
+근접 적중이 늘었지만 처음부터 진행한 네 판에서 사냥과 제작을 연결하지 못했다.
+7절 3단계의 성장 경로 학습을 계속한다. 대규모 학습과 배포는 보류한다.
+앞 절에서 미학습으로 표기한 V4와 INT8 수치는 후속 실험 이전의 기록이다.

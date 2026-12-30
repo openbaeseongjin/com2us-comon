@@ -1,0 +1,68 @@
+{
+    "columns": ["cases", "before", "after", "incumbent"],
+    "results": [
+        {
+            "run": "hit-11",
+            "policy": "7a52f8fcaa86df11f11833a7eb2c7a489dbf8a2bda1107dcba760323429e45f1",
+            "initial": "235c5b1858e4f8b5e82771b7a8cfe81e008a3f7f209ab5574545c32080fda3d4",
+            "decisions": 490,
+            "ticks": 1152,
+            "maxDrift": 9.5367431640625e-7,
+            "seconds": 39.51,
+            "learnerSeconds": 11.731,
+            "illegal": 0,
+            "skills": {
+                "encounter": [4, 0, 0, 4]
+            },
+            "trainEvents": {
+                "huntHits": 13,
+                "pickups": 0,
+                "forges": 0,
+                "weaponForges": 0,
+                "damageTaken": 0
+            }
+        },
+        {
+            "run": "hit-23",
+            "policy": "6ea77bbbe93a7ff073187acbc22b59135a5752912c84d4411a3a93248aab407c",
+            "initial": "800e46c864d20fa312b14efb51e5bbde728d3e8def001bdc865a501fbd4ecd97",
+            "decisions": 546,
+            "ticks": 1152,
+            "maxDrift": 9.5367431640625e-7,
+            "seconds": 53.162,
+            "learnerSeconds": 17.65,
+            "illegal": 0,
+            "skills": {
+                "encounter": [4, 0, 1, 4]
+            },
+            "trainEvents": {
+                "huntHits": 21,
+                "pickups": 0,
+                "forges": 0,
+                "weaponForges": 0,
+                "damageTaken": 0
+            }
+        },
+        {
+            "run": "hit-47",
+            "policy": "3327531e1a459c8ed060d30badf00c9408c5f3721d5a08936d4601945fda7ef6",
+            "initial": "5b59e761bf947b92059bc072c33af1a064716709fedd9d1cb75aa24a0ea699be",
+            "decisions": 625,
+            "ticks": 1152,
+            "maxDrift": 9.5367431640625e-7,
+            "seconds": 53.331,
+            "learnerSeconds": 17.675,
+            "illegal": 0,
+            "skills": {
+                "encounter": [4, 0, 2, 4]
+            },
+            "trainEvents": {
+                "huntHits": 18,
+                "pickups": 0,
+                "forges": 0,
+                "weaponForges": 0,
+                "damageTaken": 16
+            }
+        }
+    ]
+}
