@@ -1,12 +1,15 @@
 """Fast integration checks for the research run directory."""
 import gzip
 import json
+import runpy
 import tempfile
 import unittest
 from pathlib import Path
 
 import league
 from league_data import Steps
+
+review = runpy.run_path(str(Path(__file__).with_name("review-league.py")))["review"]
 
 
 class RunTests(unittest.TestCase):
@@ -39,6 +42,9 @@ class RunTests(unittest.TestCase):
             self.assertEqual(b["champion"], 0)
             self.assertEqual(b["race"]["learn"], [0, 1, 2, 3])
             self.assertNotEqual(a["sha256"], b["sha256"])
+            result = review(root)
+            self.assertEqual(result["learnerOutcomes"], {"win":0, "loss":0, "truncated":6})
+            self.assertIn("no_winning_trajectory_from_tick_zero", result["findings"])
             with self.assertRaisesRegex(ValueError, "settings"):
                 league.run(root, dict(config, seed=43), 1)
             (root / "g000002" / "state.pt").write_bytes(b"truncated")
@@ -49,6 +55,26 @@ class RunTests(unittest.TestCase):
         self.assertEqual(league.practice(3, 0, "failure")["curriculum"], "recovery")
         self.assertEqual(league.practice(1, 2, None)["beforeWin"], 128)
         self.assertEqual(league.practice(2, 0, None)["curriculum"], "encounter")
+
+    def test_review_ignores_drill_win_and_checks_the_raw_pairs(self):
+        config = dict(seed=42, ticks=12, practice=False, epochs=1, device="cpu",
+                      rules=league.rules(), evaluate_every=1, seeds=12)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            league.run(root, config, 1)
+            directory = root / "g000001"
+            record = league.read(directory / "record.json")
+            record.update(task="finish", practice={"game":{"winner":1, "curriculumSeat":1}})
+            league.write(directory / "record.json", record)
+            result = review(root)
+            self.assertEqual(result["practiceOnly"]["finish"]["winsByFocusSeat"], 1)
+            self.assertEqual(result["learnerOutcomes"]["win"], 0)
+            self.assertTrue(result["evaluations"][0]["finishedEarly"])
+            self.assertEqual(result["champion"], 0)
+            verdict = directory / "evaluation.json"
+            league.write(verdict, dict(league.read(verdict), passed=True))
+            with self.assertRaisesRegex(ValueError, "differs"):
+                review(root)
 
     def test_new_game_fresh_baseline(self):
         with tempfile.TemporaryDirectory() as tmp:
