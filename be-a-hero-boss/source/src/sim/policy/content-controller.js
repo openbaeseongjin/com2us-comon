@@ -1,4 +1,5 @@
 import { hashBytes, statelessRandom } from '../../../vendor/gamekit/deterministic.js';
+import { INTENT } from './world-space.js';
 import { ContentSpace } from './content-space.js';
 import { ContentPolicy, ContentPolicyInference } from './content-policy.js';
 import { SpatialEncoder } from './spatial-encoder.js';
@@ -9,6 +10,34 @@ import { REGIONS, regionAt } from '../world-map.js';
 const encoder = new TextEncoder();
 const phases = [null, 'village', 'field', 'castle', 'shadow', 'dead'];
 const dur = [1, 4, 8];
+const travelDur = [1, 32, 96];
+
+// Duration factors retain their original legal support. Only a learned
+// village travel choice changes the length of its re-resolved request.
+function durationFor(longTravel, phase, factors) {
+    const spans = longTravel && phase === 'village' && factors[0] === INTENT.travel ? travelDur : dur;
+    return spans[factors[4]];
+}
+// Gates need a stationary dwell before the game changes phase. A workshop
+// journey ends once the player is stationary. A change in challenge
+// availability is also a fresh decision, never an instruction to join.
+function shouldReplan(view, memory, rows) {
+    if (memory.duration <= 8) {
+        return false;
+    }
+    if (memory.challengeActive !== Boolean(view.challenge)) {
+        return true;
+    }
+    const target = memory.lastFactors[1];
+    if (view.walk?.walk || target !== 'village:' + view.walk?.nearby) {
+        return false;
+    }
+    return (
+        target === 'village:smith' ||
+        (target === 'village:altar' && rows.some((row) => row.intent === INTENT.offer)) ||
+        (target === 'village:boss' && memory.challengeActive)
+    );
+}
 const legalFactors = (f) =>
     Array.isArray(f) &&
     f.length === 6 &&
@@ -40,6 +69,7 @@ export class ContentPolicyController {
     #terrainCache;
     #seed;
     #greedy;
+    #longTravel;
     static createModel({ seed = 1, hybrid = false } = {}) {
         const policy = new ContentPolicy({ seed });
         const [gw, gh] = SemanticRaster.globalShape,
@@ -81,6 +111,7 @@ export class ContentPolicyController {
     ) {
         if (
             manifest.schema !== ContentPolicyController.schema ||
+            (manifest.longTravel !== undefined && typeof manifest.longTravel !== 'boolean') ||
             !Number.isSafeInteger(seed) ||
             !!manifest.global !== !!manifest.local
         ) {
@@ -114,6 +145,7 @@ export class ContentPolicyController {
         }
         this.#seed = seed >>> 0;
         this.#greedy = !!greedy;
+        this.#longTravel = manifest.longTravel === true;
         this.identity =
             ContentPolicyController.schema +
             '-' +
@@ -149,7 +181,10 @@ export class ContentPolicyController {
             memory.hidden.every(Number.isFinite) &&
             (memory.lastFactors === null || legalFactors(memory.lastFactors)) &&
             phases.includes(memory.phase) &&
-            dur.includes(memory.duration) &&
+            (this.#longTravel
+                ? memory.duration === (memory.lastFactors ? durationFor(true, memory.phase, memory.lastFactors) : 1)
+                : dur.includes(memory.duration)) &&
+            (memory.duration <= 8 || typeof memory.challengeActive === 'boolean') &&
             Number.isInteger(memory.remaining) &&
             memory.remaining >= 0 &&
             memory.remaining < memory.duration &&
@@ -210,7 +245,7 @@ export class ContentPolicyController {
         if (trace) {
             Object.assign(trace, { observation: obs, ctx, rows });
         }
-        if (own.remaining > 0) {
+        if (own.remaining > 0 && !shouldReplan(view, own, rows)) {
             const continuation = rows.find((row) =>
                 ContentPolicy.factors(row).every((value, i) => value === own.lastFactors[i]),
             );
@@ -230,11 +265,12 @@ export class ContentPolicyController {
             (_, i) => statelessRandom(this.#seed ^ playerHash, tick * 6 + i) / 2 ** 32,
         );
         const selection = this.#policy.select(ctx, rows, uniforms, this.#greedy),
-            duration = selection.candidate.durationTicks ?? 1;
+            duration = durationFor(this.#longTravel, phase, selection.factors);
         const next = {
             hidden: ctx.nextHidden,
             lastFactors: selection.factors,
             remaining: duration - 1,
+            ...(duration > 8 ? { challengeActive: Boolean(view.challenge) } : {}),
             duration,
             phase,
             regionMemoryById,
