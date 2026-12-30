@@ -51,10 +51,7 @@ export class SoloRace {
             return;
         }
         let text = '';
-        if (rival && progress) {
-            const percent = Math.ceil((100 * progress.bossHp) / progress.bossMaxHp);
-            text = `${rival} HP ${progress.hp} · 마왕 ${percent}%`;
-        } else if (!challenge && match.tick < this.openUntil) {
+        if (!challenge && match.tick < this.openUntil) {
             text = this.notice;
         } else if (!challenge) {
             const ready = world.players.findIndex(

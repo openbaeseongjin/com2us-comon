@@ -103,6 +103,7 @@ export function createHero(assets, materials) {
             markAsHero(materials.create(NAME, GLOW)),
             10,
         );
+        MESH.userData.watchColor = new THREE.Color().setRGB(...materials.values[NAME].base, THREE.SRGBColorSpace);
         cloak = NAME === CLOAKS[0] ? MESH : cloak;
     }
     const CLOAK_MATERIALS = CLOAKS.map((name, i) =>
@@ -136,7 +137,9 @@ export function createBoss(assets, materials, emberLight) {
     const BATCH = createBatch(SOURCE.joints.length);
     for (const [NAME, GROUP] of groupBy(partsOf(SOURCE), ({ material }) => material)) {
         const GLOW = NAME === 'BossEmber' ? EMBER : FLASH;
-        addMesh(BATCH, assets.merge(GROUP, { skinned: true }), materials.create(NAME, GLOW)).name = NAME;
+        const mesh = addMesh(BATCH, assets.merge(GROUP, { skinned: true }), materials.create(NAME, GLOW));
+        mesh.name = NAME;
+        mesh.userData.watchColor = new THREE.Color().setRGB(...materials.values[NAME].base, THREE.SRGBColorSpace);
     }
     const { rig: RIG, group: GROUP } = assemble(SOURCE, BATCH, SOLES.boss);
     return {

@@ -1,3 +1,4 @@
+import { RaidWatch } from './raid-watch.js';
 import { STEP_MS } from '../sim/frame.js';
 import { shadowBlock } from '../sim/shadows.js';
 import { ITEMS, MATERIALS } from '../sim/gear.js';
@@ -47,6 +48,7 @@ const meter = (name, title) => `<section class="shadow-meter ${name}">
 export class ShadowUI {
     constructor(game) {
         this.game = game;
+        this.watch = new RaidWatch(game);
         const toggle = () => game.toggleShadow();
         const invite = (this.invite = document.createElement('button'));
         invite.id = 'shadow-join';
@@ -134,6 +136,7 @@ export class ShadowUI {
         const m = battle.match;
         const playing = m?.challenge && !m.winner && !online?.finished && !latency;
         const challenger = playing && m.challenge.playerId === m.localId;
+        this.watch.update(m, !!(playing && m.arena && !challenger && current !== modes.shadow));
         const p = modes.hunt.self;
         const canRead =
             !gear.active &&
