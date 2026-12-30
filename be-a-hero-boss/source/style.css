@@ -1359,6 +1359,38 @@ body.online #hud [data-part='pause'] {
 #network {
     text-align: center;
 }
+#gate #fill-bots {
+    padding-inline: 18px;
+}
+#gate #fill-bots:disabled {
+    cursor: wait;
+    opacity: 0.65;
+}
+#gate:has(#signaler:disabled) #network {
+    display: grid;
+    justify-items: center;
+    /* Keep cancel below the previous fill button through the countdown. */
+    grid-template-rows: 1fr 1fr;
+    row-gap: clamp(10px, 2.6vh, 24px);
+}
+#gate:has(#signaler:disabled) #join {
+    grid-row: 2;
+}
+#gate p {
+    word-break: keep-all;
+}
+@media (max-height: 450px) {
+    #gate {
+        padding-block: 12px;
+    }
+    #gate button {
+        min-height: 44px;
+        font-size: 17px;
+    }
+    #gate p {
+        font-size: 15px;
+    }
+}
 #gate #join {
     background: #222e30;
     color: #f4d699;

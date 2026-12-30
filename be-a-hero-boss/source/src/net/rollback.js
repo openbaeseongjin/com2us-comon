@@ -1,3 +1,4 @@
+import { humanSeats } from '../session/roster.js';
 import { STEP_MS } from '../sim/frame.js';
 import { createRoomSession, profiles } from '../../vendor/gamekit/rollback.js';
 import { createValueCodec } from '../../vendor/gamekit/deterministic.js';
@@ -5,16 +6,14 @@ import { createValueCodec } from '../../vendor/gamekit/deterministic.js';
 // GameKit's internal tick is the index of the next input. Game ticks are
 // completed steps: checkpoint 0 is the initial state, the first step is 1.
 
-const QUORUM = 3;
 const quiet = new Uint8Array(1);
 const codec = createValueCodec();
 const messages = createValueCodec({ maxBytes: 8192, maxDepth: 16, maxEntries: 1024 });
-// A 4-seat match must never elect both halves of a 2:2 split. Minimum
-// support is measured against the original four devices, never a reduced
-// active roster. Only completed, confirmed boundaries are advertised.
+// A majority is always measured against the original devices. Bots never
+// vote, and a disconnect must not let both halves of a split elect a winner.
 const VOTE = 0x31435142,
     DEPTH = 16;
-function checkpoints(session, peers) {
+function checkpoints(session, peers, quorum) {
     const remote = new Map();
     let epoch = -1,
         first = 0,
@@ -76,7 +75,7 @@ function checkpoints(session, peers) {
                     votes++;
                 }
             }
-            if (votes >= QUORUM) {
+            if (votes >= quorum) {
                 return tick;
             }
         }
@@ -118,7 +117,8 @@ function wire(peer, send) {
 }
 
 export function createPeerSync({
-    local = false,
+    local: offline = false,
+    humanCount,
     id,
     ids,
     send,
@@ -130,17 +130,17 @@ export function createPeerSync({
     silenceMs = 1500,
     splitTimeoutMs = 15000,
 }) {
-    if (ids.length !== 4 || new Set(ids).size !== 4 || !ids.includes(id)) {
-        throw new Error('Four peer identities required');
-    }
-    const peers = local ? [] : ids.filter((p) => p !== id);
+    const humans = humanSeats({ id, ids, local: offline, humanCount });
+    const peers = humans.filter((p) => p !== id);
+    const local = peers.length === 0;
+    const quorum = Math.floor(humans.length / 2) + 1;
     const links = new Map(peers.map((p) => [p, wire(p, send)]));
     const last = new Map();
     const room = {
         localPlayerId: id,
         sessionId: String(matchId),
-        players: [...ids],
-        coordinatorId: ids[0],
+        players: [...humans],
+        coordinatorId: humans[0],
         epoch: 0,
         transports: links,
         subscribe() {
@@ -196,7 +196,7 @@ export function createPeerSync({
             world.step(
                 byId,
                 tick + 1,
-                ids.filter((p) => byId.has(p)),
+                humans.filter((p) => byId.has(p)),
             );
         },
     };
@@ -228,7 +228,7 @@ export function createPeerSync({
             }
         },
     });
-    const votes = local ? null : checkpoints(session, peers);
+    const votes = local ? null : checkpoints(session, peers, quorum);
     // Never append more actions to a sealed/predicted frame during a stall.
     let lastQueuedTick = -1,
         lastQueuedEpoch = -1;
@@ -285,7 +285,7 @@ export function createPeerSync({
         // the availability vote can remove half the original roster.
         const live = (p) => now - last.get(p) < silenceMs;
         if (
-            (!local && 1 + peers.filter(live).length < QUORUM) ||
+            (!local && 1 + peers.filter(live).length < quorum) ||
             (pauseAt !== null && votes.agreement(live) < confirmedTick && !votes.newerMajority(live))
         ) {
             pauseAt ??= now;
@@ -312,6 +312,16 @@ export function createPeerSync({
             pending.splice(0, pending.length - 64);
         }
         try {
+            // Complete the initial handshake before capturing the first frame.
+            // Otherwise advance() can admit a peer and consume tick zero with
+            // no command while its first movement is still pending here.
+            if (!session.ready && session.tick === 0) {
+                session.poll();
+                if (!session.ready && !session.failure) {
+                    report('참가자 동기화 중');
+                    return status();
+                }
+            }
             if (
                 session.ready &&
                 pending.length &&
@@ -329,7 +339,7 @@ export function createPeerSync({
                 fail('동기화 실패: ' + session.failure.type);
                 return status();
             }
-            if (!local && session.activePlayers.length < QUORUM) {
+            if (!local && session.activePlayers.length < quorum) {
                 fail('참가자 과반수에 도달하지 못했습니다.');
                 return status();
             }

@@ -35,6 +35,30 @@ export function createSignaling({ host = '127.0.0.1', port = 5190, loadTimeoutMs
             send(socket, packet);
         }
     }
+    function showWaiting(socket) {
+        const { members, ticket } = socket.offer;
+        send(socket, { type: 'waiting', count: members.length, leader: members[0] === socket, ticket });
+    }
+    function admit(members) {
+        // Only real devices establish links. The same four-seat lobby times every start.
+        const lobby = createLobby({ loadTimeoutMs, reconnectMs: 1 });
+        const matchId = randomUUID();
+        const humanCount = members.length;
+        const ids = Array.from({ length: 4 }, (_, i) => members[i]?.id ?? randomUUID());
+        const group = { members, matchId, lobby, now: Math.floor(performance.now()), seconds: null };
+        groups.add(group);
+        for (const id of ids) {
+            lobby.join(id);
+        }
+        for (const id of ids.slice(humanCount)) {
+            lobby.ready(id);
+        }
+        for (const socket of members) {
+            socket.offer = null;
+            socket.group = group;
+            send(socket, { type: 'room', id: socket.id, ids, matchId, humanCount });
+        }
+    }
     function repack() {
         const versions = new Map();
         for (const socket of waiting) {
@@ -49,22 +73,19 @@ export function createSignaling({ host = '127.0.0.1', port = 5190, loadTimeoutMs
         for (const queue of versions.values()) {
             for (let i = 0; i < queue.length; i += 4) {
                 const members = queue.slice(i, i + 4);
-                if (members.length !== 4) {
-                    for (const socket of members) {
-                        send(socket, { type: 'waiting', count: members.length });
-                    }
+                if (members.length === 4) {
+                    admit(members);
                     continue;
                 }
-                // Start a fresh loading deadline only when all four seats have been found.
-                const lobby = createLobby({ loadTimeoutMs, reconnectMs: 1 });
-                const matchId = randomUUID();
-                const ids = members.map((s) => s.id);
-                const group = { members, matchId, lobby, now: Math.floor(performance.now()), seconds: null };
-                groups.add(group);
+                // A click applies only to the exact FIFO lineup shown to the leader.
+                const previous = members[0].offer?.members;
+                if (previous?.length === members.length && members.every((s, index) => s === previous[index])) {
+                    continue;
+                }
+                const offer = { members, ticket: randomUUID() };
                 for (const socket of members) {
-                    socket.group = group;
-                    lobby.join(socket.id);
-                    send(socket, { type: 'room', id: socket.id, ids, matchId });
+                    socket.offer = offer;
+                    showWaiting(socket);
                 }
             }
         }
@@ -162,6 +183,25 @@ export function createSignaling({ host = '127.0.0.1', port = 5190, loadTimeoutMs
                 return;
             }
             const group = socket.group;
+            if (!group && packet?.type === 'fill' && socket.offer && waiting.has(socket)) {
+                const { members, ticket } = socket.offer;
+                if (members.some((s) => s.readyState !== WebSocket.OPEN)) {
+                    repack();
+                } else if (socket === members[0] && packet.ticket === ticket) {
+                    if (members.length === 1) {
+                        // Nobody else needs a connection or a countdown.
+                        waiting.delete(socket);
+                        socket.offer = null;
+                        send(socket, { type: 'solo', ticket });
+                        socket.close(1000);
+                    } else {
+                        admit(members);
+                    }
+                } else {
+                    showWaiting(socket);
+                }
+                return;
+            }
             if (!group || packet?.matchId !== group.matchId) {
                 return;
             }
