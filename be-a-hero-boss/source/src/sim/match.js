@@ -3,7 +3,7 @@ import { createContent, gameContent } from './content.js';
 import { createAuthoritativeSession } from '../../vendor/gamekit/game-server.js';
 import { STEP_MS } from './frame.js';
 import { createParticipant } from './participant.js';
-import { validShadowBuffer } from './shadow-combat.js';
+import { clearShadowChain, validShadowBuffer, validShadowChain } from './shadow-combat.js';
 import { joinShadow, returnShadow, shadowInput, shadowBlock } from './shadows.js';
 import { hashBytes, statelessRandom } from '../../vendor/gamekit/deterministic.js';
 
@@ -524,6 +524,7 @@ export function createMatch({ matchId, ids, output = () => silent, clockMs = 0, 
                             Number.isFinite(s.x) &&
                             Number.isFinite(s.y) &&
                             validShadowBuffer(s.buffered) &&
+                            validShadowChain(s) &&
                             valid({ type: 'input', value: s.input }),
                     ),
             )
@@ -682,6 +683,7 @@ export function createMatch({ matchId, ids, output = () => silent, clockMs = 0, 
             if (s) {
                 s.input = {};
                 s.buffered = null;
+                clearShadowChain(s);
             }
             slot.actor.neutral();
         },

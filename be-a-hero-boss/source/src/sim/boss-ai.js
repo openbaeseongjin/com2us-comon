@@ -82,7 +82,7 @@ export function bossInput({ hero: h, boss: b, shadows }, defend, hypot = M.hypot
         dy = b.y - h.y,
         d = hypot(dx, dy);
     const w = h.weapon,
-        range = [69, 78, 120, 70, 64, 47][w];
+        range = b.radius + [36, 45, 87, 37, 31, 14][w];
     const approach = (distance = range) => {
         if (d > distance) {
             key.moveX = dx / d;
@@ -121,7 +121,7 @@ export function bossInput({ hero: h, boss: b, shadows }, defend, hypot = M.hypot
         }
         const block =
             BOSS_ATTACKS[b.pattern].parryable && (w === 0 || (w === UNARMED && b.pattern === 'cleave' && h.hp > 55));
-        if (block && !h.parryCooldownMs && h.stamina >= 20 && d < 150) {
+        if (block && !h.parryCooldownMs && h.stamina >= 20 && d < b.radius + 117) {
             key.parryPressed = true;
             return key;
         }
@@ -158,10 +158,10 @@ export function bossInput({ hero: h, boss: b, shadows }, defend, hypot = M.hypot
             return evade;
         }
     }
-    if (w === 1 && d > 140 && h.stamina > 70 && !h.parryCooldownMs && !windup) {
+    if (w === 1 && d > b.radius + 107 && h.stamina > 70 && !h.parryCooldownMs && !windup) {
         key.parryPressed = true;
     }
-    if (w === 2 && ((!h.shortGrip && d < 60) || (h.shortGrip && d > 80))) {
+    if (w === 2 && ((!h.shortGrip && d < b.radius + 27) || (h.shortGrip && d > b.radius + 47))) {
         key.parryPressed = true;
     }
     if (w === 3 && h.rage === 100 && !h.berserkMs) {

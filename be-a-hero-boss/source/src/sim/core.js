@@ -1,4 +1,6 @@
-import { approach, readOpponent } from './boss-policy.js';
+import { ARENA, WARDEN_RADIUS, BOSS_SPAWN_Y, HERO_SPAWN_Y } from './arena.js';
+export { WARDEN_SCALE, WARDEN_HALF_HEIGHT, WARDEN_RADIUS } from './arena.js';
+import { approach, followBudget, nextStrike, readOpponent } from './boss-policy.js';
 import { contactOf, pressure, stagger } from './contacts.js';
 import { diskHits, sectorHits, sweptHits, waveHits } from './attack-shapes.js';
 import { deterministicMath as M, statelessRandom } from '../../vendor/gamekit/deterministic.js';
@@ -70,9 +72,6 @@ const PARRY_FLASH_MS = 350;
 const HERO_HURT_MS = 250;
 const BOSS_HURT_MS = 160;
 const LANDING_MS = 220;
-const ARENA = Object.freeze({ width: 1120, height: 760, x: 560, y: 408, radius: 306 });
-// The original three indices are retained for existing replays.
-const PATTERNS = ['cleave', 'rush', 'wave', 'smash', 'cross'];
 const BOSS_HEALTH = 7200;
 const REACTION = Object.freeze({ none: 0, hit: 1, knock: 2, rise: 3 });
 const REACTION_MS = Object.freeze([0, 300, 850, 1000]);
@@ -116,13 +115,21 @@ const BOSS_ATTACKS = Object.freeze({
     cleave: Object.freeze({
         windupMs: 860,
         activeMs: 180,
-        radius: 153,
+        radius: 340,
         halfAngle: 1.22,
         damage: 20,
         recoveryMs: 920,
         parryable: true,
     }),
-    rush: Object.freeze({ windupMs: 1050, radius: 43, speed: 820, damage: 40, recoveryMs: 1000, parryable: true }),
+    rush: Object.freeze({
+        windupMs: 1050,
+        radius: WARDEN_RADIUS,
+        range: 650,
+        speed: 820,
+        damage: 40,
+        recoveryMs: 1000,
+        parryable: true,
+    }),
     wave: Object.freeze({
         windupMs: 1180,
         activeMs: 1650,
@@ -136,7 +143,7 @@ const BOSS_ATTACKS = Object.freeze({
     cross: Object.freeze({
         windupMs: 1000,
         activeMs: 180,
-        length: 285,
+        length: 440,
         radius: 29,
         damage: 20,
         recoveryMs: 1000,
@@ -206,7 +213,7 @@ function createBattle() {
             vx: 0,
             vy: 0,
             x: 560,
-            y: 588,
+            y: HERO_SPAWN_Y,
             radius: 12,
             hp: 100,
             maxHp: 100,
@@ -246,8 +253,8 @@ function createBattle() {
             maxPoise: BOSS_POISE,
             z: 0,
             x: 560,
-            y: 300,
-            radius: 33,
+            y: BOSS_SPAWN_Y,
+            radius: WARDEN_RADIUS,
             hp: BOSS_HEALTH,
             maxHp: BOSS_HEALTH,
             angle: M.PI / 2,
@@ -262,7 +269,7 @@ function createBattle() {
             trackX: 0,
             trackY: 0,
             seenX: 560,
-            seenY: 588,
+            seenY: HERO_SPAWN_Y,
             enraged: false,
             phase: 1,
             combo: 0,
@@ -270,9 +277,9 @@ function createBattle() {
             evaded: false,
             parried: false,
             originX: 560,
-            originY: 300,
+            originY: BOSS_SPAWN_Y,
             targetX: 560,
-            targetY: 588,
+            targetY: HERO_SPAWN_Y,
             rushDistance: 0,
             waveRadius: 0,
             hurtMs: 0,
@@ -389,24 +396,22 @@ function hurtHero(battle, amount, source, boss = battle.boss) {
     return true;
 }
 
-function beginBossAttack(battle, chained = false) {
+function beginBossAttack(battle, follow = null) {
     const boss = battle.boss,
         hero = battle.hero;
     const phase = BOSS_PHASES[boss.phase - 1];
-    if (!chained) {
-        boss.pattern = boss.plan.pattern;
-        boss.plan = null;
-        boss.penultimateStrike = boss.lastStrike;
-        boss.lastStrike = boss.pattern;
+    boss.pattern = follow ?? boss.plan.pattern;
+    boss.plan = null;
+    boss.penultimateStrike = boss.lastStrike;
+    boss.lastStrike = boss.pattern;
+    if (follow) {
+        boss.combo--;
+        if (follow === 'wave' || follow === 'cross') {
+            boss.combo = 0;
+        }
+    } else {
         boss.turn++;
-        boss.combo =
-            boss.phase === 1
-                ? 0
-                : boss.pattern === 'smash'
-                  ? boss.phase - 1
-                  : boss.phase === 3 && (boss.pattern === 'cleave' || boss.pattern === 'rush')
-                    ? 1
-                    : 0;
+        boss.combo = followBudget(boss);
     }
     // 가벼운 경직은 다음 예고의 시작을 지연시키지 않는다.
     if (boss.reaction === REACTION.hit) {
@@ -421,7 +426,7 @@ function beginBossAttack(battle, chained = false) {
     const spec = attackSpec(boss, BOSS_ATTACKS);
     boss.durationMs = M.round(spec.windupMs * phase.windupScale);
     // Follow-up attacks get their own fixed warning and target.
-    if (chained) {
+    if (follow) {
         boss.durationMs = M.max(650, M.round(boss.durationMs * 0.9));
     }
     boss.timerMs = boss.durationMs;
@@ -957,7 +962,13 @@ function resolveHero(battle, targets = [battle.boss], hit = damageTarget) {
                 attack.heavy &&
                 !hero.activeGrip &&
                 hero.follow &&
-                struck.some((boss) => distance(hero, boss) >= weapon.radius * 0.68)
+                // Judge spacing at the giant's near side. A thrust into
+                // its feet should not earn a spear-tip follow-up.
+                struck.some((target) =>
+                    target === battle.boss
+                        ? distance(hero, target) - target.radius >= weapon.radius * 0.5
+                        : distance(hero, target) >= weapon.radius * 0.68,
+                )
             ) {
                 hero.tip = 1;
             }
@@ -1131,10 +1142,14 @@ function resolveBoss(battle, previous, impacts) {
             });
             return;
         }
-        if (boss.combo > 0) {
-            boss.combo--;
-            beginBossAttack(battle, true);
+        const follow = nextStrike(boss, hero, BOSS_ATTACKS);
+        const variant = offeredVariant(follow, battle.offerings);
+        // Extra blades and shockwaves consume two slots. Never cut off
+        // their promised hit or silently stretch a three-hit sequence.
+        if (follow && (boss.combo >= 2 || (variant !== 1 && variant !== 3))) {
+            beginBossAttack(battle, follow);
         } else {
+            boss.combo = 0;
             boss.state = 'recovery';
             boss.durationMs = M.round(attack.recoveryMs * phase.recoveryScale);
             boss.timerMs = boss.durationMs;
@@ -1223,7 +1238,6 @@ export {
     HERO_HURT_MS,
     BOSS_HURT_MS,
     LANDING_MS,
-    PATTERNS,
     BOSS_PHASES,
     SMASH,
     ATTACKS,

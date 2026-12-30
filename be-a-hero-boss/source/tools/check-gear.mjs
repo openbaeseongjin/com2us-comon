@@ -266,7 +266,7 @@ try {
         hero: { x: 560, y: 450, hp: 100 },
         boss: {
             x: 560,
-            y: 380,
+            y: 360,
             angle: Math.PI / 2,
             state: 'active',
             pattern: 'cleave',

@@ -13,14 +13,14 @@ function trial(shadow, offering, pattern, gap, inspect) {
     if (shadow) {
         b.shadows = [attacker];
         Object.assign(b.boss, { timerMs: 10000, x: 360, y: 460 });
-        const button = { rush: 'parryPressed', smash: 'heavyPressed', cleave: 'attackPressed' }[pattern];
+        const button = pattern === 'cleave' ? 'attackPressed' : 'heavyPressed';
         Object.assign(attacker, { spawning: false, input: { aimBoss: true, [button]: true } });
     } else {
         // Test the committed pattern independently of policy weights and attack history.
         attacker.plan = { pattern, forward: 0, side: 0 };
     }
     Object.assign(attacker, { x: 560, y: 360, timerMs: 0 });
-    b.hero.y = 360 + gap;
+    b.hero.y = attacker.y + Math.max(gap, attacker.radius + b.hero.radius + 8);
     const tick = (input = {}) => stepBattle(b, input, STEP_MS, physics);
     try {
         tick();
@@ -49,7 +49,7 @@ for (const shadow of [false, true]) {
         assert.equal(a.variantId, 1);
     });
     trial(shadow, { normal: 'axe' }, 'cleave', 60, (b, a, tick) => {
-        b.hero.y = 300;
+        b.hero.y = a.y - (b.hero.y - a.y);
         assert.equal(a.variantId, 2);
         for (let i = 0; i < 40; i++) {
             tick();
@@ -96,9 +96,9 @@ for (const shadow of [false, true]) {
         });
     }
     for (const front of [false, true]) {
-        trial(shadow, { special: 'sword' }, shadow ? 'rush' : 'cleave', 60, (b, a, tick) => {
+        trial(shadow, { special: 'sword' }, shadow ? 'rush' : 'cleave', shadow ? 180 : 60, (b, a, tick) => {
             assert.equal(a.shieldMs, 2000);
-            b.hero.y = a.y + (front ? 50 : -50);
+            b.hero.y = a.y + (front ? 1 : -1) * (a.radius + b.hero.radius + 8);
             tick({ attackPressed: true, aimX: a.x, aimY: a.y });
             const hit = b.events.find((e) => e.type === 'hit');
             assert.equal(!!hit.blocked, front);

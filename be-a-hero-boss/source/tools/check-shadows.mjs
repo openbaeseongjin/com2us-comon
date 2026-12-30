@@ -24,7 +24,7 @@ function holdBoss(game, hp = 7200, id = 'a') {
     game.control(id, {
         type: 'arrange',
         hero: { x: 560, y: 450 },
-        boss: { x: 560, y: 380, hp, state: 'recovery', timerMs: 60000, durationMs: 60000 },
+        boss: { x: 560, y: 360, hp, state: 'recovery', timerMs: 60000, durationMs: 60000 },
     });
 }
 
@@ -172,10 +172,23 @@ function checkReturns() {
         const orphan = structuredClone(active);
         orphan.match.slots[0].actor.battle.shadows.pop();
         assert.equal(game.validate(orphan), false, 'never restore a hidden hero without its shadow');
+        // Two simultaneous heavy presses with the same target must resolve by distance.
+        const nearAndFar = structuredClone(active);
+        const battle = nearAndFar.match.slots[0].actor.battle;
+        for (const [id, gap] of [
+            ['c', 86],
+            ['d', 180],
+        ]) {
+            Object.assign(
+                battle.shadows.find((s) => s.id === id),
+                { x: battle.hero.x, y: battle.hero.y + gap },
+            );
+        }
+        game.load(nearAndFar);
         frame(game, {
             b: control({ attackPressed: true }),
             c: control({ heavyPressed: true }),
-            d: control({ parryPressed: true }),
+            d: control({ heavyPressed: true }),
         });
         const attacks = view(game).arena.shadows;
         for (const [id, pattern] of Object.entries({ b: 'cleave', c: 'smash', d: 'rush' })) {
@@ -224,7 +237,7 @@ function checkReturns() {
             hero: { x: 560, y: 450, hp: 1 },
             boss: {
                 x: 560,
-                y: 380,
+                y: 360,
                 angle: Math.PI / 2,
                 state: 'active',
                 pattern: 'cleave',

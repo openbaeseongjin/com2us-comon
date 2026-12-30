@@ -31,6 +31,9 @@ function recordDefeat(killer) {
     const FIGHT = createBattle();
     const { hero, boss } = FIGHT;
     // 무덤으로 이어지는 오프닝의 마지막 일격만 재연한다.
+    // The scripted close-up starts midway through the approach.
+    hero.y = 588;
+    boss.y = 300;
     hero.hp = 1;
     boss.plan = { pattern: killer, forward: 1, side: 0 };
     boss.timerMs = boss.durationMs = 650;

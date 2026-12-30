@@ -1,7 +1,7 @@
 import { BOSS_HURT_MS } from '../sim/core.js';
 import { shadowCanMove } from '../sim/shadow-combat.js';
 import { STEP_MS } from '../sim/frame.js';
-import { alignEnemyBlade } from './enemy-blade.js';
+import { alignEnemyBlade, alignWardenBlade } from './enemy-blade.js';
 import * as THREE from 'three';
 import { LIGHT_SCALE } from './lights.js';
 import { PoseWriter } from './rig.js';
@@ -67,7 +67,7 @@ export class BossView {
         this.#previous.copy(this.#position);
         this.rig.root.position.copy(this.#position);
         this.rig.root.position.y += BOSS.z || 0;
-        this.#heading = lerpAngle(this.#heading, headingOf(BOSS.angle), approach(9, dt));
+        this.#heading = lerpAngle(this.#heading, headingOf(BOSS.angle), approach(BOSS.shadow ? 18 : 9, dt));
 
         const WALKING = (BOSS.shadow ? shadowCanMove(BOSS) : BOSS.state === 'idle') && MOVED > 0.0005;
         if (WALKING) {
@@ -119,7 +119,7 @@ export class BossView {
                 ? ({ armR, foreR, weapon }) => {
                       alignEnemyBlade(BOSS, this.rig.root, armR, foreR, weapon, 0.95);
                   }
-                : undefined,
+                : () => alignWardenBlade(BOSS, this.rig),
         );
         this.#shine(view, PROGRESS, dt);
     }
@@ -175,14 +175,22 @@ export class BossView {
     #attack(boss, progress) {
         const WINDUP = boss.state === 'windup';
         const RECOVERING = boss.state === 'recovery';
-        if (RECOVERING && boss.durationMs - boss.timerMs >= HOLD_MS) {
+        if (RECOVERING && (boss.shadow ? shadowCanMove(boss) : boss.durationMs - boss.timerMs >= HOLD_MS)) {
             return 0;
         }
         this.#writer.speed = WINDUP ? 9 : 40;
         const GATHER = smooth(progress);
         const RELEASED = RECOVERING ? 1 : progress;
         if (boss.pattern === 'cleave') {
-            this.#cleave((boss.second ? -1 : 1) * (WINDUP ? GATHER : lerp(1, -1, smooth(RELEASED))));
+            // Carry the shoulder at the end of the first cut into the return
+            // swing. The hand and sword still track the actual physics rig.
+            const ready = boss.second ? lerp(0.65, 1, GATHER) : GATHER;
+            const sweepProgress = boss.shadow && !RECOVERING ? clamp01(progress + STEP_MS / boss.durationMs) : RELEASED;
+            this.#cleave((boss.second ? -1 : 1) * (WINDUP ? ready : lerp(1, -1, smooth(sweepProgress))));
+            if (boss.shadow && boss.stepIn) {
+                const plant = WINDUP ? smooth(clamp01(progress * 2)) : 1;
+                this.#writer.offset(0, -0.08 - 0.08 * plant, 0).set('body', 3 + 6 * plant, 0, 0);
+            }
         } else if (boss.pattern === 'rush') {
             this.#rush(WINDUP, GATHER, WINDUP || RECOVERING ? 0.55 : Math.sin(RELEASED * 14));
         } else if (boss.pattern === 'cross') {
@@ -190,6 +198,13 @@ export class BossView {
             return WINDUP ? 0 : -360 * smooth(RELEASED);
         } else {
             this.#plunge(WINDUP, GATHER);
+            if (boss.shadow && boss.finisher && boss.pattern === 'smash') {
+                // Load the knees and lift before the accelerated finish.
+                const load = WINDUP ? Math.sin(progress * Math.PI) : 1;
+                this.#writer
+                    .offset(0, WINDUP ? 0.08 * GATHER - 0.21 * load : -0.48, 0)
+                    .set('body', WINDUP ? 8 * load : 12);
+            }
         }
         return 0;
     }

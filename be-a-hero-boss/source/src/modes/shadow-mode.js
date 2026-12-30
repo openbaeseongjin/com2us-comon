@@ -112,11 +112,21 @@ export class ShadowMode {
     send(input) {
         const m = this.game.battle.match;
         if (m?.challenge && !m.winner && !this.game.online?.finished) {
+            const { moveX, moveY, attackPressed, heavyPressed, dodge } = this.scene.relative(input);
             this.game.submit({
                 type: 'shadow',
                 intent: 'control',
                 challengeId: m.challenge.id,
-                value: this.scene.relative(input),
+                // Walk relative to the camera. Only a new strike locks onto
+                // the challenger; its warning cannot follow a later dodge.
+                value: {
+                    moveX,
+                    moveY,
+                    aimBoss: true,
+                    ...(attackPressed && { attackPressed }),
+                    ...(heavyPressed && { heavyPressed }),
+                    ...(dodge && { dodge }),
+                },
             });
         }
     }

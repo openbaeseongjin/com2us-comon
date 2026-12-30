@@ -1170,6 +1170,18 @@ body.touch #latency {
     top: max(83px, calc(135 * var(--u)));
     font-size: calc(1.35 * var(--weapon-font));
 }
+@media (orientation: landscape) {
+    #hud .cue {
+        left: max(2vw, env(safe-area-inset-left));
+        width: 32vw;
+        text-align: left;
+        text-wrap: balance;
+    }
+    #hud .cue .bar {
+        margin-left: 0;
+        max-width: 100%;
+    }
+}
 .weapon-dock {
     position: absolute;
     left: 50%;
@@ -2014,9 +2026,9 @@ body:has(#shadow-loot:not([hidden])) #field-note {
 }
 body.touch #raid-watch kbd,
 body.touch #shadow-hud kbd,
-body.touch #shadow-hud footer,
+body.touch #shadow-hud .shadow-keys,
 body[data-mode='shadow'] #touch .jump,
-body:not(.touch) #shadow-hud .shadow-aim {
+body[data-mode='shadow'] #touch .parry {
     display: none;
 }
 .shadow-warning {
@@ -2111,12 +2123,51 @@ body:not(.touch) #shadow-hud .shadow-aim {
 #shadow-hud footer kbd:not(:first-child) {
     margin-left: 0.8em;
 }
-#shadow-hud .shadow-aim {
-    border-color: #e1c49a;
+#shadow-hud .shadow-combo {
+    font-weight: 700;
+    color: var(--muted);
+    line-height: 1.5;
+}
+#shadow-hud .shadow-combo span {
     color: var(--ink);
-    pointer-events: auto;
-    font-weight: bold;
-    font-size: 15px;
+    margin-inline: 0.25em;
+}
+#shadow-hud .shadow-combo:not(.closing) span + span::before {
+    content: '→';
+    margin-right: 0.5em;
+    color: var(--muted);
+}
+#shadow-hud .shadow-combo.closing span:not(:last-child) {
+    display: none;
+}
+#shadow-hud .shadow-combo .linked {
+    color: var(--gold);
+}
+#shadow-hud .shadow-keys {
+    font-size: 0.88em;
+}
+body[data-mode='shadow'] #touch .finish-ready {
+    border-color: var(--gold);
+    color: #ffe5a4;
+    box-shadow:
+        0 0 15px #ffb54770,
+        inset 0 0 15px #ffb54745;
+}
+body[data-mode='shadow'] #touch .on-cooldown {
+    color: #d0c7b9;
+    border-color: #ffffff38;
+    background: #100d0fb8;
+}
+body.touch #shadow-hud footer {
+    max-width: calc(100vw - 350px);
+    font-size: clamp(11px, 1.6vw, 14px);
+    padding: 0.4em;
+}
+@media (orientation: portrait) {
+    body.touch #shadow-hud footer {
+        max-width: 96vw;
+        bottom: calc(206px + env(safe-area-inset-bottom));
+    }
 }
 body[data-mode='shadow'] #touch .pad {
     white-space: pre-line;

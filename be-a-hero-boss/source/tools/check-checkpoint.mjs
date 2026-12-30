@@ -25,7 +25,7 @@ const battle = (m, hp = 900) =>
     m.host('a', {
         type: 'arrange',
         hero: { x: 560, y: 450 },
-        boss: { x: 560, y: 380, state: 'recovery', timerMs: 8000, durationMs: 8000, hp },
+        boss: { x: 560, y: 360, state: 'recovery', timerMs: 8000, durationMs: 8000, hp },
     });
 const frame = (actions) =>
     new Map([

@@ -1,3 +1,4 @@
+import { shadowHeavyPattern } from '../sim/shadow-combat.js';
 import { RaidWatch } from './raid-watch.js';
 import { STEP_MS } from '../sim/frame.js';
 import { ITEMS, MATERIALS } from '../sim/gear.js';
@@ -66,19 +67,19 @@ export class ShadowUI {
             </section>
             ${meter('shadow-target', '도전자')}
         </header>
-        <footer>${key('WASD')} 이동 ${key('좌클릭')} <span></span> ${key('우클릭')} <span></span> ${key('F')} <span></span>
-        ${key('Shift')} <span></span> ${key('V')} 조준</footer>
-        <button type="button" class="pad jump shadow-aim">조준</button>`;
+        <footer>
+            <div class="shadow-combo"><span>평타</span><span>평타</span><span>스매시</span></div>
+            <div class="shadow-keys">${key('좌클릭')} 평타 ${key('우클릭')} 스매시 ${key('Shift')} 구르기</div>
+        </footer>`;
         hud.querySelector('#shadow-return').onclick = toggle;
-        hud.querySelector('.shadow-aim').onclick = () => game.current.command('replay');
+        this.combo = hud.querySelector('.shadow-combo');
         this.self = hud.querySelector('.shadow-self');
         this.contribution = document.createElement('div');
         this.contribution.className = 'shadow-contribution';
         this.self.append(this.contribution);
         this.target = hud.querySelector('.shadow-target');
         this.clock = hud.querySelector('.shadow-clock');
-        this.hints = hud.querySelectorAll('footer span');
-        this.pads = ['attack', 'heavy', 'parry', 'dodge'].map((action) => document.querySelector('#touch .' + action));
+        this.pads = ['attack', 'heavy', 'dodge'].map((action) => document.querySelector('#touch .' + action));
         this.loot = document.createElement('div');
         this.loot.id = 'shadow-loot';
         this.loot.hidden = true;
@@ -156,6 +157,7 @@ export class ShadowUI {
         if (!actor) {
             if (this.saved) {
                 this.pads.forEach((pad, i) => {
+                    pad.classList.remove('finish-ready', 'on-cooldown');
                     if (pad.textContent === this.labels[i]) {
                         text(pad, this.saved[i]);
                     }
@@ -181,13 +183,35 @@ export class ShadowUI {
         text(this.clock.querySelector('b'), seconds(remaining) + '초');
         this.clock.classList.toggle('urgent', !actor.spawning && remaining <= 5000);
         const { normal, heavy, special } = m.arena.offerings;
-        const skill = POWERS[special]?.shadow ?? '돌진';
-        const dash = actor.rushCooldownMs > 0 ? skill + ' ' + seconds(actor.rushCooldownMs) : skill;
-        const dodge = actor.dodgeCooldownMs > 0 ? '구르기 ' + seconds(actor.dodgeCooldownMs) : '구르기';
-        const labels = [POWERS[normal]?.shadow ?? '베기', POWERS[heavy]?.shadow ?? '강타', dash, dodge];
-        this.hints.forEach((span, i) => text(span, labels[i]));
+        const rush = shadowHeavyPattern(actor, hero) === 'rush';
+        const finishing = actor.finisher && actor.pattern === 'smash' && ['windup', 'active'].includes(actor.state);
+        const finish = !rush && actor.chain === 2;
+        const link = actor.chain > 0 || finishing;
+        const normalName = POWERS[normal]?.shadow ?? (actor.chain === 1 ? '되베기' : '베기');
+        const rushName = POWERS[special]?.shadow ?? '돌진';
+        const smashName = POWERS[heavy]?.shadow ?? '내려찍기';
+        const specialName = rush ? rushName : finish ? '마무리' : smashName;
+        const wait = rush && actor.rushCooldownMs > 0;
+        const dodge = actor.dodgeCooldownMs > 0 ? '구르기\n' + seconds(actor.dodgeCooldownMs) : '구르기';
+        const detail = wait ? '돌진 ' + seconds(actor.rushCooldownMs) + '초' : specialName;
+        const steps = this.combo.children;
+        // Long range uses the same smash control. Don't suggest slashing air.
+        this.combo.classList.toggle('closing', rush && !finishing);
+        text(steps[0], normal ? POWERS[normal].shadow : '평타');
+        text(steps[1], normal === 'greatsword' ? '2타' : '평타');
+        text(steps[2], finishing ? '마무리 내려찍기' : '스매시 · ' + detail);
+        steps[0].classList.toggle('linked', link);
+        steps[1].classList.toggle('linked', actor.chain === 2 || finishing);
+        steps[2].classList.toggle('linked', finish || finishing);
+        this.pads[1].classList.toggle('finish-ready', finish);
+        this.pads[1].classList.toggle('on-cooldown', wait);
+        this.pads[2].classList.toggle('on-cooldown', actor.dodgeCooldownMs > 0);
         this.saved ??= this.pads.map((pad) => pad.textContent);
-        this.labels = labels.map((label) => label.replaceAll(' ', '\n'));
+        this.labels = [
+            '평타' + (normal || actor.chain === 1 ? '\n' + normalName : ''),
+            '스매시\n' + (wait ? seconds(actor.rushCooldownMs) : specialName),
+            dodge,
+        ];
         this.pads.forEach((pad, i) => text(pad, this.labels[i]));
     }
 }

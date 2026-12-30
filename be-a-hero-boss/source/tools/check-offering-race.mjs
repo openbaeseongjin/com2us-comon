@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
 import { createSessionHost } from '../src/session/inputs.js';
 import { soloSeats } from '../src/session/roster.js';
+import { shadowHeavyPattern } from '../src/sim/shadow-combat.js';
 import { STEP_MS } from '../src/sim/frame.js';
 import { ITEMS, UNARMED } from '../src/sim/gear.js';
 import { GATE_WAIT_MS } from '../src/sim/world-map.js';
@@ -154,7 +155,7 @@ function run(index, withShadow) {
     const game = createSessionHost({ matchId: 'full-match', seats });
     let nextSkill = 0,
         previousPhase = null;
-    const skillKeys = ['attackPressed', 'heavyPressed', 'parryPressed'];
+    const skills = ['rush', 'cleave', 'smash'];
     const read = () => game.snapshot(player).snapshot;
     function step(action) {
         assert.ok(game.send('local', player, action));
@@ -164,7 +165,7 @@ function run(index, withShadow) {
                 const s = v.arena.shadows.find((s) => s.id === seats[1].id);
                 // Commands may be dropped during hit-stop. Advance the test controller only after
                 // the actual attack releases, not on input delivery or a cancelled windup.
-                const expected = ['cleave', 'smash', 'rush'][nextSkill % 3];
+                const expected = skills[nextSkill % skills.length];
                 if (s?.state === 'active' && previousPhase === 'windup' && s.pattern === expected && !s.second) {
                     nextSkill++;
                 }
@@ -178,20 +179,29 @@ function run(index, withShadow) {
                         }),
                     );
                 } else if (s && !s.spawning && s.hp && !s.reaction && s.state === 'idle') {
-                    const key = skillKeys[nextSkill % 3];
-                    if (key !== 'parryPressed' || !s.rushCooldownMs) {
-                        const dx = v.arena.hero.x - s.x,
-                            dy = v.arena.hero.y - s.y,
-                            d = Math.hypot(dx, dy) || 1;
-                        assert.ok(
-                            game.send('local', seats[1].id, {
-                                type: 'shadow',
-                                intent: 'control',
-                                challengeId: v.challenge.id,
-                                value: { aimBoss: true, moveX: dx / d, moveY: dy / d, [key]: true },
-                            }),
-                        );
+                    const dx = v.arena.hero.x - s.x,
+                        dy = v.arena.hero.y - s.y,
+                        d = Math.hypot(dx, dy) || 1;
+                    // Use only movement and the same two attack buttons as a human.
+                    // Step out of melee before requesting another rush.
+                    const direction = expected === 'rush' && d < 180 ? -1 : 1;
+                    const value = { aimBoss: true, moveX: (direction * dx) / d, moveY: (direction * dy) / d };
+                    if (expected === 'cleave') {
+                        value.attackPressed = true;
+                    } else if (
+                        shadowHeavyPattern(s, v.arena.hero) === expected &&
+                        (expected !== 'rush' || !s.rushCooldownMs)
+                    ) {
+                        value.heavyPressed = true;
                     }
+                    assert.ok(
+                        game.send('local', seats[1].id, {
+                            type: 'shadow',
+                            intent: 'control',
+                            challengeId: v.challenge.id,
+                            value,
+                        }),
+                    );
                 }
             }
         }

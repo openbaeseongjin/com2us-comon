@@ -1,6 +1,6 @@
 import { deterministicMath as M } from '../../vendor/gamekit/deterministic.js';
 import { UNARMED } from './gear.js';
-import { shadowCanMove } from './shadow-combat.js';
+import { shadowCanMove, shadowHeavyPattern } from './shadow-combat.js';
 import { shadowBlock } from './shadows.js';
 import { offeringFor } from './village-ai.js';
 
@@ -54,19 +54,27 @@ function steer(s, hero, tick, offerings) {
         value.moveY = dy / d;
     }
     // Continue moving, but commit to a strike only on a deliberate beat.
-    if (s.state !== 'idle' || hero.reaction || hero.invulnerableMs || hero.air || (tick + s.seat) % 6 !== 0) {
+    if (
+        (s.state !== 'idle' && !s.chainMs) ||
+        hero.reaction ||
+        hero.invulnerableMs ||
+        hero.air ||
+        (tick + s.seat) % 6 !== 0
+    ) {
         return value;
     }
     const piercing = offerings?.special === 'spear';
-    const shield = offerings?.special === 'sword' && (hero.attack || hero.charging) && d < 115;
-    if (((d > 120 && d < (piercing ? 290 : 205)) || shield) && !s.rushCooldownMs) {
-        value.parryPressed = true;
+    if (!s.rushCooldownMs && d < (piercing ? 290 : 205) && shadowHeavyPattern(s, hero) === 'rush') {
+        value.heavyPressed = true;
     } else if (d <= 65) {
         if (hero.attack?.heavy && !s.dodgeCooldownMs && d) {
             value.dodge = true;
             value.moveX = -dy / d;
             value.moveY = dx / d;
-        } else if (s.pattern !== 'smash' && (hero.attack || hero.charging || offerings?.heavy === 'hammer')) {
+        } else if (
+            s.chain === 2 ||
+            (!s.chain && s.pattern !== 'smash' && (hero.attack || hero.charging || offerings?.heavy === 'hammer'))
+        ) {
             value.heavyPressed = true;
         } else {
             value.attackPressed = true;
