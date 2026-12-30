@@ -67,3 +67,16 @@ and runtime contract pass only, not a gameplay training pass. The original
 18-entry evidence ZIP SHA256 is 2e558f8f687a22b95ce7a2ae8ea667bd6733fd68a8e62c7cdeb8f4a3bfef68b5.
 Versioned sanitized result is tools/policy-experiments/colab-preflight-ed51554.json.
 The broader actual rollouts and any new architecture remain separate gates.
+
+
+## Quantized runtime export gate
+
+Train and checkpoint canonical FP32. After an actual learned and held-out
+validated policy exists, use separate natural replay calibration (no human
+personal data) and export INT8 candidate with semantic schema/model hash,
+layer scales, calibration/action-agreement report and strict JS/WASM kernel
+version. PTQ first, QAT only if evidence demands it. Colab T4 availability
+and speed do not establish CPU/mobile browser latency; perform actual
+same-path native replay/20TPS/60FPS and peer rollback verification on
+the target. See policy-content-stability.md. No quantized model promotion
+from tiny controlled numeric checks alone.

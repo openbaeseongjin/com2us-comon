@@ -146,3 +146,59 @@ collision substitute or a future RNG oracle. Actual natural field and
 castle warning snapshots produced 125 and 290 local warning-area cells,
 respectively. Previous 10-channel performance experiments remain explicitly
 labelled initial version; integrated 11-channel cost measured separately.
+
+
+## Inference quantization — apply only after FP32 research gates
+
+The user requires inference-aware model design including quantization.
+Preserve the FP32 model as canonical training source and exact behavior
+baseline. Quantized runtime is a distinct immutable export (new model hash,
+calibration set version, quantization schema/method, scale tensors, kernel
+version) frozen for the life of a match. Do not update it mid-match.
+
+1. First measure exact FP32 optimizations and simulation frame cost. At
+   current ~244k parameters FP32 weight storage is around 0.93MiB. W8 weight
+   payload theoretical ~0.23MiB before scale/bias overhead; actual binary
+   transfer, compressed network package and runtime allocations must be
+   counted. INT8 storage compression is not proof of compute acceleration.
+2. Candidate: symmetric signed INT8 weights, per-output-channel scale
+   (matrix shape remains same after new content tokens). Dynamic activation
+   INT8 per token/row for affine/GRU/pointer matmul, or calibrated static
+   activations for small convolution, with deterministic clipping and
+   rounding. Keep masks, relation indices, action softmax/selection,
+   world geometry and GRU hidden/checkpoint FP32 initially; compare mixed
+   precision and sensitive layers. Accumulate integer products in int32
+   with explicit length/overflow bound and convert scaled outputs to FP32.
+3. Compare pure JS scalar INT8 (control) to strict WebAssembly SIMD kernel
+   and FP32 browser baseline; signed i8 extend→i16, strict i32x4 dot_i16x8_s,
+   no relaxed SIMD or nondeterministic approximate math in authority
+   path. SIMD support/fallback must be capability checked, and mixed peer
+   kernel numerical differences must not alter deterministic action output.
+   Browser backend kernel/format contract includes rounding and padding.
+4. Calibrate on actual diverse natural field/village/boss/shadow records,
+   with genuinely separate held-out seeds and content/map variants; report
+   saturation, layer error, logits/value/hidden errors, action agreement under
+   deterministic greedy and fixed sampled random numbers, actual full-game
+   outcomes vs FP32, bootstrapped/sequence long-memory drift. Weight-only
+   INT8 vs W8A8 and sensitive-layer FP32. If PTQ changes play materially,
+   consider QAT on actual game objective with revalidated transfer and
+   baseline. INT4 later only if actual browser kernel and outcome tests
+   show a net benefit, not solely smaller weights.
+5. Gate: actual same four-seat sequential tick P95/worst plus whole-engine
+   20TPS and native Chrome/touch render60 target; actual model binary package,
+   memory & CPU; node/browser byte-identical quantized checkpoint/replay,
+   online rollback/ownership takeover across peers. FP32 vs INT8 need not
+   have byte-identical internal states (quantization changes values) but
+   action and gameplay agreement must be measured before selecting it.
+   Across peers using *the same deployed quantized export*, exact replay is
+   non-negotiable.
+
+Primary technical basis: [ONNX Runtime quantization](https://onnxruntime.ai/docs/performance/quantization)
+describes activation calibration/static vs dynamic and hardware/kernel
+dependent performance; [TorchAO W8A8 configuration](https://docs.pytorch.org/ao/stable/api_reference/generated/torchao.quantization.Int8DynamicActivationInt8WeightConfig.html)
+describes INT8 dynamic per-token activations/per-channel weights.
+Neither measures this game's browser inference. Use [WebAssembly core SIMD
+semantics](https://webassembly.github.io/spec/core/) for strict integer
+lane operations. No optional relaxed dot-product numerical variation in
+rollback authority. The research branch contains no learned deployable
+weights or quantized gameplay release.
