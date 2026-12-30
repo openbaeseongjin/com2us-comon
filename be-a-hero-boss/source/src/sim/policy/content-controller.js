@@ -166,9 +166,12 @@ export class ContentPolicyController {
             )
         );
     }
-    #withSpatial(view, obs) {
+    #withSpatial(view, obs, trace) {
         if (this.#global) {
             const r = SemanticRaster.observe(view, this.#terrainCache);
+            if (trace) {
+                trace.rasters = r;
+            }
             const g = this.#global.forward({ cells: r.global.data, mask: r.global.mask }, this.#globalWorkspace);
             const l = this.#local.forward({ cells: r.local.data, mask: r.local.mask }, this.#localWorkspace);
             obs.spatial = new Float32Array(g.context.length + l.context.length);
@@ -180,7 +183,14 @@ export class ContentPolicyController {
     observe(view, state, memory) {
         return this.#withSpatial(view, ContentSpace.observe(view, state, memory));
     }
+    trace(tick, view, state, memory) {
+        const trace = {};
+        return { ...this.#decide(tick, view, state, memory, trace), ...trace };
+    }
     decide(tick, view, state, memory) {
+        return this.#decide(tick, view, state, memory);
+    }
+    #decide(tick, view, state, memory, trace) {
         const world = view.content.world,
             p = world.players.find((x) => x.id === view.id),
             phase = p?.place ?? null;
@@ -195,8 +205,11 @@ export class ContentPolicyController {
                 ? { ...memory, regionMemoryById }
                 : { ...this.initial(), hidden: memory.hidden, phase, regionMemoryById };
         const { observation, rows } = ContentSpace.prepare(view, state, own);
-        const obs = this.#withSpatial(view, observation),
+        const obs = this.#withSpatial(view, observation, trace),
             ctx = this.#policy.forward(obs, own.hidden);
+        if (trace) {
+            Object.assign(trace, { observation: obs, ctx, rows });
+        }
         if (own.remaining > 0) {
             const continuation = rows.find((row) =>
                 ContentPolicy.factors(row).every((value, i) => value === own.lastFactors[i]),

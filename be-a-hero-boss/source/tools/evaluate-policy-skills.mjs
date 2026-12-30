@@ -24,10 +24,11 @@ const skillLimits = Object.freeze({
     shadow: 900,
     'boss-fight': 2000,
 });
+const diagnosticLimits = Object.freeze({ ...skillLimits, encounter: 100, loot: 100 });
 const countOf = (bag) => Object.values(bag).reduce((sum, n) => sum + n, 0);
 const hash = (checkpoint) => hashBytes(codec.encode(checkpoint)).toString(16);
 
-function naturalOpportunities(summary, p) {
+function naturalOpportunities(summary, p, skills) {
     const { world, tick, challenge, arena, players } = summary;
     const walk = players.find((row) => row.id === p.id);
     const opportunities = [];
@@ -36,6 +37,26 @@ function naturalOpportunities(summary, p) {
     }
     if (p.place === 'field' && p.battle?.hero?.hp > 0 && countOf(p.bag) === 0) {
         opportunities.push('hunt');
+    }
+    const hero = p.battle?.hero;
+    if (p.place === 'field' && hero?.hp > 0) {
+        const distance = (target) => Math.hypot(target.x - hero.x, target.y - hero.y);
+        // Exclude an incumbent strike in flight and already collectible drops.
+        if (
+            skills.includes('encounter') &&
+            !hero.attack &&
+            !hero.charging &&
+            !p.battle.queued &&
+            world.hunt.monsters.some((m) => m.hp > 0 && distance(m) <= 85)
+        ) {
+            opportunities.push('encounter');
+        }
+        if (
+            skills.includes('loot') &&
+            world.hunt.drops.some((d) => d.owner === p.id && d.z === 0 && distance(d) > 60 && distance(d) <= 150)
+        ) {
+            opportunities.push('loot');
+        }
     }
     if (
         p.place === 'village' &&
@@ -92,7 +113,7 @@ export function collectNaturalCheckpoints({ seeds, skills, captureTicks = 7200, 
             const summary = game.summary();
             const selected = [];
             for (const p of summary.world.players) {
-                for (const skill of naturalOpportunities(summary, p)) {
+                for (const skill of naturalOpportunities(summary, p, skills)) {
                     const key = p.id + ':' + skill;
                     if (skills.includes(skill) && (counts.get(key) ?? 0) < perSeat) {
                         counts.set(key, (counts.get(key) ?? 0) + 1);
@@ -230,6 +251,10 @@ function passed(skill, m) {
             return m.enteredField;
         case 'hunt':
             return m.kills > 0 && m.pickups > 0;
+        case 'encounter':
+            return m.huntHits > 0;
+        case 'loot':
+            return m.pickups > 0;
         case 'craft':
             return m.weaponForges > 0;
         case 'offering':
@@ -297,7 +322,7 @@ export function evaluateNaturalCheckpoint(entry, { name, createController = null
             encounter.id = initial.challenge.id;
             encounter.startHp = initial.battle.boss.hp;
         }
-        const limit = Math.min(skillLimits[entry.skill], runTicks);
+        const limit = Math.min(diagnosticLimits[entry.skill], runTicks);
         let successAt = null;
         for (let elapsed = 0; elapsed < limit && !game.ended; elapsed++) {
             game.step();
@@ -426,7 +451,7 @@ async function main() {
     if (
         !seeds.length ||
         !skills.length ||
-        skills.some((s) => !Object.hasOwn(skillLimits, s)) ||
+        skills.some((s) => !Object.hasOwn(diagnosticLimits, s)) ||
         ![captureTicks, runTicks, perSeat].every((n) => Number.isSafeInteger(n) && n > 0) ||
         !(maxCases > 0)
     ) {
@@ -494,3 +519,5 @@ async function main() {
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
     await main();
 }
+
+export { hash, measures, ownHealth, passed, readOutcome, diagnosticLimits };
