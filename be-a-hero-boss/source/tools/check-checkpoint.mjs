@@ -45,9 +45,10 @@ try {
     Object.assign(player.gear.levels, { sword: 0, axe: 0 });
     player.weapon = 0;
     game.load(initial);
+    game.stepInputs(frame([{ type: 'world', intent: 'equip', item: 'axe', level: 0 }]));
     game.stepInputs(frame([{ type: 'challenge' }]));
     battle(game);
-    game.stepInputs(frame([{ type: 'weapon', weapon: 3 }, input({ attackPressed: true, aimBoss: true })]));
+    game.stepInputs(frame([input({ attackPressed: true, aimBoss: true })]));
     game.stepInputs(frame([input({ attackPressed: true, aimBoss: true })]));
     const checkpoint = game.save();
     const copy = structuredClone(checkpoint);
@@ -101,6 +102,7 @@ try {
     assert.equal(read(replica, 'b').walk.walk, 0);
 
     game.load(initial);
+    game.stepInputs(frame([{ type: 'world', intent: 'equip', item: 'axe', level: 0 }]));
     game.stepInputs(frame([{ type: 'challenge' }]));
     battle(game, 1);
     const beforeWin = game.save();

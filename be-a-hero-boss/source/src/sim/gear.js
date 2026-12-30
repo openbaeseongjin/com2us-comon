@@ -5,7 +5,7 @@ export const MATERIALS = {
     heart: { name: '잉걸 심장', source: '잉걸 바위' },
 };
 
-// Weapon order matches the combat shortcuts. Bare hands have no inventory entry.
+// Weapon order matches combat asset indices. Bare hands have no inventory entry.
 export const UNARMED = 5;
 const weapons = [
     ['sword', '한손검과 방패', { fang: 2 }],
@@ -67,10 +67,10 @@ export function validGear(gear, weapon) {
 export const levelOf = (p, item) => p.gear.levels[item.id];
 export const isEquipped = (p, item) =>
     item.slot === 'weapon' ? p.weapon === item.weapon : p.gear.worn[item.slot] === item.id;
-export function gearStats(p, weapon = p.weapon) {
+export function gearStats(p) {
     const stats = { power: p.blessing ?? 0, guard: 0, crit: 0, maxHp: 100, regen: 0 };
-    const main = weapons[weapon];
-    if (main && ownsWeapon(p, weapon)) {
+    const main = weapons[p.weapon];
+    if (main && ownsWeapon(p, p.weapon)) {
         stats.power += main.values[levelOf(p, main)];
     }
     for (const slot of slots) {

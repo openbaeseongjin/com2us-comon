@@ -7,7 +7,6 @@ import {
     gearStats,
     gearValue,
     updateMaxHealth,
-    ownsWeapon,
     validGear,
 } from './gear.js';
 import { createHunt, stepHunt, saveHunt, loadHunt, disposeHunt } from './hunt.js';
@@ -99,12 +98,7 @@ function manageGear(p, actor, action, emit) {
     emit({ type: 'world-gear', id: p.id, item: action.item, intent: action.intent });
 }
 function controls(p, action, tick) {
-    const hero = p.battle.hero;
-    if (action.type === 'weapon') {
-        if (canEquip(hero) && ownsWeapon(p, action.weapon)) {
-            p.weapon = action.weapon;
-        }
-    } else if (action.type === 'variant') {
+    if (action.type === 'variant') {
         p.battle.variant = action.n;
     } else {
         const v = action.value;

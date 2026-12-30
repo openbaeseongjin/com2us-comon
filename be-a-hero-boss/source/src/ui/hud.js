@@ -86,13 +86,13 @@ export class Hud {
     }
 
     /** @param {string} name 용사의 이름 */
-    update(view, name, touch, dt, variant = 1, sensitivity = 1, player) {
+    update(view, name, touch, dt, variant = 1, sensitivity = 1) {
         const FIGHTING = view.state !== 'title';
         this.#set('fight', 'hidden', !FIGHTING);
         this.#set('pause', 'hidden', view.state !== 'playing');
         if (FIGHTING) {
             this.#updateFight(view, name);
-            this.arsenal.update(view, variant, touch, sensitivity, player);
+            this.arsenal.update(view, variant, touch, sensitivity);
         }
         this.#updatePanel(view, name, touch);
         this.#flashMs = Math.max(0, this.#flashMs - dt * 1000);
@@ -167,7 +167,7 @@ export class Hud {
                 title: '잠시 숨을 고르세요',
                 body: touch
                     ? '맨손이나 제작한 무기를 누르고 오른쪽 화면을 끌어 시점을 돌리세요.'
-                    : 'Space 점프 · Shift 구르기 · F 순간 가드 또는 무기 기술\nV 보스 보기 · C 감도 · 휠 거리 · 0 맨손 · 1~5 제작 무기 · 6~8 무기 공중기\n테스트 · K 즉시 클리어',
+                    : 'Space 점프 · Shift 구르기 · F 순간 가드 또는 무기 기술\nV 보스 보기 · C 감도 · 휠 거리 · 6~8 무기 공중기\n테스트 · K 즉시 클리어',
                 action: touch ? '화면 터치 · 계속하기' : 'P 또는 클릭 · 계속하기',
             }),
             dead: () => ({
