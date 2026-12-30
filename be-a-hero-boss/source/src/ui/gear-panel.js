@@ -121,7 +121,7 @@ function details(p, item, forge) {
             ? Object.entries(cost)
                   .map(([key, n]) => {
                       const { name, source } = MATERIALS[key];
-                      return `<div class="gear-cost">${icon(key)}<div>${name}<small>${source}</small></div><strong class="${p.bag[key] < n ? 'gear-loss' : ''}">${p.bag[key]} / ${n}</strong></div>`;
+                      return `<div class="gear-cost" data-material="${key}">${icon(key)}<div>${name}<small>${source}</small></div><strong class="${p.bag[key] < n ? 'gear-loss' : ''}">${p.bag[key]} / ${n}</strong></div>`;
                   })
                   .join('')
             : !forge && !equipped && current
@@ -187,7 +187,7 @@ export class GearPanel {
         dialog.innerHTML = `<section class="gear-box ${forge ? 'gear-forge' : 'gear-inventory'}">
         <header><h2 id="gear-title">${icon(forge ? 'forge' : 'armor')}${forge ? '대장간' : '내 장비'}</h2>
         <div class="gear-bag">${Object.entries(MATERIALS)
-            .map(([key, m]) => `<span>${icon(key)}${m.name} <b>${p.bag[key]}</b></span>`)
+            .map(([key, m]) => `<span data-material="${key}">${icon(key)}${m.name} <b>${p.bag[key]}</b></span>`)
             .join('')}</div>
         <button type="button" data-close aria-label="닫기">×</button></header>
         <nav aria-label="장비 부위">${slots(p, selected.slot, forge)}</nav>

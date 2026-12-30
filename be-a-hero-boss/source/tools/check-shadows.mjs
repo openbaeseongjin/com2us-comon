@@ -157,6 +157,18 @@ function checkReturns() {
         frame(game);
         assert.ok(view(game).arena.shadows.every((s) => !s.spawning));
         const active = game.save();
+        const slam = structuredClone(active);
+        const duel = slam.match.slots[0].actor.battle;
+        Object.assign(duel.hero, { air: 2, z: 0.01, vz: -4 });
+        Object.assign(
+            duel.shadows.find((s) => s.id === 'b'),
+            { hp: 1, x: duel.hero.x, y: duel.hero.y + 65 },
+        );
+        game.load(slam);
+        frame(game);
+        assert.equal(player(game, 'b').shadowResult.reason, 'dead');
+        assert.equal(game.summary().world.open.soul, false, 'a fallen shadow is not a hero death');
+        game.load(active);
         const orphan = structuredClone(active);
         orphan.match.slots[0].actor.battle.shadows.pop();
         assert.equal(game.validate(orphan), false, 'never restore a hidden hero without its shadow');

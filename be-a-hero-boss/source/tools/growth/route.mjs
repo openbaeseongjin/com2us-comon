@@ -8,6 +8,7 @@ const sword = ITEMS.find((item) => item.id === 'sword');
 const helm = ITEMS.find((item) => item.id === 'helm');
 const plans = new Map([
     ['bare', []],
+    ['wolfStone', [[ITEMS.find((item) => item.id === 'wolfStone'), 0]]],
     ['sword', [[sword, 0]]],
     ['upgrade', [[sword, 1]]],
     [

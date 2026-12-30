@@ -104,7 +104,7 @@ export class HuntUI {
           <header><strong></strong><b></b></header>
           <div class="hunt-line"><span>체력</span><div class="bar"></div><b></b></div>
           <div class="hunt-line"><span>기력</span><div class="bar"></div><b></b></div>
-          <div class="hunt-bag"><span title="잿빛 송곳니">송곳니 <b></b></span><span title="부서진 검 조각">검 조각 <b></b></span><span title="잉걸 심장">심장 <b></b></span></div>
+          <div class="hunt-bag"><span title="잿빛 송곳니">송곳니 <b></b></span><span title="부서진 검 조각">검 조각 <b></b></span><span title="잉걸 심장">심장 <b></b></span><span title="늑대의 혼" class="wolf-soul" hidden>혼 <b></b></span></div>
           <span class="hunt-power"></span>
         </section>
         <button type="button" class="hunt-use" data-command="interact" hidden><kbd>E</kbd><strong></strong></button>
@@ -172,7 +172,8 @@ export class HuntUI {
             }
         }
         for (const drop of hunt.drops) {
-            dot(ctx, drop, 47, '#c5f097', 'drop');
+            const soul = drop.item === 'soul';
+            dot(ctx, drop, soul ? 64 : 47, soul ? '#d79cff' : '#c5f097', 'drop');
         }
         for (const p of players) {
             if (p.place === 'field' && p.id !== id) {
@@ -240,6 +241,8 @@ export class HuntUI {
             text(this.bag[0], bag.fang);
             text(this.bag[1], bag.shard);
             text(this.bag[2], bag.heart);
+            this.bag[3].parentElement.hidden = !open.soul;
+            text(this.bag[3], bag.soul);
             this.power.hidden = !hero.power;
             if (hero.power) {
                 text(this.power, '공격력 +' + hero.power + '%');
