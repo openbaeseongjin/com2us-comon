@@ -7,7 +7,13 @@ import { LIGHT_SCALE, Lights, srgb } from './lights.js';
 import { Nameplate } from './nameplate.js';
 import { PostProcess } from './post.js';
 import { Fires, SetBuilder, Statue } from './sets.js';
-import { createRandom, matrixPose } from './space.js';
+import { createRandom, matrixPose, metres } from './space.js';
+import { BATTLE } from './looks.js';
+import { ARENA, WARDEN_SCALE } from '../sim/arena.js';
+
+// 원본 석판 바닥의 바깥 테두리까지 7.65m. 영상 장면은 원본을 그대로 쓴다.
+const RADIUS = metres(ARENA.radius);
+const FLOOR_SCALE = RADIUS / 7.65;
 
 /** 화면 화소 수의 한도. 고해상도 화면에서 그래픽카드가 밀리지 않게 합니다. */
 const MAX_PIXELS = 2560 * 1440;
@@ -17,6 +23,11 @@ const MIN_HORIZONTAL_FOV = 46;
 /** 켤 수 있는 것들의 이름과, 함께 켜지는 등불 */
 const LAMPS_OF = {
     arena: ({ arena }) => arena.lights,
+    raidArena: ({ arena }) =>
+        arena.lights.map(({ position: [x, y, z], ...lamp }) => ({
+            ...lamp,
+            position: [x * FLOOR_SCALE, y, z * FLOOR_SCALE],
+        })),
     village: ({ village }) => village.lights,
     fires: ({ fires }) => fires.lights,
     field: ({ field }) => field.lights,
@@ -29,6 +40,7 @@ export class Stage {
     /** @type {Map<string, THREE.Object3D>} */
     #parts = new Map();
     #lens = 40;
+    #rimPlane = new THREE.Plane();
     #materials;
     #lifetime = new AbortController();
 
@@ -45,6 +57,7 @@ export class Stage {
         this.motion = assets.motion;
         this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
         this.renderer.shadowMap.enabled = true;
+        this.renderer.localClippingEnabled = true;
         this.renderer.shadowMap.type = THREE.PCFShadowMap;
         this.stats = new RenderStats(this.renderer);
         this.post = new PostProcess(this.renderer, { samples: 4 });
@@ -73,6 +86,31 @@ export class Stage {
 
     #buildSets(sets, builder) {
         this.#add('arena', builder.build(sets.arena.groups.base));
+        // 원점에 합쳐 둔 석판과 지면만 넓히고 나무와 횃불은 크기를 유지한 채 옮긴다.
+        const ground = [],
+            props = [];
+        for (const [mesh, material, matrix] of sets.arena.groups.base) {
+            if (!matrix[9] && !matrix[11]) {
+                ground.push([mesh, material, matrix]);
+            } else {
+                const moved = matrix.slice();
+                moved[9] *= FLOOR_SCALE;
+                moved[11] *= FLOOR_SCALE;
+                props.push([mesh, material, moved]);
+            }
+        }
+        const raid = new THREE.Group();
+        const floor = builder.build(ground);
+        floor.scale.set(FLOOR_SCALE, 1, FLOOR_SCALE);
+        const rim = new SetBuilder(builder.assets, builder.materials).build(props);
+        rim.traverse((part) => {
+            if (part.isMesh) {
+                part.material.clippingPlanes = [this.#rimPlane];
+                part.material.clipShadows = true;
+            }
+        });
+        raid.add(floor, rim);
+        this.#add('raidArena', raid);
         const { base, statue, empty, bars } = sets.village.groups;
         this.#add('village', builder.build(base));
         this.villagePeers = new THREE.Group();
@@ -133,6 +171,12 @@ export class Stage {
      * @param {string[]} show
      */
     dress(look, show) {
+        const raid = look === BATTLE && show.includes('arena');
+        this.boss.rig.root.scale.setScalar(raid ? WARDEN_SCALE : 1);
+        this.boss.setOpacity(1);
+        if (raid) {
+            show = show.map((name) => (name === 'arena' ? 'raidArena' : name));
+        }
         for (const NAME of show) {
             if (!this.#parts.has(NAME) && !Object.hasOwn(LAMPS_OF, NAME)) {
                 throw new Error(`무대에 없는 이름: ${NAME}`);
@@ -191,6 +235,23 @@ export class Stage {
     }
 
     render() {
+        // 원 밖의 시점에서 원에 그은 두 접점 사이, 시야를 가리는 소품만 잘라 낸다.
+        const { x, z } = this.camera.position;
+        const distance = Math.hypot(x, z);
+        if (distance > 0) {
+            this.#rimPlane.normal.set(-x, 0, -z).normalize();
+            this.#rimPlane.constant = (RADIUS * RADIUS) / distance;
+        } else {
+            this.#rimPlane.normal.set(0, 1, 0);
+            this.#rimPlane.constant = RADIUS;
+        }
+        if (this.isVisible('raidArena')) {
+            this.lamps.raidArena.forEach((lamp, i) => {
+                const light = this.lights.lamps[i];
+                const distance = this.#rimPlane.distanceToPoint(light.position);
+                light.intensity = lamp.intensity * LIGHT_SCALE * THREE.MathUtils.smoothstep(distance, -0.5, 0.5);
+            });
+        }
         this.stats.begin();
         this.renderer.setRenderTarget(this.post.scene);
         this.renderer.clear();

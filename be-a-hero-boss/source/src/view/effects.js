@@ -2,6 +2,7 @@
 // 예고 모양은 전투 규칙(core.js)의 판정 크기를 그대로 씁니다.
 import * as THREE from 'three';
 import { UNARMED } from '../sim/gear.js';
+import { WARDEN_SCALE, WARDEN_RADIUS } from '../sim/arena.js';
 import { SHADOW_ATTACKS, attackSpec } from '../sim/shadow-combat.js';
 import { markShadow } from './shadow-view.js';
 import { weaponAttack } from '../sim/weapons.js';
@@ -240,7 +241,8 @@ export class Effects {
             airClear: () => this.#text(above(AT, 3.3), '뛰어넘기', TEXT_COLORS.evade, 620),
             hit: () => {
                 const TOWARD = place(hero.x, hero.y).sub(AT).normalize();
-                const CONTACT = along(AT, TOWARD, 0.75).setY(1.35);
+                const radius = event.shadowId || this.cinematic ? 0.75 : metres(boss?.radius ?? WARDEN_RADIUS);
+                const CONTACT = along(AT, TOWARD, radius).setY(1.35);
                 if (event.blocked) {
                     this.#sparks(CONTACT, 20, 6, [0.4, 0.91, 1]);
                     this.#text(
@@ -468,8 +470,8 @@ export class AttackIndicators {
 
     #shield(boss) {
         const at = place(boss.x, boss.y, GROUND + boss.z);
-        const radius = metres(boss.radius ?? 33) + 0.45;
-        const height = boss.shadow ? 1.65 : 2.75;
+        const radius = metres(boss.radius ?? (boss.shadow ? 33 : WARDEN_RADIUS)) + 0.45;
+        const height = boss.shadow ? 1.65 : 2.75 * WARDEN_SCALE;
         const start = boss.angle - Math.PI / 3;
         const end = boss.angle + Math.PI / 3;
         const TOP = above(at, height);

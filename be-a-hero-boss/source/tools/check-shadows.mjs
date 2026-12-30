@@ -24,7 +24,7 @@ function holdBoss(game, hp = 7200, id = 'a') {
     game.control(id, {
         type: 'arrange',
         hero: { x: 560, y: 450 },
-        boss: { x: 560, y: 380, hp, state: 'recovery', timerMs: 60000, durationMs: 60000 },
+        boss: { x: 560, y: 360, hp, state: 'recovery', timerMs: 60000, durationMs: 60000 },
     });
 }
 
@@ -237,7 +237,7 @@ function checkReturns() {
             hero: { x: 560, y: 450, hp: 1 },
             boss: {
                 x: 560,
-                y: 380,
+                y: 360,
                 angle: Math.PI / 2,
                 state: 'active',
                 pattern: 'cleave',

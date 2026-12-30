@@ -1,3 +1,5 @@
+import { ARENA, WARDEN_RADIUS, BOSS_SPAWN_Y, HERO_SPAWN_Y } from './arena.js';
+export { WARDEN_SCALE, WARDEN_HALF_HEIGHT, WARDEN_RADIUS } from './arena.js';
 import { approach, followBudget, nextStrike, readOpponent } from './boss-policy.js';
 import { contactOf, pressure, stagger } from './contacts.js';
 import { diskHits, sectorHits, sweptHits, waveHits } from './attack-shapes.js';
@@ -70,7 +72,6 @@ const PARRY_FLASH_MS = 350;
 const HERO_HURT_MS = 250;
 const BOSS_HURT_MS = 160;
 const LANDING_MS = 220;
-const ARENA = Object.freeze({ width: 1120, height: 760, x: 560, y: 408, radius: 306 });
 const BOSS_HEALTH = 7200;
 const REACTION = Object.freeze({ none: 0, hit: 1, knock: 2, rise: 3 });
 const REACTION_MS = Object.freeze([0, 300, 850, 1000]);
@@ -114,13 +115,21 @@ const BOSS_ATTACKS = Object.freeze({
     cleave: Object.freeze({
         windupMs: 860,
         activeMs: 180,
-        radius: 153,
+        radius: 340,
         halfAngle: 1.22,
         damage: 20,
         recoveryMs: 920,
         parryable: true,
     }),
-    rush: Object.freeze({ windupMs: 1050, radius: 43, speed: 820, damage: 40, recoveryMs: 1000, parryable: true }),
+    rush: Object.freeze({
+        windupMs: 1050,
+        radius: WARDEN_RADIUS,
+        range: 650,
+        speed: 820,
+        damage: 40,
+        recoveryMs: 1000,
+        parryable: true,
+    }),
     wave: Object.freeze({
         windupMs: 1180,
         activeMs: 1650,
@@ -134,7 +143,7 @@ const BOSS_ATTACKS = Object.freeze({
     cross: Object.freeze({
         windupMs: 1000,
         activeMs: 180,
-        length: 285,
+        length: 440,
         radius: 29,
         damage: 20,
         recoveryMs: 1000,
@@ -204,7 +213,7 @@ function createBattle() {
             vx: 0,
             vy: 0,
             x: 560,
-            y: 588,
+            y: HERO_SPAWN_Y,
             radius: 12,
             hp: 100,
             maxHp: 100,
@@ -244,8 +253,8 @@ function createBattle() {
             maxPoise: BOSS_POISE,
             z: 0,
             x: 560,
-            y: 300,
-            radius: 33,
+            y: BOSS_SPAWN_Y,
+            radius: WARDEN_RADIUS,
             hp: BOSS_HEALTH,
             maxHp: BOSS_HEALTH,
             angle: M.PI / 2,
@@ -260,7 +269,7 @@ function createBattle() {
             trackX: 0,
             trackY: 0,
             seenX: 560,
-            seenY: 588,
+            seenY: HERO_SPAWN_Y,
             enraged: false,
             phase: 1,
             combo: 0,
@@ -268,9 +277,9 @@ function createBattle() {
             evaded: false,
             parried: false,
             originX: 560,
-            originY: 300,
+            originY: BOSS_SPAWN_Y,
             targetX: 560,
-            targetY: 588,
+            targetY: HERO_SPAWN_Y,
             rushDistance: 0,
             waveRadius: 0,
             hurtMs: 0,
@@ -953,7 +962,13 @@ function resolveHero(battle, targets = [battle.boss], hit = damageTarget) {
                 attack.heavy &&
                 !hero.activeGrip &&
                 hero.follow &&
-                struck.some((boss) => distance(hero, boss) >= weapon.radius * 0.68)
+                // Judge spacing at the giant's near side. A thrust into
+                // its feet should not earn a spear-tip follow-up.
+                struck.some((target) =>
+                    target === battle.boss
+                        ? distance(hero, target) - target.radius >= weapon.radius * 0.5
+                        : distance(hero, target) >= weapon.radius * 0.68,
+                )
             ) {
                 hero.tip = 1;
             }

@@ -1170,6 +1170,18 @@ body.touch #latency {
     top: max(83px, calc(135 * var(--u)));
     font-size: calc(1.35 * var(--weapon-font));
 }
+@media (orientation: landscape) {
+    #hud .cue {
+        left: max(2vw, env(safe-area-inset-left));
+        width: 32vw;
+        text-align: left;
+        text-wrap: balance;
+    }
+    #hud .cue .bar {
+        margin-left: 0;
+        max-width: 100%;
+    }
+}
 .weapon-dock {
     position: absolute;
     left: 50%;

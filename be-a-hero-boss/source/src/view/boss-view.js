@@ -1,7 +1,7 @@
 import { BOSS_HURT_MS } from '../sim/core.js';
 import { shadowCanMove } from '../sim/shadow-combat.js';
 import { STEP_MS } from '../sim/frame.js';
-import { alignEnemyBlade } from './enemy-blade.js';
+import { alignEnemyBlade, alignWardenBlade } from './enemy-blade.js';
 import * as THREE from 'three';
 import { LIGHT_SCALE } from './lights.js';
 import { PoseWriter } from './rig.js';
@@ -119,7 +119,7 @@ export class BossView {
                 ? ({ armR, foreR, weapon }) => {
                       alignEnemyBlade(BOSS, this.rig.root, armR, foreR, weapon, 0.95);
                   }
-                : undefined,
+                : () => alignWardenBlade(BOSS, this.rig),
         );
         this.#shine(view, PROGRESS, dt);
     }

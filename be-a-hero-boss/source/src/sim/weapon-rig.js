@@ -1,3 +1,4 @@
+import { WARDEN_SCALE, WARDEN_HALF_HEIGHT } from './arena.js';
 import R from './attack-shapes.js';
 import { deterministicMath as M } from '../../vendor/gamekit/deterministic.js';
 import { weaponTarget, gripSpacing, strikingRight } from './weapon-target.js';
@@ -7,7 +8,7 @@ import { STEP_MS } from './frame.js';
 // A weapon is an independent dynamic body. Driven springs hold the grips;
 // only the grip targets and preferred orientation come from the motion model.
 const masses = [1.4, 3.4, 2.6, 4.2, 5.6, 10, 2.6, 3.2, 1.1, 1.1];
-const lengths = [1.36, 2.01, 2.36, 2.02, 1.11, 2.8, 1.67];
+const lengths = [1.36, 2.01, 2.36, 2.02, 1.11, 2.8 * WARDEN_SCALE, 1.67];
 export const WEAPON = 8,
     HOSTILE = 16;
 const ZERO = { x: 0, y: 0, z: 0 };
@@ -120,7 +121,7 @@ function dimensions(w, short) {
             ],
         ];
     }
-    const width = [0.075, 0.132, 0.055, 0, 0, 0.16, 0.11][w];
+    const width = [0.075, 0.132, 0.055, 0, 0, 0.16 * WARDEN_SCALE, 0.11][w];
     return [[R.ColliderDesc.capsule(len / 2 - width, width).setTranslation(0, len / 2, 0), 1]];
 }
 // Enemy cleaves use the committed telegraph to drive the same arm.
@@ -134,13 +135,19 @@ function cleaveTarget(row, remainingMs) {
     const a = h.angle + (spin ? (f + (h.shadow ? STEP_MS / h.durationMs : 0)) * M.PI * 2 : 0);
     const sweep = h.state === 'windup' ? M.min(1, f * 1.7) : 1 - 2 * M.min(1, f * 1.5);
     const theta = a + (h.variantId === 2 ? 0 : (large ? -1 : 1) * (h.second ? -1 : 1) * sweep * 1.14);
-    const forward = large ? 0.75 : 0.44;
-    const right = large ? 0.38 : -0.18;
-    const tilt = large ? -0.24 : -0.12;
+    // The giant bends to sweep at the challenger's height. Raising the
+    // blade with the torso would leave a standing hero completely below it.
+    const forward = large ? 1.55 : 0.44;
+    const right = large ? 0.85 : -0.18;
+    const tilt = large ? -0.265 : -0.12;
     const c = M.cos(theta),
         s = M.sin(theta);
     return {
-        grip: [forward * M.cos(a) - right * M.sin(a), large ? 0.05 : 0.11, forward * M.sin(a) + right * M.cos(a)],
+        grip: [
+            forward * M.cos(a) - right * M.sin(a),
+            large ? 2.2 - WARDEN_HALF_HEIGHT : 0.11,
+            forward * M.sin(a) + right * M.cos(a),
+        ],
         shaft: [c * M.cos(tilt), M.sin(tilt), s * M.cos(tilt)],
         face: large ? [-s, 0, c] : [s, 0, -c],
     };
@@ -200,7 +207,12 @@ function create(world, row, short, w = profile(row)) {
         return world.createImpulseJoint(spring, torso, body, true);
     });
     // The shoulder cannot be pulled indefinitely away from its hand.
-    world.createImpulseJoint(R.JointData.rope(w === 5 ? 1.24 : 0.73, { x: 0, y: 0.36, z: 0 }, ZERO), torso, body, true);
+    world.createImpulseJoint(
+        R.JointData.rope(w === 5 ? 1.5 * WARDEN_SCALE : 0.73, { x: 0, y: 0.36, z: 0 }, ZERO),
+        torso,
+        body,
+        true,
+    );
     return { w, body, joints, short };
 }
 export function createWeapons(world, saved = []) {
@@ -306,7 +318,10 @@ export function createWeapons(world, saved = []) {
         const speed = add(row.body.linvel(), add(desiredCenter, body.worldCom(), -1), 0.76 / dt);
 
         const swinging = h.attack || row.kind !== 'hero';
-        const force = bound(mul(add(speed, body.linvel(), -1), body.mass()), (swinging ? 16000 : 1800) * dt);
+        const force = bound(
+            mul(add(speed, body.linvel(), -1), body.mass()),
+            (w === 5 ? 16000 * WARDEN_SCALE : swinging ? 16000 : 1800) * dt,
+        );
         body.applyImpulse(force, true);
         // Internal arm forces cannot propel a character floating in the air.
         if (h.air || h.reaction) {
@@ -325,7 +340,10 @@ export function createWeapons(world, saved = []) {
             rotation,
             rotate(q, { x: delta.x * inertia.x, y: delta.y * inertia.y, z: delta.z * inertia.z }),
         );
-        body.applyTorqueImpulse(bound(impulse, (swinging ? 6500 : 580) * dt), true);
+        body.applyTorqueImpulse(
+            bound(impulse, (w === 5 ? 6500 * WARDEN_SCALE ** 2 : swinging ? 6500 : 580) * dt),
+            true,
+        );
     }
     function write(row) {
         const {

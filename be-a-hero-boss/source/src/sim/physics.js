@@ -1,3 +1,4 @@
+import { WARDEN_HALF_HEIGHT } from './arena.js';
 import { createWeapons, WEAPON, HOSTILE } from './weapon-rig.js';
 import { beginContact, measureContact, finishContact } from './contacts.js';
 import R from './attack-shapes.js';
@@ -36,7 +37,7 @@ const shapes = {
     challenger: { half: 0.95, mass: 92 },
     shadow: { half: 0.95, mass: 92 },
     ember: { half: 1, mass: 260 },
-    boss: { half: 1.75, mass: 480 },
+    boss: { half: WARDEN_HALF_HEIGHT, mass: 480 },
 };
 
 const pose = (a, half) => ({ x: a.x / SCALE, y: half + a.z, z: a.y / SCALE });

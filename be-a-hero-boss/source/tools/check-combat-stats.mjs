@@ -11,7 +11,7 @@ function opening(weapon, crit, power = 0) {
         { boss, hero } = battle,
         physics = createPhysics();
     equip(hero, weapon);
-    Object.assign(hero, { crit, power, y: boss.y + 56, critSeed: 126 });
+    Object.assign(hero, { crit, power, y: boss.y + boss.radius + 23, critSeed: 126 });
     try {
         for (let i = 0; i < 12; i++) {
             stepBattle(battle, { attackPressed: i === 0, aimX: boss.x, aimY: boss.y }, STEP_MS, physics);
@@ -76,7 +76,8 @@ assert.ok(Math.abs(regen(15) / regen(0) - 1.15) < 1e-6);
 const actor = createParticipant({ emit() {}, emitFrameBoundary() {}, publish() {} });
 try {
     actor.command({ type: 'start', gear: { weapon: 4, crit: 50, critSeed: 126, power: 70 } });
-    actor.command({ type: 'arrange', hero: { y: 356 } });
+    const target = actor.snapshot().battle.boss;
+    actor.command({ type: 'arrange', hero: { y: target.y + target.radius + 23 } });
     function run(start, end) {
         const outcomes = [];
         for (let i = start; i < end; i++) {

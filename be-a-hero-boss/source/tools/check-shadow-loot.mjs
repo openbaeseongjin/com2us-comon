@@ -38,8 +38,9 @@ function start() {
 // Only arrange the target. Credit comes from the shadow's actual attack and damage events.
 function smash(id) {
     const s = actor(id);
-    const x = s.x + (ARENA.x - s.x) * 0.4;
-    const y = s.y + (ARENA.y - s.y) * 0.4;
+    const angle = Math.atan2(ARENA.y - s.y, ARENA.x - s.x);
+    const x = s.x + Math.cos(angle) * 84;
+    const y = s.y + Math.sin(angle) * 84;
     game.host('a', { type: 'arrange', hero: { x, y } });
     step({ [id]: shadow('control', { heavyPressed: true, aimBoss: true }) });
     wait(40);
@@ -52,7 +53,7 @@ function killChallenger() {
         hero: { x: 560, y: 450, hp: 1 },
         boss: {
             x: 560,
-            y: 380,
+            y: 360,
             angle: Math.PI / 2,
             state: 'active',
             pattern: 'smash',
@@ -281,7 +282,7 @@ try {
     game.host('a', {
         type: 'arrange',
         hero: { x: 560, y: 450 },
-        boss: { x: 560, y: 380, hp: 1, state: 'recovery', timerMs: 10000, durationMs: 10000 },
+        boss: { x: 560, y: 360, hp: 1, state: 'recovery', timerMs: 10000, durationMs: 10000 },
     });
     step({ a: { type: 'input', value: { aimBoss: true, attackPressed: true } } });
     for (let i = 0; i < 10 && !game.ended; i++) {

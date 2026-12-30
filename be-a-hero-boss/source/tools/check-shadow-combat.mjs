@@ -1,13 +1,34 @@
 import assert from 'node:assert/strict';
-import { createBattle, equip, stepBattle } from '../src/sim/core.js';
+import { ARENA, createBattle, equip, stepBattle } from '../src/sim/core.js';
 import { createPhysics } from '../src/sim/physics.js';
 import { createShadow, SHADOW_ATTACKS } from '../src/sim/shadow-combat.js';
 import { STEP_MS } from '../src/sim/frame.js';
+
+// Even at the rim, all three interveners can reach the challenger in
+// one rush without materialising in the warden, a wall or one another.
+for (const side of [-1, 1]) {
+    const b = createBattle();
+    b.hero.y = ARENA.y + side * (ARENA.radius - b.hero.radius);
+    b.boss.y = b.hero.y - side * SHADOW_ATTACKS.rush.range;
+    for (let seat = 1; seat <= 3; seat++) {
+        const s = createShadow(b, 'owner-' + seat, seat, 10);
+        const distance = (a) => Math.hypot(a.x - s.x, a.y - s.y);
+        assert.ok(Math.abs(distance(b.hero) - SHADOW_ATTACKS.rush.range) < 0.01);
+        assert.ok(distance(ARENA) + s.radius <= ARENA.radius);
+        for (const body of [b.boss, ...b.shadows]) {
+            assert.ok(distance(body) >= body.radius + s.radius);
+        }
+        b.shadows.push(s);
+    }
+}
 
 function scene(checkpoint) {
     const b = checkpoint ? structuredClone(checkpoint.b) : createBattle();
     const physics = createPhysics(checkpoint?.physics);
     if (!checkpoint) {
+        // Script the same close-quarters encounters independently of the arena entrance.
+        b.hero.y = 588;
+        b.boss.y = 300;
         b.boss.timerMs = 10000;
     }
     function summon(seat, x, y, input = {}) {
@@ -87,7 +108,7 @@ for (const [key, pattern, y] of [
     const g = scene();
     try {
         equip(g.b.hero, 1);
-        g.b.boss.y = 509;
+        g.b.boss.y = g.b.hero.y - g.b.boss.radius - 46;
         const s = g.summon(1, 584, 535);
         const hits = [];
         for (let i = 0; i < 11; i++) {
@@ -131,7 +152,7 @@ for (const [key, pattern, y] of [
         assert.equal(g.b.damageDealt, 0);
         assert.equal(boss.hp, boss.maxHp);
         b.spawning = false;
-        Object.assign(boss, { hp: 1, x: 560, y: 525 });
+        Object.assign(boss, { hp: 1, x: 560, y: hero.y - boss.radius - 30 });
         Object.assign(hero, { air: 2, z: 0.01, vz: -4, hitAir: false, hitAirShadows: 0 });
         g.tick();
         assert.equal(g.b.status, 'won');

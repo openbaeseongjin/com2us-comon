@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createSessionHost } from '../src/session/inputs.js';
-import { ARENA, createBattle, equip, stepBattle } from '../src/sim/core.js';
+import { ARENA, WARDEN_HALF_HEIGHT, createBattle, equip, stepBattle } from '../src/sim/core.js';
 import { STEP_MS } from '../src/sim/frame.js';
 import { createPhysics } from '../src/sim/physics.js';
 import { UNARMED } from '../src/sim/gear.js';
@@ -126,8 +126,8 @@ for (const wall of [false, true]) {
         physics = createPhysics(),
         h = b.hero,
         boss = b.boss;
-    Object.assign(boss, { x: ARENA.x, y: wall ? ARENA.y - ARENA.radius + 50 : ARENA.y, timerMs: 30000 });
-    Object.assign(h, { x: boss.x, y: boss.y - (wall ? 30 : 0), air: 5, z: 4.1, vz: -5 });
+    Object.assign(boss, { x: ARENA.x, y: wall ? ARENA.y - ARENA.radius + boss.radius + 17 : ARENA.y, timerMs: 30000 });
+    Object.assign(h, { x: boss.x, y: boss.y - (wall ? 30 : 0), air: 5, z: 2 * WARDEN_HALF_HEIGHT + 0.6, vz: -5 });
     let landed = 0;
     try {
         for (let t = 1; t <= 24; t++) {

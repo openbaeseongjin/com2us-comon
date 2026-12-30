@@ -21,7 +21,10 @@ export function observe(boss, hero) {
     const dy = hero.y - boss.y;
     const gap = M.hypot(dx, dy);
     const across = (dx * boss.trackY - dy * boss.trackX) / M.max(1, gap);
-    return { row: (gap < 115 ? 0 : gap < 230 ? 2 : 4) + Number(M.abs(across) > 2), across, gap };
+    // The learned distance bins measure the approach to the body, not
+    // the distance from a hero to the centre of a much larger opponent.
+    const clearance = gap - boss.radius;
+    return { row: (clearance < 82 ? 0 : clearance < 197 ? 2 : 4) + Number(M.abs(across) > 2), across, gap };
 }
 
 export function choosePlan(boss, hero) {
@@ -39,8 +42,8 @@ export function choosePlan(boss, hero) {
         const candidate = actionPlan(i, side);
         if (
             candidate.pattern === boss.lastStrike ||
-            (gap > 190 && candidate.pattern === 'cleave') ||
-            (gap > 230 && candidate.forward < 0)
+            (gap > boss.radius + 120 && candidate.pattern === 'cleave') ||
+            (gap > boss.radius + 197 && candidate.forward < 0)
         ) {
             continue;
         }
@@ -69,7 +72,7 @@ export function approach(boss, hero, motor, arena) {
         dy = hero.y - boss.y;
     const distance = M.max(1, M.hypot(dx, dy));
     const speed = [94, 108, 123][boss.phase - 1] * (boss.shieldMs ? 0.5 : 1);
-    const close = forward > 0 ? M.min(forward, M.max(0, (distance - 58) / 40)) : forward;
+    const close = forward > 0 ? M.min(forward, M.max(0, (distance - boss.radius - 25) / 40)) : forward;
     const x = boss.x - arena.x,
         y = boss.y - arena.y;
     const edge = M.max(0, 1 - (arena.radius - boss.radius - M.hypot(x, y)) / 62);

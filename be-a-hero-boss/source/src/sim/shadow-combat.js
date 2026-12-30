@@ -37,7 +37,7 @@ export function attackSpec(actor, attacks) {
                 ? { ...a, windupMs: 600, activeMs: 500, recoveryMs: 1250, radius: 12, damage: 12 }
                 : a;
         case 4:
-            return { ...a, range: actor.shadow ? 300 : 520, recoveryMs: a.recoveryMs + 200 };
+            return { ...a, range: actor.shadow ? 300 : 780, recoveryMs: a.recoveryMs + 200 };
         default:
             return a;
     }
@@ -76,16 +76,21 @@ export const SHADOW_RUSH_COOLDOWN_MS = 4500;
 export const SHADOW_DODGE_COOLDOWN_MS = 1200;
 
 export function createShadow(battle, id, seat, tick) {
-    // Maximise clearance from the actual challenger and earlier summons. Seat
-    // order resolves ties, including simultaneous requests in the same tick.
+    // Start one rush from the challenger even at the far wall. Maximise
+    // clearance from the wall, the warden and earlier summons in seat order.
+    const range = SHADOW_ATTACKS.rush.range;
+    const obstacles = [battle.boss, ...battle.shadows];
     let x,
         y,
-        best = -1;
+        best = -Infinity;
     for (let i = 0; i < 12; i++) {
         const angle = ((seat * 3 + i) * M.PI) / 6;
-        const px = ARENA.x + M.cos(angle) * 210,
-            py = ARENA.y + M.sin(angle) * 210;
-        const gap = M.min(...[battle.hero, ...battle.shadows].map((a) => M.hypot(px - a.x, py - a.y)));
+        const px = battle.hero.x + M.cos(angle) * range,
+            py = battle.hero.y + M.sin(angle) * range;
+        const gap = M.min(
+            ARENA.radius - M.hypot(px - ARENA.x, py - ARENA.y),
+            ...obstacles.map((a) => M.hypot(px - a.x, py - a.y) - a.radius),
+        );
         if (gap > best) {
             best = gap;
             x = px;

@@ -1,6 +1,8 @@
 import { deterministicMath as M } from '../../vendor/gamekit/deterministic.js';
 // 보스전 화면입니다. 전투 상태는 읽기만 하고, 카메라와 효과를 맞춥니다.
 import * as THREE from 'three';
+import { WARDEN_HALF_HEIGHT } from '../sim/arena.js';
+import { DuelCamera } from '../view/duel-camera.js';
 import { BATTLE } from '../view/looks.js';
 import { BattleMotion } from '../view/battle-motion.js';
 import { ShadowViews } from '../view/shadow-view.js';
@@ -17,6 +19,11 @@ const headingToTarget = (view) => {
     return M.atan2(target.x - actor.x, actor.y - target.y);
 };
 export class BattleScene {
+    #duel = new DuelCamera();
+    #lookMs = 0;
+    #opacity = 1;
+    #warden = new THREE.Vector3();
+    #ray = new THREE.Vector3();
     #focus = new THREE.Vector3();
     #wanted = new THREE.Vector3();
     #tilt = turn(CAMERA.pitch);
@@ -56,6 +63,7 @@ export class BattleScene {
             this.stopTurn();
         }
         const clamp = THREE.MathUtils.clamp;
+        this.#lookMs = 900;
         const horizontal = clamp(dx, -55, 55) * 0.00225 * this.sensitivity;
         const vertical = clamp(dy, -40, 40) * 0.076 * this.sensitivity;
         this.targetYaw = this.yaw + clamp(this.targetYaw - this.yaw + horizontal, -0.235, 0.235);
@@ -63,6 +71,7 @@ export class BattleScene {
     }
 
     faceBoss(view) {
+        this.#lookMs = 0;
         this.targetYaw = this.yaw + wrap(headingToTarget(view) - this.yaw);
         this.targetPitch = combatPitch(view);
         this.recenter = true;
@@ -74,7 +83,13 @@ export class BattleScene {
             y = input.moveY || 0;
         // W+D has length √2. Rotate a unit vector so neither axis invalidates the entire action.
         const scale = M.max(1, M.hypot(x, y));
-        return { ...input, moveX: (x * cos - y * sin) / scale, moveY: (x * sin + y * cos) / scale, heading: this.yaw };
+        return {
+            ...input,
+            ...(this.locked && !this.#lookMs ? { aimBoss: true } : {}),
+            moveX: (x * cos - y * sin) / scale,
+            moveY: (x * sin + y * cos) / scale,
+            heading: this.yaw,
+        };
     }
 
     enter(fieldLook = null) {
@@ -105,7 +120,11 @@ export class BattleScene {
             BOSS.view.reset(view);
         }
         EFFECTS.reset();
-        this.targetYaw = this.yaw = view.shadowId ? headingToTarget(view) : 0;
+        this.locked = !!this.motion.boss && !view.shadowId;
+        this.#lookMs = 0;
+        this.#duel.reset();
+        this.#opacity = 1;
+        this.targetYaw = this.yaw = this.motion.boss ? headingToTarget(view) : 0;
         this.targetPitch = this.pitch = combatPitch(view);
         this.recenter = false;
         this.#focus.copy(this.#aimFocus(view));
@@ -133,6 +152,14 @@ export class BattleScene {
             BOSS.view.tick(view, actionDt, this.motion.boss);
             this.shadows.update(view, actionDt);
         }
+        if (this.locked) {
+            this.#lookMs = Math.max(0, this.#lookMs - dt * 1000);
+            if (!this.#lookMs && view.status === 'fighting') {
+                this.targetYaw = this.yaw + wrap(headingToTarget(view) - this.yaw);
+                this.targetPitch = CAMERA.pitch;
+                this.recenter = true;
+            }
+        }
         const delta = this.targetYaw - this.yaw;
         const clamp = THREE.MathUtils.clamp;
         const maxStep = Math.min(dt * (this.recenter ? 3.55 : 5.8), this.recenter ? 0.095 : 0.125);
@@ -146,24 +173,43 @@ export class BattleScene {
             this.targetYaw = this.yaw + clamp(this.targetYaw - this.yaw, -0.058, 0.058);
             this.targetPitch = this.pitch + clamp(this.targetPitch - this.pitch, -2, 2);
         }
-        turn(this.pitch, (this.yaw * 180) / Math.PI, 0, this.#tilt);
-        this.distance += (this.zoom - this.distance) * approach(9, dt);
-        const target = this.#aimFocus(view);
-        const oldY = this.#focus.y;
-        this.#focus.lerp(target, approach(12.5, dt));
-        this.#focus.y = oldY + (target.y - oldY) * approach(5, dt);
-        const offset = this.#offset.subVectors(this.#focus, target);
-        const y = offset.y;
-        offset.setY(0).clampLength(0, 1.18).setY(y);
-        this.#focus.copy(target).add(offset);
-        VIEW.quaternion.copy(this.#tilt);
-        VIEW.position.set(0, 0, this.distance).applyQuaternion(this.#tilt).add(this.#focus);
-        const ahead = this.#ahead.set(M.sin(this.yaw), 0, -M.cos(this.yaw));
-        VIEW.position.addScaledVector(ahead, 1.35);
-        const near = Math.max(0.2, this.distance - 4.65);
+        if (this.locked) {
+            this.#duel.update(VIEW, view, dt, this.yaw, this.pitch - CAMERA.pitch, this.zoom - CAMERA.distance);
+        } else {
+            turn(this.pitch, (this.yaw * 180) / Math.PI, 0, this.#tilt);
+            this.distance += (this.zoom - this.distance) * approach(9, dt);
+            const target = this.#aimFocus(view);
+            const oldY = this.#focus.y;
+            this.#focus.lerp(target, approach(12.5, dt));
+            this.#focus.y = oldY + (target.y - oldY) * approach(5, dt);
+            const offset = this.#offset.subVectors(this.#focus, target);
+            const y = offset.y;
+            offset.setY(0).clampLength(0, 1.18).setY(y);
+            this.#focus.copy(target).add(offset);
+            VIEW.quaternion.copy(this.#tilt);
+            VIEW.position.set(0, 0, this.distance).applyQuaternion(this.#tilt).add(this.#focus);
+            const ahead = this.#ahead.set(M.sin(this.yaw), 0, -M.cos(this.yaw));
+            VIEW.position.addScaledVector(ahead, 1.35);
+        }
+        const near = this.locked ? 0.25 : Math.max(0.2, this.distance - 4.65);
         if (Math.abs(VIEW.near - near) > 0.001) {
             VIEW.near = near;
             VIEW.updateProjectionMatrix();
+        }
+        if (this.motion.boss) {
+            const actor = controlled(view);
+            const ray = placeInto(this.#ray, actor.x, actor.y, 1 + (actor.z ?? 0)).sub(VIEW.position);
+            const boss = placeInto(this.#warden, view.boss.x, view.boss.y, view.boss.z ?? 0).sub(VIEW.position);
+            const t = (boss.x * ray.x + boss.z * ray.z) / Math.max(0.001, ray.x ** 2 + ray.z ** 2);
+            const height = ray.y * t - boss.y;
+            const blocked =
+                t > 0 &&
+                t < 1 &&
+                height >= 0 &&
+                height < 2 * WARDEN_HALF_HEIGHT &&
+                Math.hypot(boss.x - t * ray.x, boss.z - t * ray.z) < 2.5;
+            this.#opacity = blocked ? 0.18 : Math.min(1, this.#opacity + dt * 5);
+            BOSS.setOpacity(this.#opacity);
         }
         VIEW.updateMatrixWorld();
         if (this.hint && this.motion.boss) {
@@ -174,7 +220,12 @@ export class BattleScene {
 
     #showDirection(view, camera) {
         const target = view.shadowId ? view.hero : view.boss;
-        const mark = placeInto(this.#marker, target.x, target.y, 1.5 + target.z).project(camera);
+        const mark = placeInto(
+            this.#marker,
+            target.x,
+            target.y,
+            (view.shadowId ? 1.5 : WARDEN_HALF_HEIGHT) + (target.z ?? 0),
+        ).project(camera);
         const bearing = wrap(headingToTarget(view) - this.yaw);
         const hint = this.hint;
         const away =

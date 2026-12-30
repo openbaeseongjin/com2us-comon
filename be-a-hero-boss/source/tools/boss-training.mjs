@@ -3,6 +3,7 @@ import { writeFileSync } from 'node:fs';
 import { format, resolveConfig } from 'prettier';
 import { createBattle, stepBattle, equip, ARENA, BOSS_PHASES } from '../src/sim/core.js';
 import { createPhysics } from '../src/sim/physics.js';
+import { WARDEN_RADIUS } from '../src/sim/arena.js';
 import { STEP_MS } from '../src/sim/frame.js';
 import { actionPlan, observe, strikes, steps } from '../src/sim/boss-policy.js';
 import { bossInput } from '../src/sim/boss-ai.js';
@@ -17,7 +18,7 @@ function controller(b, strategy, lateral, tick) {
     const d = Math.hypot(s.x - h.x, s.y - h.y);
     const key = bossInput(b, strategy === 2);
     if (lateral && (s.state === 'idle' || strategy === 1 || (s.state === 'windup' && s.timerMs > 320))) {
-        if (d > 90 || tick % 5 >= 1) {
+        if (d > s.radius + 57 || tick % 5 >= 1) {
             key.moveX = lateral * Math.sin(a);
             key.moveY = -lateral * Math.cos(a);
         }
@@ -71,10 +72,10 @@ function train(gap, lateral, scenario, action) {
     }
 }
 for (let r = 0; r < episodes; r++) {
-    for (const d of [68, 143, 258]) {
+    for (const d of [35, 110, 225]) {
         for (const direction of [0, r % 2 ? 1 : -1]) {
             for (let a = 0; a < steps.length * strikes.length; a++) {
-                train(d + 7 * (r % 6), direction, r, a);
+                train(WARDEN_RADIUS + d + 7 * (r % 6), direction, r, a);
             }
         }
     }

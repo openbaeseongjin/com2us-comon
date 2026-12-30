@@ -71,7 +71,7 @@ for (const [pattern, movement, repeat] of [
         physics = createPhysics();
     b.boss.timerMs = 10000;
     const s = createShadow(b, 'guest', 1, 0);
-    Object.assign(s, { spawning: false, x: 560, y: 530 });
+    Object.assign(s, { spawning: false, x: b.hero.x, y: b.hero.y - 58 });
     b.shadows.push(s);
     let replica, restored;
     try {
@@ -115,7 +115,7 @@ for (const [pattern, movement, repeat] of [
     const b = createBattle(),
         physics = createPhysics(),
         s = createShadow(b, 'guest', 1, 0);
-    Object.assign(s, { spawning: false, x: 560, y: 410 });
+    Object.assign(s, { spawning: false, x: b.hero.x, y: b.hero.y - 178 });
     b.shadows.push(s);
     try {
         const press = (input) => {

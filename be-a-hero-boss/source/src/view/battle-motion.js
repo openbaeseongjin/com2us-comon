@@ -1,4 +1,4 @@
-import { alignEnemyBlade } from './enemy-blade.js';
+import { alignWardenBlade } from './enemy-blade.js';
 import * as THREE from 'three';
 import { WeaponMotion } from './weapon-motion.js';
 import RAPIER from '../../vendor/rapier.js';
@@ -301,8 +301,7 @@ class MotionBody {
         } else {
             this.#applyLean();
             if (!this.weaponPose) {
-                const { armR, foreR, weapon } = rig.joints;
-                alignEnemyBlade(actor, rig.root, armR, foreR, weapon, 1.75);
+                alignWardenBlade(actor, rig);
             }
         }
         rig.root.updateMatrixWorld(true);

@@ -7,19 +7,17 @@ import { registerHooks } from 'node:module';
 const links = process.argv.includes('--links');
 if (process.argv.includes('--before')) {
     const commit = links ? '3cdc16c31707d7b2c1afe8adaad4acc53a40beb3' : '05f6fea3e96f2c47310ba28a1bb3fd3d857f8fa7';
-    const sources = new Map();
-    for (const file of links ? ['core.js', 'boss-policy.js', 'boss-policy-weights.js'] : ['core.js']) {
-        const path = new URL('../src/sim/' + file, import.meta.url);
-        const source = execFileSync('git', ['show', commit + ':be-a-hero-boss/source/src/sim/' + file], {
-            cwd: import.meta.dirname,
-        });
-        sources.set(path.href, source);
-    }
+    const sim = new URL('../src/sim/', import.meta.url);
     registerHooks({
         load(url, context, next) {
-            return sources.has(url)
-                ? { format: 'module', shortCircuit: true, source: sources.get(url) }
-                : next(url, context);
+            if (!url.startsWith(sim.href)) {
+                return next(url, context);
+            }
+            const file = url.slice(sim.href.length);
+            const source = execFileSync('git', ['show', commit + ':be-a-hero-boss/source/src/sim/' + file], {
+                cwd: import.meta.dirname,
+            });
+            return { format: 'module', shortCircuit: true, source };
         },
     });
 }
@@ -53,11 +51,11 @@ function play(kind, weapon, seed, result) {
             if (pilot) {
                 Object.assign(key, pilot(battle));
             } else if (kind === 'orbit' || kind === 'kite') {
-                const step = kind === 'kite' && gap < 200 ? -1 : 0;
+                const step = kind === 'kite' && gap < boss.radius + 167 ? -1 : 0;
                 const side = (weapon % 2 ? -1 : 1) * (tick % 64 < 40 ? 1 : -1);
                 key.moveX = Math.cos(angle) * step + Math.sin(angle) * side;
                 key.moveY = Math.sin(angle) * step - Math.cos(angle) * side;
-                key.attackPressed = gap < 105 && tick % 6 === 0;
+                key.attackPressed = gap < boss.radius + 72 && tick % 6 === 0;
             } else if (kind === 'mash' || kind === 'miss3' || kind === 'miss5' || kind === 'defend') {
                 const interval = { miss3: 3, miss5: 5 }[kind];
                 const defend = kind === 'defend' || (interval && boss.turn % interval !== 0);

@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { RigidBatch } from '../../vendor/gamekit/three-kit.js';
-import { ARENA } from '../sim/core.js';
+import { ARENA, WARDEN_HALF_HEIGHT, WARDEN_RADIUS, WARDEN_SCALE } from '../sim/arena.js';
 import { AttackIndicators } from './effects.js';
 import { Paint } from './paint.js';
 import { CharacterRig } from './rig.js';
@@ -17,6 +17,9 @@ function fighter(scene, actor, hero) {
         batch.add();
     }
     const rig = new CharacterRig(actor.source, batch.bones, actor.rig.sole);
+    if (!hero) {
+        rig.root.scale.setScalar(WARDEN_SCALE);
+    }
     const colors = [];
     let cloak;
     actor.group.traverse((part) => {
@@ -118,7 +121,7 @@ export class RaidCamera {
         this.boss = fighter(scene, stage.boss, false);
         this.shadows = new ShadowViews({ scene, boss: stage.boss });
         this.heroMark = ground(scene, new T.RingGeometry(0.48, 0.59, 24), 0xafffff);
-        this.bossMark = ground(scene, new T.CircleGeometry(1.33, 32), 0x160904, 0.65);
+        this.bossMark = ground(scene, new T.CircleGeometry(metres(WARDEN_RADIUS), 32), 0x160904, 0.65);
         stage.signal.addEventListener('abort', () => this.dispose(), { once: true });
     }
     draw(arena, challenge, tint) {
@@ -145,13 +148,13 @@ export class RaidCamera {
         const angle = T.MathUtils.radToDeg(Math.atan2(dy, dx));
         this.angle = fresh ? angle : this.angle + deltaAngle(this.angle, angle) * approach(10, dt);
         const theta = T.MathUtils.degToRad(this.angle + 19);
-        const height = Math.max(hero.z + 1.8, boss.z + 3.8);
+        const height = Math.max(hero.z + 1.8, boss.z + 2 * WARDEN_HALF_HEIGHT);
         placeInto(this.focus, (hero.x + boss.x) / 2, (hero.y + boss.y) / 2, height * 0.46);
         const camera = this.camera;
         camera.position.set(-20 * Math.sin(theta), 14, 20 * Math.cos(theta)).add(this.focus);
         camera.lookAt(this.focus);
         const spread = metres(Math.hypot(dx, dy));
-        const zoom = 16 / Math.max(8.6, spread + 4.4, 1.9 * height + 1.2);
+        const zoom = 16 / Math.max(spread + 6.5, 1.9 * height + 1.2);
         camera.zoom = fresh ? zoom : Math.min(zoom, T.MathUtils.lerp(camera.zoom, zoom, approach(4, dt)));
         camera.updateProjectionMatrix();
         this.paint.begin();
