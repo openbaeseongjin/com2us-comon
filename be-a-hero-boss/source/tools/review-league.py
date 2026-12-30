@@ -15,7 +15,7 @@ def evidence(root, record, baseline):
     audit = json.loads((folder / "evaluation.json").read_bytes())
     if audit["previousChampion"] != baseline:
         raise ValueError("Unexpected opponent baseline")
-    seeds, alpha = EvaluationSchedule.seeds(n // config["evaluate_every"], config["seeds"])
+    seeds, alpha = EvaluationSchedule.seeds(1 + n // config["evaluate_every"], config["seeds"])
     initial = root / "g000000" / "model.json"
     incumbent = root / f"g{baseline:06}" / "model.json"
     validate_verdict(audit, folder / "model.json", incumbent,
@@ -83,6 +83,12 @@ def review(root):
             totals["challenged"] += m["enteredCastle"]
             totals["bossDamage"] += m["bossDamage"]
             totals["falls"] += m["falls"]
+        if "finishTrials" in record:
+            trials = record["finishTrials"]
+            drill = practice.setdefault("finishTrials", dict(games=0, winsByFocusSeat=0))
+            for group in trials["wins"]:
+                drill["games"] += len(group)
+                drill["winsByFocusSeat"] += sum(group)
         if "task" in record:
             drill = practice.setdefault(record["task"], dict(games=0, skipped=0, winsByFocusSeat=0))
             if "practiceSkipped" in record:

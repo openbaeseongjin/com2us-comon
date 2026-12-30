@@ -210,6 +210,7 @@ const memories = controllers.map((c) => c?.initial());
 const requested = seats.map(() => false);
 const recent = [];
 let recovery = null;
+let focusObservation = null;
 
 function captureFailure(seat, triggerTick, reason) {
     if (!saveRecovery || recovery || seat === undefined) {
@@ -265,6 +266,14 @@ const game = createSessionHost({
         }
         const memory = memories[i];
         const result = traces.has(i) ? actor.trace(tick, view, state, memory) : actor.decide(tick, view, state, memory);
+        if (curriculum === 'finish' && i === start.seat && focusObservation === null) {
+            // The world hash includes the match ID. Compare the actual network
+            // inputs separately so relabelling an identical scene cannot advance it.
+            const { self, tokens, mask, links } = result.observation;
+            focusObservation = createHash('sha256')
+                .update(JSON.stringify([self, tokens, mask, links]))
+                .digest('hex');
+        }
         if (traces.has(i)) {
             traces.get(i).episode.record({ seat: i, tick, step: recordStep({ result, memory }) });
         }
@@ -325,6 +334,7 @@ try {
         startTick: start.tick,
         rewoundTicks: start.extra ?? 0,
         curriculumSeat: start.seat,
+        focusObservation,
         ticks: game.tick,
         winner,
         metrics,

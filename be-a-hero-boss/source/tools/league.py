@@ -115,20 +115,58 @@ def lineup(root, n, champion, rng):
     return [m for m, _ in slots], [i for i, (_, active) in enumerate(slots) if active]
 
 
-def practice(n, level, recovery):
-    # Practice never replaces the full race. Increase the distance to victory
-    # after a successful finish. Repeat real failures with fresh action draws.
+def practice(n, recovery):
     if n % 3 == 0 and recovery:
         return dict(curriculum="recovery", recoveryFile=str(recovery), ticks=160, shaping=True)
-    if n % 2:
-        before = min(640, 32 * 2**level)
-        return dict(curriculum="finish", beforeWin=before, ticks=before + 96, requireDecision=True)
     return dict(curriculum="encounter", ticks=96, captureTicks=200, shaping=True)
+
+
+def next_level(level, groups):
+    """Require success with different starts. Partial sets never advance."""
+    if len(groups) != 2 or any(len(g) != 3 for g in groups):
+        return level
+    if all(sum(g) >= 2 for g in groups):
+        return min(level + 1, 6)
+    if not any(map(any, groups)):
+        return max(0, level - 1)
+    return level
+
+
+def frontier(collect, n, level, current, scratch, record):
+    # Freeze two actual, distinct snapshots. Resample all four policies, not
+    # actions from the original game. Do not reuse outcomes as training labels.
+    groups = []
+    hashes = set()
+    before = 16 * (2 ** level)
+    for j in range(2):
+        wins = []
+        name = f"finish-{j}"
+        for trial in range(3):
+            label = f"{name}-{trial}"
+            game = collect(label, [current]*4, SEATS, start=name, curriculum="finish",
+                           beforeWin=before, ticks=before + 96, requireDecision=True,
+                           finishCache=str(Path(scratch) / (name + ".bin")))
+            if not game:
+                break
+            if trial == 0:
+                initial = game["initialHash"]
+                observed = game["focusObservation"]
+                if not observed:
+                    raise ValueError("No observation at the trial start")
+                hashes.add(observed)
+            if game["initialHash"] != initial or game["focusObservation"] != observed:
+                raise ValueError("Finish checkpoint changed between draws")
+            wins.append(game["winner"] == game["curriculumSeat"])
+        groups.append(wins)
+    record["finishTrials"] = dict(level=level, beforeWin=before, wins=groups,
+                                  distinctObservations=len(hashes))
+    print("Practice only", n, record["finishTrials"], flush=True)
+    return next_level(level, groups) if len(hashes) == 2 else level
 
 
 def train(root, previous, model, optimizer, config, folder):
     n = previous["generation"] + 1
-    rng = random.Random(f"train-{config['seed']}-{n}")
+    rng = random.Random(f"frontier-{config['seed']}-{n}")
     champion = previous["champion"]
     current = policy(root, n-1)
     models, learn = lineup(root, n, champion, rng)
@@ -136,17 +174,19 @@ def train(root, previous, model, optimizer, config, folder):
     episodes = []
     level = previous.get("level", 0)
     with tempfile.TemporaryDirectory() as scratch:
-        def collect(label, models, learn, **extra):
-            q = dict(matchId=f"league-train-{config['seed']}-{n}-{label}",
+        def collect(label, models, learn, start=None, **extra):
+            q = dict(matchId=f"frontier-{config['seed']}-{n}-{start or label}",
                      models=models, learn=learn, seed=rng.randrange(1, 2**31),
                      output=str(Path(scratch) / (label + ".json")),
                      stream=True, gamma=1, **extra)
             print("Playing", n, label, q["seed"], flush=True)
             game = play(q)
-            if label == "practice" and game.get("unavailable") == extra["curriculum"]:
-                record["practiceSkipped"] = game["unavailable"]
+            if "unavailable" in game and label != "race" and game["unavailable"] == extra["curriculum"]:
+                record[label+"Skipped"] = game["unavailable"]
                 return None
-            episodes.extend(trajectories(game, learn))
+            for episode in trajectories(game, learn):
+                if not start or episode["seat"] == game["curriculumSeat"]:
+                    episodes.append(episode)
             game.pop("episodes")
             record[label] = dict(game=game, seed=q["seed"], learn=learn,
                                  models=[Path(m).parent.name if m else None for m in models])
@@ -159,11 +199,11 @@ def train(root, previous, model, optimizer, config, folder):
         if race.get("recovery"):
             race["recovery"]["file"] = recovery.name
         if config["practice"]:
-            spec = practice(n, level, recovery if recovery.exists() else None)
-            game = collect("practice", [current]*4, SEATS, **spec)
-            record["task"] = spec["curriculum"]
-            if game and record["task"] == "finish":
-                level = max(0, min(4, level + (1 if game["winner"] == game["curriculumSeat"] else -1)))
+            if n % 2 == 0 or n % 3 == 0:
+                spec = practice(n, recovery if recovery.exists() else None)
+                collect("practice", [current]*4, SEATS, **spec)
+                record["task"] = spec["curriculum"]
+            level = frontier(collect, n, level, current, scratch, record)
         record["level"] = level
         if len(episodes) > len(learn):
             # A short drill should contribute even alongside 20,800 race ticks.
@@ -191,7 +231,8 @@ def check(root, record):
     candidate = policy(root, n)
     incumbent = policy(root, record["champion"])
     initial = policy(root, 0)
-    seeds, alpha = EvaluationSchedule.seeds(n // every, config["seeds"])
+    # The first block was already used to reject generation 8 in the initial run.
+    seeds, alpha = EvaluationSchedule.seeds(1 + n // every, config["seeds"])
     panels = [[None]*3, [initial, None, incumbent]]
     if not verdict.exists():
         # Reuse a completed pair member on restart only with identical inputs.

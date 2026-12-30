@@ -52,9 +52,12 @@ class RunTests(unittest.TestCase):
                 league.run(root, config, 1)
 
     def test_exclusive_promotion_inputs(self):
-        self.assertEqual(league.practice(3, 0, "failure")["curriculum"], "recovery")
-        self.assertEqual(league.practice(1, 2, None)["beforeWin"], 128)
-        self.assertEqual(league.practice(2, 0, None)["curriculum"], "encounter")
+        self.assertEqual(league.practice(3, "failure")["curriculum"], "recovery")
+        self.assertEqual(league.practice(2, None)["curriculum"], "encounter")
+        self.assertEqual(league.next_level(2, [[1,1,1],[0,0,0]]), 2)
+        self.assertEqual(league.next_level(2, [[1,1,1],[1,1,0]]), 3)
+        self.assertEqual(league.next_level(2, [[1,1,1],[]]), 2)
+        self.assertEqual(league.next_level(2, [[0,0,0],[0,0,0]]), 1)
 
     def test_review_ignores_drill_win_and_checks_the_raw_pairs(self):
         config = dict(seed=42, ticks=12, practice=False, epochs=1, device="cpu",
