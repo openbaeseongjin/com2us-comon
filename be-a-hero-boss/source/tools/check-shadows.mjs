@@ -188,7 +188,7 @@ function checkReturns() {
         assert.ok(view(game).arena.shadows.find((s) => s.id === 'c').dodgeMs > 0);
         game.load(active);
         frame(game, { b: leave });
-        const ready = game.tick + 1200;
+        const ready = game.tick + 600;
         assert.equal(player(game, 'b').place, 'village');
         assert.equal(player(game, 'b').shadowReadyTick, ready);
         assert.equal(player(game, 'b').shadowResult.reason, 'leave');
@@ -203,7 +203,7 @@ function checkReturns() {
         checkField();
         assert.equal(player(game, 'd').shadowResult.reason, 'timeout');
         assert.equal(player(game, 'b').shadowReadyTick, ready);
-        assert.equal(player(game, 'd').shadowReadyTick, game.tick + 1200);
+        assert.equal(player(game, 'd').shadowReadyTick, game.tick + 600);
         assert.equal(player(game, 'c').place, 'village');
 
         game.load(active);
@@ -237,7 +237,7 @@ function checkReturns() {
         assert.equal(view(game).state, 'dead');
         assert.equal(view(game).challenge, null);
         checkField();
-        const next = game.tick + 1200;
+        const next = game.tick + 600;
         frame(game, { c: challenge });
         assert.equal(view(game).challenge.id, 2);
         holdBoss(game, 7200, 'c');

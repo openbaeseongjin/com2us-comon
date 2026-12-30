@@ -2,7 +2,7 @@
 // 장면이 바뀌는 시각은 음악(assets/intro.aac)과 맞춰져 있습니다.
 import * as THREE from 'three';
 import { deterministicMath as M } from '../../vendor/gamekit/deterministic.js';
-import { BOSS_PHASES, createBattle, stepBattle } from '../sim/core.js';
+import { createBattle, stepBattle } from '../sim/core.js';
 import { STEP_MS, TICK_TIME } from '../sim/frame.js';
 import { createPhysics } from '../sim/physics.js';
 import { DUSK, GARDEN, MARCH, MOURNING, SIEGE } from '../view/looks.js';
@@ -32,7 +32,7 @@ function recordDefeat(killer) {
     const { hero, boss } = FIGHT;
     // 무덤으로 이어지는 오프닝의 마지막 일격만 재연한다.
     hero.hp = 1;
-    boss.turn = BOSS_PHASES[0].sequence.indexOf(killer);
+    boss.plan = { pattern: killer, forward: 1, side: 0 };
     boss.timerMs = boss.durationMs = 650;
     const PHYSICS = createPhysics();
     const frames = [];

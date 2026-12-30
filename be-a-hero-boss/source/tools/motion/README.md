@@ -15,6 +15,10 @@
 
 각 동작의 `seconds`는 재생 시간이고 `frames`는 60Hz로 표본화한 자세 배열입니다. 한 자세에는 루트 위치와 용사 관절 순서의 로컬 회전 쿼터니언 16개가 들어 있습니다. 학습할 때는 캐릭터마다 뼈 길이와 캡슐 위치를 다시 계산합니다. 수평 이동과 도약 높이는 게임이 담당하므로 자세에 합산하지 않습니다.
 
+## 파수꾼의 옆걸음과 뒷걸음
+
+`node tools/train-motion.mjs --warden-gait`로 기존 파수꾼 모델에 좌우 옆걸음과 양쪽 대각선 뒷걸음만 다시 학습합니다. 저장소에 포함된 Walking_B의 보행에서 골반을 회전하고 뒷걸음의 발 디딤 순서를 뒤집습니다. 상체에는 기존 양손검 자세를 유지합니다. [화면](../../src/view/battle-motion.js)은 물리 계산을 마친 몸의 이동 방향을 기준으로 보행 모델을 선택합니다. [자세 검사](../check-physical-pose.mjs)에서 다섯 방향의 이동과 상체 조준을 확인합니다.
+
 ## 검술과 파수꾼 패턴
 
 [Kay Lousberg의 KayKit Adventurers 1.0](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/tree/672074b73ba276876a19e8816ecdc5241817ab47)에서 [CC0](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/blob/672074b73ba276876a19e8816ecdc5241817ab47/LICENSE.txt)로 배포한 [Knight.glb](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/blob/672074b73ba276876a19e8816ecdc5241817ab47/addons/kaykit_character_pack_adventures/Characters/gltf/Knight.glb)의 관절과 검을 쥐는 지점의 회전을 `kaykit.json.gz`에 담았습니다. 이 파일이 있어 일반 학습에는 다운로드가 필요 없습니다. 다시 추출할 때는 원본을 `artifacts/Knight.glb`에 두고 `node tools/motion/import-kaykit.mjs artifacts/Knight.glb`를 실행합니다.

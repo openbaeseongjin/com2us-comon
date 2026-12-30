@@ -1936,7 +1936,6 @@ body[data-mode='hunt'] #room {
 }
 
 /* 분신 소환, 도전자 경보와 분신 조작 */
-#shadow-join,
 #shadow-return {
     color: #fff0c7;
     border: 1px solid #dbac74;
@@ -1952,25 +1951,6 @@ body[data-mode='hunt'] #room {
     cursor: pointer;
     min-height: 38px;
     box-shadow: 0 2px 8px #0007;
-}
-#shadow-join {
-    position: absolute;
-    top: calc(49px + env(safe-area-inset-top));
-    left: 50%;
-    transform: translateX(-50%);
-    z-index: 2;
-    width: max-content;
-}
-#shadow-join small {
-    display: block;
-    color: #e9cdb1;
-    font-size: max(11px, 0.8em);
-    letter-spacing: -0.03em;
-    font-weight: 500;
-    margin-top: 1px;
-}
-#shadow-join:disabled small {
-    color: var(--muted);
 }
 .shadow-contribution {
     margin-top: 0.36em;
@@ -2019,25 +1999,11 @@ body:has(#shadow-loot:not([hidden])) #field-note {
         top: calc(286px + env(safe-area-inset-top));
     }
 }
-#shadow-join:disabled {
-    background: #141719f2;
-    color: #dfd2be;
-    border-color: #9b927caa;
-    cursor: not-allowed;
-}
-#shadow-join:enabled:hover,
 #shadow-return:hover {
     border-color: #fff1be;
     background: #83432f;
 }
-#hunt-ui #shadow-join {
-    top: calc(100% + 6px);
-    left: -3px;
-    width: calc(100% + 4px);
-    transform: none;
-    padding: 5px;
-}
-#shadow-join kbd,
+#raid-watch kbd,
 #shadow-hud kbd {
     border: 1px solid #f3e3b780;
     background: #fff1;
@@ -2046,7 +2012,7 @@ body:has(#shadow-loot:not([hidden])) #field-note {
     border-radius: 3px;
     font: 700 0.92em/1.2 sans-serif;
 }
-body.touch #shadow-join kbd,
+body.touch #raid-watch kbd,
 body.touch #shadow-hud kbd,
 body.touch #shadow-hud footer,
 body[data-mode='shadow'] #touch .jump,
@@ -2170,24 +2136,8 @@ body[data-mode='shadow'] #room {
         top: auto;
         bottom: calc(223px + env(safe-area-inset-bottom));
     }
-    #hunt-ui #shadow-join {
-        top: 228px;
-        left: calc(50vw - var(--left) - 3px);
-        transform: translateX(-50%);
-        width: max-content;
-        padding-inline: 14px;
-    }
     body[data-mode='village'] #room {
         top: calc(130 * var(--u) + 42px + env(safe-area-inset-top));
-    }
-    #village #shadow-join {
-        top: calc(130 * var(--u) + 78px + env(safe-area-inset-top));
-    }
-}
-@media (orientation: landscape) and (max-width: 680px) {
-    #village #shadow-join {
-        top: calc(130 * var(--u) + env(safe-area-inset-top));
-        left: max(50%, calc(352px + env(safe-area-inset-left)));
     }
 }
 body.online #shadow-hud footer {
@@ -2709,7 +2659,7 @@ body.online #shadow-hud footer {
     }
 }
 
-/* 마왕전 관전창은 조작을 가로채지 않는다. */
+/* 관전과 분신 개입은 같은 버튼을 사용한다. */
 #raid-watch {
     position: fixed;
     bottom: calc(14px + env(safe-area-inset-bottom));
@@ -2721,25 +2671,80 @@ body.online #shadow-hud footer {
     border-radius: 4px;
     overflow: hidden;
     box-shadow: 0 2px 9px #0008;
-    pointer-events: none;
+    display: block;
+    margin: 0;
+    padding: 0;
+    text-align: left;
+    cursor: pointer;
+    touch-action: manipulation;
+    pointer-events: auto;
     user-select: none;
     font-size: clamp(11px, 1.1vw, 14px);
     font-weight: 600;
     font-variant-numeric: tabular-nums;
     line-height: 1.3;
 }
+#raid-watch:enabled:is(:hover, :focus-visible) {
+    border-color: #ffdfa4;
+    outline: 2px solid #ffe3a7;
+    outline-offset: 1px;
+}
+#raid-watch:enabled:active .watch-action {
+    background: #fff1cb;
+}
+#raid-watch:disabled {
+    opacity: 1;
+    cursor: not-allowed;
+}
+#raid-watch .watch-gear {
+    position: absolute;
+    top: 0;
+    left: 0;
+    max-width: 100%;
+    padding: 2px 5px;
+    font-size: max(10px, 0.9em);
+    color: #fff4d8;
+    background: #151009ce;
+    border-bottom-right-radius: 4px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+#raid-watch .watch-action {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 2.1em;
+    font-size: 1.08em;
+    color: #2a1908;
+    background: linear-gradient(#ffe09b, #eab860);
+}
+#raid-watch kbd {
+    border-color: #6d441f90;
+    color: inherit;
+}
+#raid-watch:disabled .watch-action {
+    background: #302b29;
+    color: #f1ddbc;
+    border-top: 1px solid #ffffff24;
+}
+#raid-watch:disabled kbd,
+.gear-panel #raid-watch kbd {
+    display: none;
+}
 #raid-watch canvas {
     display: block;
     width: 100%;
     aspect-ratio: 16/9;
 }
-#raid-watch header {
+#raid-watch .watch-health {
     display: flex;
     gap: 6px;
     padding: 3px 6px 5px;
     background: #161916;
 }
-#raid-watch header div {
+#raid-watch .watch-health > span {
     display: grid;
     grid-template-columns: 1fr auto;
     gap: 2px;
@@ -2747,30 +2752,27 @@ body.online #shadow-hud footer {
     color: #f8efdc;
     white-space: nowrap;
 }
-#raid-watch header i {
+#raid-watch .watch-health i {
     grid-column: 1/-1;
     display: block;
     height: 4px;
     background: #97d6bc;
     transform-origin: left;
 }
-#raid-watch header div + div i {
+#raid-watch .watch-health > span + span i {
     background: #ff7862;
 }
 #raid-watch.danger {
     border-color: #ff7150;
     box-shadow: 0 0 10px #ff531c9e;
 }
-#raid-watch.danger header div + div {
+#raid-watch.danger .watch-health > span + span {
     color: #ff9276;
 }
 body:not(.touch)[data-mode='hunt'] > #raid-watch {
     right: auto;
     left: max(16px, 2vw);
     bottom: calc(74px + env(safe-area-inset-bottom));
-}
-body:not(.online)[data-mode='village'] #shadow-join {
-    top: calc(10px + env(safe-area-inset-top));
 }
 body.touch[data-mode='hunt'] > #raid-watch {
     right: auto;
@@ -2779,15 +2781,16 @@ body.touch[data-mode='hunt'] > #raid-watch {
 }
 .gear-panel #raid-watch {
     position: relative;
+    min-height: 0;
     inset: auto;
     align-self: center;
     flex-shrink: 0;
     margin-top: auto;
-    width: min(100%, 40vh, 220px);
+    width: min(100%, 34vh, 220px);
 }
 @media (max-height: 470px) {
     .gear-panel #raid-watch {
-        width: min(100%, 142px);
+        width: min(100%, 33vh, 142px);
         font-size: 10px;
     }
 }

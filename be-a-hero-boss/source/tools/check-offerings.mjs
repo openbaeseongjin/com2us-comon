@@ -131,7 +131,7 @@ try {
     // a base cleave. A corrected same-tick batch must not change that warning.
     game.control('d', {
         type: 'arrange',
-        boss: { state: 'idle', turn: 1, timerMs: 0, x: 560, y: 330 },
+        boss: { state: 'idle', plan: { pattern: 'cleave', forward: 0, side: 0 }, timerMs: 0, x: 560, y: 330 },
         hero: { x: 560, y: 405 },
     });
     step({});
@@ -162,7 +162,7 @@ try {
     assert.equal(guardian().state, 'recovery');
     game.control('d', {
         type: 'arrange',
-        boss: { state: 'idle', turn: 1, timerMs: 0, x: 560, y: 330 },
+        boss: { state: 'idle', plan: { pattern: 'cleave', forward: 0, side: 0 }, timerMs: 0, x: 560, y: 330 },
         hero: { x: 560, y: 405 },
     });
     for (let i = 0; i < 15 && guardian().state !== 'windup'; i++) {

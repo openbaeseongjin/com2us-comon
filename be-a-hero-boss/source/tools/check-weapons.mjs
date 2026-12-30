@@ -80,7 +80,16 @@ try {
     assert.ok(hero.charging && hero.chargeMs > 0);
     tick();
     assert.ok(hero.attack.heavy);
+    // The target is held in place, so test the tip on actual weapon
+    // contact instead of counting on a fixed approach during the opener.
     setup(2, 171);
+    tick(light);
+    idle();
+    tick(heavy);
+    idle();
+    assert.equal(battle.damageDealt, 0);
+    assert.equal(hero.tip, 0);
+    setup(2, 142);
     tick(light);
     idle();
     tick(heavy);

@@ -91,15 +91,20 @@ function smoothCycle(frames) {
     });
 }
 
-for (const name of ['knight', 'warden']) {
+const gaitOnly = process.argv.includes('--warden-gait');
+const gait = new Set(['stepLeft', 'stepRight', 'backLeft', 'backRight']);
+for (const name of gaitOnly ? ['warden'] : ['knight', 'warden']) {
     const boss = name === 'warden';
     const source = boss ? rigs.boss : rigs.hero;
-    const models = {};
+    const models = gaitOnly ? (await load('../assets/warden.json.gz')).models : {};
     const combat = combatClips(source, boss, references);
     const neutral = combat.idle ?? references.idle;
     const { rig, convert } = makeSkeleton(source, boss, neutral.frames[0], !combat.idle);
     for (const [id, clip] of Object.entries({ ...references, ...combat })) {
-        const samples = id === 'run' || id === 'idle' ? smoothCycle(clip.frames) : clip.frames;
+        if (gaitOnly && !gait.has(id)) {
+            continue;
+        }
+        const samples = id === 'run' || id === 'idle' || gait.has(id) ? smoothCycle(clip.frames) : clip.frames;
         const frames = samples.map((frame, k) => {
             // 맨손 조깅의 팔 흔들림을 그대로 쓰면 정지할 때 검이 얼굴 앞을 가로지른다.
             if (!boss && id === 'run') {

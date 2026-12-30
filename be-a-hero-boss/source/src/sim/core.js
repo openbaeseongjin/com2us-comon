@@ -1,3 +1,4 @@
+import { approach, readOpponent } from './boss-policy.js';
 import { contactOf, pressure, stagger } from './contacts.js';
 import { diskHits, sectorHits, sweptHits, waveHits } from './attack-shapes.js';
 import { deterministicMath as M, statelessRandom } from '../../vendor/gamekit/deterministic.js';
@@ -143,15 +144,13 @@ const BOSS_ATTACKS = Object.freeze({
     }),
 });
 const BOSS_PHASES = [
-    { sequence: ['wave', 'cleave', 'smash', 'rush', 'wave', 'cross'], windupScale: 1, idleMs: 900, recoveryScale: 1 },
+    { windupScale: 1, idleMs: 900, recoveryScale: 1 },
     {
-        sequence: ['cleave', 'wave', 'rush', 'smash', 'cross', 'rush'],
         windupScale: 0.9,
         idleMs: 580,
         recoveryScale: 0.85,
     },
     {
-        sequence: ['smash', 'cross', 'cleave', 'rush', 'wave', 'cross'],
         windupScale: 0.81,
         idleMs: 400,
         recoveryScale: 0.73,
@@ -257,6 +256,13 @@ function createBattle() {
             durationMs: 1900,
             pattern: 'cleave',
             turn: 0,
+            plan: null,
+            lastStrike: null,
+            penultimateStrike: null,
+            trackX: 0,
+            trackY: 0,
+            seenX: 560,
+            seenY: 588,
             enraged: false,
             phase: 1,
             combo: 0,
@@ -388,10 +394,10 @@ function beginBossAttack(battle, chained = false) {
         hero = battle.hero;
     const phase = BOSS_PHASES[boss.phase - 1];
     if (!chained) {
-        boss.pattern = phase.sequence[boss.turn % phase.sequence.length];
-        if (boss.pattern === 'cleave' && distance(boss, hero) > 190) {
-            boss.pattern = 'rush';
-        }
+        boss.pattern = boss.plan.pattern;
+        boss.plan = null;
+        boss.penultimateStrike = boss.lastStrike;
+        boss.lastStrike = boss.pattern;
         boss.turn++;
         boss.combo =
             boss.phase === 1
@@ -1048,10 +1054,8 @@ function updateBoss(battle, dtMs, motor) {
             boss.shieldMs = 2000;
             boss.shieldCooldownMs = 10000;
         }
-        if (!boss.reaction && distance(boss, hero) > 88) {
-            const speed = [55, 76, 97][boss.phase - 1] * (boss.shieldMs ? 0.5 : 1);
-            motor.x = M.cos(angle) * speed;
-            motor.y = M.sin(angle) * speed;
+        if (!boss.reaction && remainingMs <= boss.durationMs) {
+            approach(boss, hero, motor, ARENA);
         }
         if (boss.timerMs === 0) {
             beginBossAttack(battle);
@@ -1074,6 +1078,7 @@ function updateBoss(battle, dtMs, motor) {
         }
     } else if (boss.state === 'recovery' && boss.timerMs === 0) {
         boss.state = 'idle';
+        boss.plan = null;
         boss.parried = false;
         boss.durationMs = phase.idleMs;
         boss.timerMs = boss.durationMs;
@@ -1175,6 +1180,7 @@ function stepBattle(battle, input, dtMs, physics) {
             : null;
     battle.timeMs += dtMs;
     const motors = physics.begin(battle);
+    readOpponent(boss, hero, BOSS_PHASES[boss.phase - 1].idleMs);
     updateHero(battle, input, dtMs, motors.get(hero));
     updateBoss(battle, dtMs, motors.get(boss));
     const targets = [boss];

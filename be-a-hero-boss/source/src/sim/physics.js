@@ -276,9 +276,9 @@ export function createCombatSpace(field, checkpoint) {
         if (!ballistic && a.z > 0 && !motor.z) {
             v.y = body.linvel().y;
         }
-        // During recovery the attacker keeps its post-collision momentum.
-        // Ground friction brakes it rather than snapping back to a scripted path.
-        const coasting = kind !== 'hero' && !pushed && a.state === 'recovery' && !a.reaction;
+        // Coast after contact only until the action releases movement.
+        // A recovering shadow can steer again before the next attack.
+        const coasting = kind !== 'hero' && !pushed && a.state === 'recovery' && !a.reaction && !motor.x && !motor.y;
         body.setLinearDamping(coasting ? 14 : 0);
         if (pushed && a.reactionTimeMs <= dtMs) {
             const mass = body.mass(),

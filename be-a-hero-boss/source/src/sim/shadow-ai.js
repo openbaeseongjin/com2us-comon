@@ -1,5 +1,6 @@
 import { deterministicMath as M } from '../../vendor/gamekit/deterministic.js';
 import { UNARMED } from './gear.js';
+import { shadowCanMove } from './shadow-combat.js';
 import { shadowBlock } from './shadows.js';
 import { offeringFor } from './village-ai.js';
 
@@ -42,7 +43,7 @@ function joinOpportunity(seat, p, world, arena, challenge) {
 
 function steer(s, hero, tick, offerings) {
     const value = { moveX: 0, moveY: 0, aimBoss: true };
-    if (s.spawning || s.state !== 'idle' || s.dodgeMs || s.reaction || !s.hp) {
+    if (!shadowCanMove(s)) {
         return value;
     }
     const dx = hero.x - s.x,
@@ -53,7 +54,7 @@ function steer(s, hero, tick, offerings) {
         value.moveY = dy / d;
     }
     // Continue moving, but commit to a strike only on a deliberate beat.
-    if (hero.reaction || hero.invulnerableMs || hero.air || (tick + s.seat) % 6 !== 0) {
+    if (s.state !== 'idle' || hero.reaction || hero.invulnerableMs || hero.air || (tick + s.seat) % 6 !== 0) {
         return value;
     }
     const piercing = offerings?.special === 'spear';
