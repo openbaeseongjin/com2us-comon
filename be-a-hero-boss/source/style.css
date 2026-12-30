@@ -2708,3 +2708,92 @@ body.online #shadow-hud footer {
         display: none;
     }
 }
+
+/* 마왕전 관전창은 조작을 가로채지 않는다. */
+#raid-watch {
+    position: fixed;
+    bottom: calc(14px + env(safe-area-inset-bottom));
+    right: calc(14px + env(safe-area-inset-right));
+    z-index: 29;
+    width: clamp(162px, 20vw, 284px);
+    border: 1px solid #cfa76d;
+    background: #1a1715;
+    border-radius: 4px;
+    overflow: hidden;
+    box-shadow: 0 2px 9px #0008;
+    pointer-events: none;
+    user-select: none;
+    font-size: clamp(11px, 1.1vw, 14px);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.3;
+}
+#raid-watch canvas {
+    display: block;
+    width: 100%;
+    aspect-ratio: 16/9;
+}
+#raid-watch header {
+    display: flex;
+    gap: 6px;
+    padding: 3px 6px 5px;
+    background: #161916;
+}
+#raid-watch header div {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 2px;
+    flex: 1;
+    color: #f8efdc;
+    white-space: nowrap;
+}
+#raid-watch header i {
+    grid-column: 1/-1;
+    display: block;
+    height: 4px;
+    background: #97d6bc;
+    transform-origin: left;
+}
+#raid-watch header div + div i {
+    background: #ff7862;
+}
+#raid-watch.danger {
+    border-color: #ff7150;
+    box-shadow: 0 0 10px #ff531c9e;
+}
+#raid-watch.danger header div + div {
+    color: #ff9276;
+}
+body:not(.touch)[data-mode='hunt'] > #raid-watch {
+    right: auto;
+    left: max(16px, 2vw);
+    bottom: calc(74px + env(safe-area-inset-bottom));
+}
+body:not(.online)[data-mode='village'] #shadow-join {
+    top: calc(10px + env(safe-area-inset-top));
+}
+body.touch[data-mode='hunt'] > #raid-watch {
+    right: auto;
+    left: calc(160px + env(safe-area-inset-left));
+    bottom: calc(8px + env(safe-area-inset-bottom));
+}
+.gear-panel #raid-watch {
+    position: relative;
+    inset: auto;
+    align-self: center;
+    flex-shrink: 0;
+    margin-top: auto;
+    width: min(100%, 40vh, 220px);
+}
+@media (max-height: 470px) {
+    .gear-panel #raid-watch {
+        width: min(100%, 142px);
+        font-size: 10px;
+    }
+}
+@media (orientation: portrait) {
+    body.touch[data-mode='hunt'] > #raid-watch {
+        left: calc(8px + env(safe-area-inset-left));
+        bottom: calc(192px + env(safe-area-inset-bottom));
+    }
+}

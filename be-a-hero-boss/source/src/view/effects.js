@@ -163,6 +163,7 @@ export class Effects {
         this.light = light;
         this.#random = random;
         this.paint = new Paint();
+        this.indicators = new AttackIndicators(this.paint);
         this.particles = new Particles(scene);
         scene.add(this.paint.mesh);
     }
@@ -361,23 +362,7 @@ export class Effects {
                 this.paint.circle(p, Math.max(0, r - 0.14), r, withAlpha(cyan, (h.landingMs / 1000) * 3));
             }
         }
-        if (view.status !== 'won') {
-            if (!this.cinematic) {
-                this.#warning(view.boss);
-                for (const s of view.shadows ?? []) {
-                    if (s.hp > 0) {
-                        markShadow(this.paint, s, view, camera);
-                        if (!s.spawning && !s.reaction) {
-                            this.#warning(s, SHADOW_ATTACKS);
-                            if (s.variantId) {
-                                this.#impact(s, SHADOW_ATTACKS);
-                            }
-                        }
-                    }
-                }
-            }
-            this.#impact(view.boss);
-        }
+        this.indicators.draw(view, camera, this.cinematic);
         if (this.cinematic) {
             if (view.status === 'fighting' && view.hero.attack) {
                 this.#introSlash(view.hero);
@@ -454,6 +439,33 @@ export class Effects {
         // 땅에는 실제로 닿는 부채꼴을 그립니다.
         const LAST = ANGLE - WEAPON.halfAngle;
         PAINT.arc(place(hero.x, hero.y, 0.05), 0.4, RADIUS, LAST, FIRST, CLEAR, withAlpha(CORE, 0.16 * FADE));
+    }
+}
+
+// Render the same windups, attack areas and shadow cues at either camera size.
+export class AttackIndicators {
+    constructor(paint) {
+        this.paint = paint;
+    }
+
+    draw(view, camera, cinematic = false) {
+        if (view.status !== 'won') {
+            if (!cinematic) {
+                this.#warning(view.boss);
+                for (const s of view.shadows ?? []) {
+                    if (s.hp > 0) {
+                        markShadow(this.paint, s, view, camera);
+                        if (!s.spawning && !s.reaction) {
+                            this.#warning(s, SHADOW_ATTACKS);
+                            if (s.variantId) {
+                                this.#impact(s, SHADOW_ATTACKS);
+                            }
+                        }
+                    }
+                }
+            }
+            this.#impact(view.boss);
+        }
     }
 
     #shield(boss) {

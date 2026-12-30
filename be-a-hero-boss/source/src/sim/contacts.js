@@ -44,6 +44,14 @@ export function measureContact(row, other, manifold, flipped, weapon) {
     if (!weapon && !other && M.abs(n.y) > 0.95) {
         return;
     }
+    // Only body pairs can create a false floor. Ignore speculative contacts,
+    // weapons and glancing side hits. Resolve the strongest support after step.
+    if (!weapon && other && M.abs(n.y) > 0.65) {
+        const upper = y > 0 ? other : row;
+        if (M.abs(y) > (upper.support?.impulse ?? 0)) {
+            upper.support = { lower: upper === row ? other : row, impulse: M.abs(y) };
+        }
+    }
     const reverse = record(row, -x, -y, -z, p);
     if (other) {
         const sample = record(other, x, y, z, p);
