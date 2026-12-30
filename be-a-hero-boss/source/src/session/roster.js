@@ -3,6 +3,28 @@ import { createReadyRoom } from '../../vendor/gamekit/game-server.js';
 const SIZE = 4;
 const validId = (id) => typeof id === 'string' && id.trim().length > 0;
 
+// The matching service puts real participants first. Only they can supply
+// network inputs or vote. Local test runs may control any one of the seats.
+export function humanSeats({ id, ids, local = false, humanCount = SIZE }) {
+    if (
+        !Array.isArray(ids) ||
+        ids.length !== SIZE ||
+        !ids.every(validId) ||
+        new Set(ids).size !== SIZE ||
+        !ids.includes(id) ||
+        !Number.isInteger(humanCount) ||
+        humanCount < 1 ||
+        humanCount > SIZE
+    ) {
+        throw new Error('Invalid four-seat roster');
+    }
+    const humans = local ? [id] : ids.slice(0, humanCount);
+    if (!humans.includes(id)) {
+        throw new Error('A bot cannot join as a peer');
+    }
+    return humans;
+}
+
 export function soloSeats(playerId) {
     if (!validId(playerId)) {
         throw new TypeError('A player ID is required');

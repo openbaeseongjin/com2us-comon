@@ -92,6 +92,7 @@ export function connectMesh({
     signal,
     rtcConfig,
     onStatus = () => {},
+    onWaiting = () => {},
     onMessage = () => {},
     onDisconnect = () => {},
 }) {
@@ -104,13 +105,15 @@ export function connectMesh({
         const links = new Map(),
             listeners = new Set(),
             early = [];
-        let room,
+        let waiting,
+            room,
             controller,
             started = false,
             closed = false;
         function reset() {
             const old = controller;
             controller = null;
+            waiting = null;
             room = null;
             links.clear();
             listeners.clear();
@@ -140,6 +143,19 @@ export function connectMesh({
         function send(packet) {
             if (socket.readyState === WebSocket.OPEN) {
                 socket.send(JSON.stringify(packet));
+                return true;
+            }
+            return false;
+        }
+        function party() {
+            return `사람 ${room.humanCount}명 · 봇 ${room.ids.length - room.humanCount}명`;
+        }
+        function checkReady() {
+            // Bots have seats but never open data channels, even when playing alone.
+            const required = room.humanCount - 1;
+            onStatus(required ? `${party()} · 직접 연결 ${links.size}/${required}` : party());
+            if (links.size === required) {
+                send({ type: 'ready', matchId: room.matchId });
             }
         }
         async function link(remoteId, group) {
@@ -195,10 +211,7 @@ export function connectMesh({
                     },
                 );
                 links.set(remoteId, transmit);
-                onStatus('직접 연결 ' + links.size + '/3');
-                if (links.size === 3) {
-                    send({ type: 'ready', matchId });
-                }
+                checkReady();
             } catch (error) {
                 if (controller === current) {
                     // A departing peer can also interrupt negotiation while no channels are open.
@@ -229,42 +242,82 @@ export function connectMesh({
                 fail(new Error('매칭 응답을 읽을 수 없습니다.'));
                 return;
             }
-            if (packet.type === 'waiting') {
+            if (packet?.type === 'waiting') {
                 reset();
-                onStatus('참가자 대기 ' + packet.count + '/4');
-            } else if (packet.type === 'room') {
+                const { count, leader, ticket } = packet;
+                if (
+                    !Number.isInteger(count) ||
+                    count < 1 ||
+                    count >= 4 ||
+                    typeof leader !== 'boolean' ||
+                    typeof ticket !== 'string' ||
+                    !ticket
+                ) {
+                    fail(new Error('대기 인원을 확인할 수 없습니다.'));
+                    return;
+                }
+                waiting = packet;
+                onStatus('참가자 대기 ' + count + '/4');
+                onWaiting({
+                    count,
+                    leader,
+                    fill() {
+                        if (!leader || waiting !== packet) {
+                            return false;
+                        }
+                        waiting = null;
+                        return send({ type: 'fill', ticket });
+                    },
+                });
+            } else if (packet?.type === 'room') {
                 reset();
+                onWaiting(null);
                 if (
                     !Array.isArray(packet.ids) ||
                     packet.ids.length !== 4 ||
                     new Set(packet.ids).size !== 4 ||
-                    !packet.ids.includes(packet.id)
+                    !packet.ids.every((id) => typeof id === 'string' && id) ||
+                    !Number.isInteger(packet.humanCount) ||
+                    packet.humanCount < 1 ||
+                    packet.humanCount > packet.ids.length ||
+                    !packet.ids.slice(0, packet.humanCount).includes(packet.id)
                 ) {
                     fail(new Error('참가자 정보를 확인할 수 없습니다.'));
                     return;
                 }
                 room = packet;
                 controller = new AbortController();
-                onStatus('직접 연결 0/3');
-                for (const id of room.ids) {
+                checkReady();
+                for (const id of room.ids.slice(0, room.humanCount)) {
                     if (id !== room.id) {
                         link(id, room);
                     }
                 }
-            } else if (room && packet.matchId === room.matchId) {
+            } else if (room && packet?.matchId === room.matchId) {
                 if (packet.type === 'signal') {
                     for (const listener of listeners) {
                         listener(packet);
                     }
                 }
                 if (packet.type === 'countdown') {
-                    onStatus(packet.seconds + '초 후 출발');
+                    onStatus(`${party()} · ${packet.seconds}초 후 출발`);
                 }
-                if (packet.type === 'start' && links.size === 3) {
+                if (packet.type === 'start') {
+                    if (links.size !== room.humanCount - 1) {
+                        fail(new Error('출발 전에 참가자 연결이 끊겼습니다.'));
+                        return;
+                    }
                     started = true;
-                    const { id, ids, matchId } = room;
+                    const { id, ids, matchId, humanCount } = room;
                     socket.close();
-                    resolve({ id, ids, matchId, send: (to, bytes) => links.get(to)?.(bytes) ?? false, close });
+                    resolve({
+                        id,
+                        ids,
+                        matchId,
+                        humanCount,
+                        send: (to, bytes) => links.get(to)?.(bytes) ?? false,
+                        close,
+                    });
                     queueMicrotask(() => {
                         for (const [from, bytes] of early) {
                             onMessage(from, bytes);

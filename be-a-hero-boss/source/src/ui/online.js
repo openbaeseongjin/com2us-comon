@@ -16,6 +16,8 @@ export function chooseSession(gate, measuring) {
         online = gate.querySelector('#join'),
         text = gate.querySelector('p');
     const configuration = gate.querySelector('#network');
+    const bots = gate.querySelector('#fill-bots');
+    const settings = configuration.querySelector('details');
     const address = gate.querySelector('#signaler');
     const badge = gate.querySelector('#product').dataset;
     const version = badge.version + '-' + badge.build;
@@ -29,8 +31,30 @@ export function chooseSession(gate, measuring) {
     }
     let connecting = null;
     return new Promise((resolve) => {
+        function waiting(party) {
+            bots.hidden = !party?.leader;
+            bots.disabled = false;
+            bots.onclick = null;
+            if (!party) {
+                return;
+            }
+            const { count, leader, fill } = party;
+            const left = 4 - count;
+            text.textContent = `대기 인원 ${count}/4명 · ${leader ? '내가 방장' : '방장이 빈자리를 봇으로 채울 수 있어요'}`;
+            if (leader) {
+                bots.textContent = `나머지 봇으로 채우기 (${left}명)`;
+                bots.onclick = () => {
+                    if (fill()) {
+                        bots.disabled = true;
+                        text.textContent = `사람 ${count}명 · 봇 ${left}명으로 출발 준비 중`;
+                    }
+                };
+            }
+        }
         function restore(reason) {
             connecting = null;
+            waiting(null);
+            settings.hidden = false;
             online.textContent = '4인 매칭';
             address.disabled = false;
             text.hidden = !reason;
@@ -59,12 +83,13 @@ export function chooseSession(gate, measuring) {
                 }
             } catch {
                 restore('팀 매칭 서버 주소를 입력해 주세요. HTTPS에서는 wss:// 주소가 필요해요.');
-                configuration.querySelector('details').open = true;
+                settings.open = true;
                 address.focus();
                 return;
             }
             const controller = new AbortController();
             connecting = controller;
+            settings.hidden = true;
             address.disabled = true;
             online.textContent = '매칭 취소';
             text.hidden = false;
@@ -83,6 +108,7 @@ export function chooseSession(gate, measuring) {
                     version,
                     url: url.href,
                     signal: controller.signal,
+                    onWaiting: waiting,
                     onStatus: (message) => {
                         text.textContent = message;
                     },
@@ -96,9 +122,9 @@ export function chooseSession(gate, measuring) {
                 local.hidden = true;
                 configuration.hidden = true;
                 text.textContent = '네 용사가 마을에 입장하고 있어요';
-                const { id, ids, matchId } = link;
+                const { id, ids, matchId, humanCount } = link;
                 resolve({
-                    init: { id, ids, matchId, version },
+                    init: { id, ids, matchId, version, humanCount },
                     send: link.send,
                     close: link.close,
                     attach(host) {
@@ -165,7 +191,7 @@ export function onlineEvent(game, event) {
                 : other
                   ? online.init.ids.indexOf(m.challenge.playerId) + 1 + '번 용사 도전 중'
                   : '');
-        const label = '용사 ' + m.seat + '　·　' + count + '/4 연결' + (hint ? '　·　' + hint : '');
+        const label = `용사 ${m.seat} · 사람 ${count}명 · 봇 ${4 - count}명` + (hint ? ' · ' + hint : '');
         if (panel.textContent !== label) {
             panel.textContent = label;
         }
