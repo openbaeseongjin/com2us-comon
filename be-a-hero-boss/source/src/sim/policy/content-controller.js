@@ -1,8 +1,9 @@
 import { hashBytes, statelessRandom } from '../../../vendor/gamekit/deterministic.js';
 import { ContentSpace } from './content-space.js';
-import { ContentPolicy } from './content-policy.js';
+import { ContentPolicy, ContentPolicyInference } from './content-policy.js';
 import { SpatialEncoder } from './spatial-encoder.js';
-import { SemanticRaster } from './semantic-raster.js';
+import { QuantizedDense } from './quantized-dense.js';
+import { SemanticRaster, SemanticRasterCache } from './semantic-raster.js';
 import { REGIONS, regionAt } from '../world-map.js';
 
 const encoder = new TextEncoder();
@@ -36,6 +37,7 @@ export class ContentPolicyController {
     #local;
     #globalWorkspace;
     #localWorkspace;
+    #terrainCache;
     #seed;
     #greedy;
     static createModel({ seed = 1, hybrid = false } = {}) {
@@ -63,7 +65,20 @@ export class ContentPolicyController {
                 : null,
         };
     }
-    constructor(manifest, { seed = 1, greedy = false } = {}) {
+    /** Research candidate only; the caller must calibrate a frozen policy first. */
+    static createQuantizedModel(manifest, calibration) {
+        if (manifest.schema !== this.schema || manifest.quantized) {
+            throw new Error('Expected an unquantized content controller manifest');
+        }
+        const model = ContentPolicy.from(manifest.policy);
+        const quantized = new QuantizedDense(model, calibration).export();
+        const { weights: _weights, ...policy } = manifest.policy;
+        return { ...manifest, policy, quantized };
+    }
+    constructor(
+        manifest,
+        { seed = 1, greedy = false, cacheEntries = 1024, terrainCache = true, quantBackend = 'auto' } = {},
+    ) {
         if (
             manifest.schema !== ContentPolicyController.schema ||
             !Number.isSafeInteger(seed) ||
@@ -71,7 +86,11 @@ export class ContentPolicyController {
         ) {
             throw new Error('Invalid content controller manifest');
         }
-        this.#policy = ContentPolicy.from(manifest.policy);
+        this.#policy = new ContentPolicyInference(manifest.policy, {
+            cacheEntries,
+            quantized: manifest.quantized ?? null,
+            quantBackend,
+        });
         const exact = (a, b) => JSON.stringify(a) === JSON.stringify(b);
         if (
             !exact(this.#policy.schema.selfFeatureIds, ContentSpace.selfFeatureIds) ||
@@ -91,6 +110,7 @@ export class ContentPolicyController {
             }
             this.#globalWorkspace = this.#global.createWorkspace();
             this.#localWorkspace = this.#local.createWorkspace();
+            this.#terrainCache = terrainCache ? new SemanticRasterCache() : undefined;
         }
         this.#seed = seed >>> 0;
         this.#greedy = !!greedy;
@@ -104,6 +124,12 @@ export class ContentPolicyController {
             Number(this.#greedy);
         this.hiddenSize = this.#policy.hiddenSize;
         Object.freeze(this);
+    }
+    cacheStats() {
+        return this.#policy.cacheStats();
+    }
+    quantizationStats() {
+        return this.#policy.quantizationStats();
     }
     initial() {
         return {
@@ -140,10 +166,9 @@ export class ContentPolicyController {
             )
         );
     }
-    observe(view, state, memory) {
-        const obs = ContentSpace.observe(view, state, memory);
+    #withSpatial(view, obs) {
         if (this.#global) {
-            const r = SemanticRaster.observe(view);
+            const r = SemanticRaster.observe(view, this.#terrainCache);
             const g = this.#global.forward({ cells: r.global.data, mask: r.global.mask }, this.#globalWorkspace);
             const l = this.#local.forward({ cells: r.local.data, mask: r.local.mask }, this.#localWorkspace);
             obs.spatial = new Float32Array(g.context.length + l.context.length);
@@ -151,6 +176,9 @@ export class ContentPolicyController {
             obs.spatial.set(l.context, g.context.length);
         }
         return obs;
+    }
+    observe(view, state, memory) {
+        return this.#withSpatial(view, ContentSpace.observe(view, state, memory));
     }
     decide(tick, view, state, memory) {
         const world = view.content.world,
@@ -166,8 +194,8 @@ export class ContentPolicyController {
             phase === memory.phase
                 ? { ...memory, regionMemoryById }
                 : { ...this.initial(), hidden: memory.hidden, phase, regionMemoryById };
-        const obs = this.observe(view, state, own),
-            rows = ContentSpace.choices(view, state, obs),
+        const { observation, rows } = ContentSpace.prepare(view, state, own);
+        const obs = this.#withSpatial(view, observation),
             ctx = this.#policy.forward(obs, own.hidden);
         if (own.remaining > 0) {
             const continuation = rows.find((row) =>

@@ -8,6 +8,8 @@ import { SemanticRaster, SemanticRasterCache } from '../src/sim/policy/semantic-
 const ids = ['a', 'b', 'c', 'd'];
 const groups = { fourField: [], mixed: [], village: [] };
 let group = [];
+let baselineDecisionMs = 0;
+const overheadByTick = new Map();
 const baseline = createSessionHost({
     matchId: 'content-tick-bench',
     seats: ids.map((id) => ({ id, source: 'ai' })),
@@ -28,13 +30,20 @@ const baseline = createSessionHost({
                 group = [];
             }
         }
-        return defaultDecisions(tick, seat, () => view, state);
+        const t = performance.now();
+        const result = defaultDecisions(tick, seat, () => view, state);
+        baselineDecisionMs += performance.now() - t;
+        return result;
     },
 });
 const start = performance.now();
 try {
     while (!baseline.ended && baseline.tick < 2400 && !Object.values(groups).every((x) => x.length >= 24)) {
+        const tick = baseline.tick,
+            t = performance.now();
+        baselineDecisionMs = 0;
         baseline.step();
+        overheadByTick.set(tick, Math.max(0, performance.now() - t - baselineDecisionMs));
     }
 } finally {
     baseline.close();
@@ -73,10 +82,17 @@ for (const [name, g] of Object.entries(groups)) {
     if (!g.length) {
         continue;
     }
+    console.log(
+        JSON.stringify({
+            group: name,
+            authorityAndSnapshot: measure(g.map((slice) => overheadByTick.get(slice[0].tick) || 0)),
+        }),
+    );
     for (const [mode, make] of modes) {
         const controller = make(),
             times = [],
             totals = [],
+            pairedEstimate = [],
             next = Array(4).fill(null);
         for (let rep = 0; rep < 3; rep++) {
             for (const slice of g) {
@@ -87,10 +103,20 @@ for (const [name, g] of Object.entries(groups)) {
                     next[seat] = out.memory;
                     times.push(performance.now() - begin);
                 }
-                totals.push(performance.now() - t);
+                const elapsed = performance.now() - t;
+                totals.push(elapsed);
+                pairedEstimate.push(elapsed + (overheadByTick.get(slice[0].tick) || 0));
             }
         }
-        console.log(JSON.stringify({ group: name, mode, sameFourSeats: measure(totals), oneSeat: measure(times) }));
+        console.log(
+            JSON.stringify({
+                group: name,
+                mode,
+                sameFourSeats: measure(totals),
+                pairedSnapshotAuthorityEstimate: measure(pairedEstimate),
+                oneSeat: measure(times),
+            }),
+        );
     }
     const descriptor = [],
         raster = [],
@@ -99,8 +125,7 @@ for (const [name, g] of Object.entries(groups)) {
     for (const slice of g) {
         for (const { view, state } of slice) {
             let t = performance.now();
-            const obs = ContentSpace.observe(view, state);
-            ContentSpace.choices(view, state, obs);
+            ContentSpace.prepare(view, state);
             descriptor.push(performance.now() - t);
             t = performance.now();
             SemanticRaster.observe(view);

@@ -462,6 +462,7 @@ function contextualDescriptors(view, ctx, spatial, legal, memory = {}) {
     const rows = [];
     const current = phase === 'field' && h ? regionAt(h.x, h.y) : null;
     const idx = (name) => SPATIAL_FIELDS.indexOf(name);
+    const enabledTargets = new Set(legal.map((row) => row.targetKey));
     for (const [i, region] of REGIONS.entries()) {
         const key = 'region:' + region.id;
         const remembered =
@@ -510,9 +511,7 @@ function contextualDescriptors(view, ctx, spatial, legal, memory = {}) {
             const materials = new Set(localLoot.map((r) => r.content).filter(Boolean));
             for (const target of materials) {
                 const quantity = localLoot.filter((r) => r.content === target).length;
-                const omitted = localLoot.filter(
-                    (r) => r.content === target && !legal.some((a) => a.targetKey === r.key),
-                ).length;
+                const omitted = localLoot.filter((r) => r.content === target && !enabledTargets.has(r.key)).length;
                 rows.push(
                     token(
                         'visible-loot:' + region.id + ':' + target,
@@ -717,12 +716,21 @@ export class ContentSpace {
         return encode(catalogRows(catalog, inventory));
     }
 
+    static prepare(view, state, memory = {}) {
+        const { spatial, legal } = WorldPolicySpace.prepareRagged(view, state);
+        const observation = this.#observe(view, memory, spatial, legal);
+        return { observation, rows: this.#mapChoices(observation, legal) };
+    }
+
     static observe(view, state, memory = {}) {
+        const { spatial, legal } = WorldPolicySpace.prepareRagged(view, state);
+        return this.#observe(view, memory, spatial, legal);
+    }
+
+    static #observe(view, memory, spatial, legal) {
         const ctx = ownContext(view);
         const { p } = ctx;
-        const curated = WorldPolicySpace.spatial(view);
-        const spatial = WorldPolicySpace.spatial(view, { ragged: true });
-        const legal = WorldPolicySpace.choices(view, state, curated);
+        const enabledTargets = new Set(legal.map((row) => row.targetKey));
         const equippedWeapon = ITEMS.find((item) => item.slot === 'weapon' && item.weapon === p.weapon)?.id;
         const catalog = {
             items: ITEMS.map((item) => ({
@@ -758,7 +766,7 @@ export class ContentSpace {
                     key,
                     'entity',
                     'interaction',
-                    { observed: 1, known: 1, enabled: Number(legal.some((r) => r.targetKey === key)) },
+                    { observed: 1, known: 1, enabled: Number(enabledTargets.has(key)) },
                     null,
                     spatial.contentLinks[i] ?? null,
                     t,
@@ -773,15 +781,18 @@ export class ContentSpace {
             }
         }
         for (const item of rows.filter((r) => r.kind === 'item')) {
-            item.fields.enabled = Number(legal.some((r) => r.targetKey === item.key));
+            item.fields.enabled = Number(enabledTargets.has(item.key));
         }
         return { ...encode(rows), self: coreTensor(view, ctx, memory) };
     }
 
     /** Current engine adapter only; synthetic catalog descriptors do not create authority permissions. */
     static choices(view, state, observation = ContentSpace.observe(view, state)) {
-        const curated = WorldPolicySpace.spatial(view);
-        const legal = WorldPolicySpace.choices(view, state, curated);
+        const { legal } = WorldPolicySpace.prepareRagged(view, state);
+        return this.#mapChoices(observation, legal);
+    }
+
+    static #mapChoices(observation, legal) {
         const index = new Map(observation.keys.map((k, i) => [k, i]));
         return legal.map((row) => {
             const [intent, , direction, button, , variant] = row.factors;

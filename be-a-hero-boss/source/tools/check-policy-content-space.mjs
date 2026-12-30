@@ -90,6 +90,17 @@ assert.ok(!removed.keys.includes('item:cap'));
 assert.ok(!removed.keys.includes('effect:cap:guard'));
 assert.deepEqual(token(removed, 'item:sword'), token(base, 'item:sword'));
 assert.deepEqual(linksOf(removed, 'item:sword'), linksOf(base, 'item:sword'));
+const expandedItems = Space.describeCatalog(
+    {
+        ...expanded,
+        items: [
+            ...expanded.items,
+            ...Array.from({ length: 20 }, (_, i) => item('extra-' + i, 'head', 'guard', [2], { ore: 1 })),
+        ],
+    },
+    inventory,
+);
+assert.equal(expandedItems.keys.filter((k) => k.startsWith('item:')).length, 23);
 assert.throws(
     () => Space.describeCatalog({ ...catalog, items: [...catalog.items, catalog.items[0]] }, inventory),
     /Duplicate/,
@@ -103,16 +114,30 @@ const ids = seats.map((s) => s.id);
 const validator = createMatch({ matchId: 'content-schema', ids });
 const open = (matchId) => createSessionHost({ matchId, seats });
 const validate = (v, memory = {}) => {
-    const obs = Space.observe(v, v.state, memory);
-    const rows = Space.choices(v, v.state, obs);
+    const { observation: obs, rows } = Space.prepare(v, v.state, memory);
+    assert.deepEqual(Space.observe(v, v.state, memory), obs);
+    assert.deepEqual(Space.choices(v, v.state, obs), rows);
     const existing = WorldPolicySpace.choices(v, v.state, WorldPolicySpace.spatial(v));
     assert.equal(obs.self.length, 68);
     assert.equal(obs.tokens.length, obs.keys.length * 96);
     assert.equal(obs.links.length, obs.keys.length * 2);
     assert.equal(obs.mask.length, obs.keys.length);
     assert.ok(obs.tokens.every(Number.isFinite) && obs.self.every(Number.isFinite));
-    assert.equal(rows.length, existing.length);
-    for (const [i, row] of rows.entries()) {
+    const signature = (row) =>
+        JSON.stringify([
+            row.intent ?? row.factors[0],
+            row.targetKey,
+            row.direction ?? row.factors[2],
+            row.variant ?? row.factors[5],
+            row.durationTicks,
+            row.command,
+        ]);
+    const rowSignatures = new Set(rows.map(signature));
+    assert.ok(
+        existing.every((row) => rowSignatures.has(signature(row))),
+        'all curated authority decisions remain reachable',
+    );
+    for (const row of rows) {
         assert.equal(obs.keys[row.targetIndex], row.targetKey);
         if (row.abilityIndex >= 0) {
             assert.equal(obs.keys[row.abilityIndex], row.abilityKey);
@@ -120,8 +145,7 @@ const validate = (v, memory = {}) => {
         if (row.command) {
             assert.ok(validator.accepts(row.command));
         }
-        assert.deepEqual(row.command, existing[i].command);
-        assert.equal(row.durationTicks, existing[i].durationTicks);
+
         assert.notEqual(row.command?.type, 'challenge');
     }
     for (const key of obs.keys) {
@@ -154,7 +178,7 @@ try {
     Object.assign(h, { x: 560, y: 1350 });
     const wolf = world.hunt.monsters.find((m) => m.kind === 'wolf');
     world.hunt.monsters = [{ ...wolf, x: h.x, y: h.y - 80, hp: 200, state: 'idle' }];
-    world.hunt.drops = Array.from({ length: 32 }, (_, i) => ({
+    world.hunt.drops = Array.from({ length: 54 }, (_, i) => ({
         id: 500 + i,
         x: h.x + i,
         y: h.y - 40,
@@ -164,9 +188,11 @@ try {
     const dense = validate(fieldView);
     assert.equal(
         dense.obs.keys.filter((k) => k.startsWith('drop:')).length,
-        32,
+        54,
         'ragged descriptors preserve all visible drops',
     );
+    assert.equal(new Set(dense.rows.filter((r) => r.intent === INTENT.pickup).map((r) => r.targetKey)).size, 54);
+    assert.ok(dense.rows.some((r) => r.targetKey === 'drop:553' && r.intent === INTENT.pickup));
     assert.deepEqual(linksOf(dense.obs, 'monster:' + wolf.id), [null, 'resource:fang']);
     assert.deepEqual(linksOf(dense.obs, 'drop:500'), [null, 'resource:shard']);
     assert.ok(dense.rows.some((r) => r.targetKey === 'monster:' + wolf.id && r.abilityKey === 'ability:light'));

@@ -1,6 +1,6 @@
 import { deterministicMath as M } from '../../../vendor/gamekit/deterministic.js';
 import { canEquip, BOSS_ATTACKS } from '../core.js';
-import { closest, distance, toward, waypoint } from '../field-route.js';
+import { closest, distance, toward, waypoint, FieldRoutePlan } from '../field-route.js';
 import { ITEMS, gearStats, isEquipped, levelOf, price, ready } from '../gear.js';
 import { HUNT_TYPES } from '../hunt.js';
 import { POWERS } from '../offerings.js';
@@ -432,13 +432,19 @@ export class WorldPolicySpace {
     /** Research adapter: same visibility encoding, independent of gear schema.
      * Ragged mode includes every publicly visible/local/map entity; ordinary
      * V3.1's curated actor rows and behavior remain unchanged. */
+    static #spatialRefs(view, ctx, ragged) {
+        const perception = fieldPerception(ctx);
+        return ragged && perception
+            ? [...perception.monsters, ...perception.rivals, ...perception.drops]
+            : visibleRefs(view, ctx, perception);
+    }
+
     static spatial(view, { ragged = false } = {}) {
         const ctx = context(view);
-        const perception = fieldPerception(ctx);
-        const refs =
-            ragged && perception
-                ? [...perception.monsters, ...perception.rivals, ...perception.drops]
-                : visibleRefs(view, ctx, perception);
+        return this.#writeSpatial(view, ctx, this.#spatialRefs(view, ctx, ragged), ragged);
+    }
+
+    static #writeSpatial(view, ctx, refs, ragged) {
         const count = ragged ? refs.length : WorldPolicySpace.entityCount;
         const mask = new Uint8Array(count);
         const entities = new Float32Array(count * WorldPolicySpace.entityWidth);
@@ -490,19 +496,38 @@ export class WorldPolicySpace {
 
     static choices(view, state, observation = WorldPolicySpace.observe(view, state)) {
         const ctx = context(view);
-        const { world, p, phase, hero: h, walk } = ctx;
         const refs = visibleRefs(view, ctx);
         if (refs.some((r, i) => r.key !== observation.keys[i])) {
             throw new Error('Stale observation entity pointers');
         }
+        return this.#enumerate(view, state, ctx, refs, false);
+    }
+
+    // Explicit per-call preparation: never cache a view or raw world reference.
+    static prepareRagged(view, state) {
+        const ctx = context(view);
+        const refs = this.#spatialRefs(view, ctx, true);
+        return {
+            spatial: this.#writeSpatial(view, ctx, refs, true),
+            legal: this.#enumerate(view, state, ctx, refs, true),
+        };
+    }
+
+    static #enumerate(view, state, ctx, refs, ragged) {
+        const { world, p, phase, hero: h, walk } = ctx;
         const rows = [];
-        const add = (intent, target, command, { move = 0, button = 0, duration = 0, variant = 0, key = null } = {}) => {
-            const pointer = target < WorldPolicySpace.entityCount;
+        const add = (
+            intent,
+            target,
+            command,
+            { move = 0, button = 0, duration = 0, variant = 0, key = null, entity = false } = {},
+        ) => {
+            const pointer = ragged ? entity : target < WorldPolicySpace.entityCount;
             const targetKey = pointer
                 ? refs[target].key
                 : (key ?? (target === TARGET.none ? 'none' : 'target:' + target));
             rows.push({
-                factors: [intent, target, move, button, duration, variant],
+                factors: [intent, ragged ? targetKey : target, move, button, duration, variant],
                 entity: pointer ? target : undefined,
                 entityIndex: pointer ? target : undefined,
                 targetKey,
@@ -510,15 +535,15 @@ export class WorldPolicySpace {
                 command,
             });
         };
-        const navigation = (intent, target, cmd, key = null) => {
+        const navigation = (intent, target, cmd, key = null, entity = false) => {
             for (let duration = 0; duration < DURATIONS.length; duration++) {
-                add(intent, target, cmd, { duration, key });
+                add(intent, target, cmd, { duration, key, entity });
             }
         };
         const gear = (intent, item, i) =>
             add(
                 INTENT[intent],
-                TARGET.itemBase + i,
+                ragged ? TARGET.none : TARGET.itemBase + i,
                 {
                     type: 'world',
                     intent,
@@ -586,25 +611,27 @@ export class WorldPolicySpace {
             );
         }
         if (phase === 'field' && h) {
+            const plan = ragged ? new FieldRoutePlan(h, world.open) : null;
+            const route = (goal) => (plan ? input(toward(h, plan.waypoint(goal))) : fieldRoute(h, goal, world.open));
             const gate = returnGate(h) ?? closest(h, GATES);
             navigation(
                 INTENT.return,
                 TARGET.gate,
-                returnGate(h) ? input({}) : fieldRoute(h, gate, world.open),
+                returnGate(h) ? input({}) : route(gate),
                 'field:gate:' + gate.region,
             );
             if (world.open.treasure && !world.open.claimed) {
                 if (nearbyField(h, world.open) === 'treasure') {
                     add(INTENT.interact, TARGET.chest, { type: 'world', intent: 'interact' }, { key: 'field:chest' });
                 } else {
-                    navigation(INTENT.travel, TARGET.chest, fieldRoute(h, CHEST, world.open), 'field:chest');
+                    navigation(INTENT.travel, TARGET.chest, route(CHEST), 'field:chest');
                 }
             }
             for (const [i, r] of refs.entries()) {
                 if (r.category === 'monster' || r.category === 'map-monster') {
-                    navigation(INTENT.hunt, i, fieldRoute(h, r, world.open));
+                    navigation(INTENT.hunt, i, route(r), null, true);
                 } else if (r.category === 'drop' || r.category === 'map-drop') {
-                    navigation(INTENT.pickup, i, distance(h, r) < 30 ? input({}) : fieldRoute(h, r, world.open));
+                    navigation(INTENT.pickup, i, distance(h, r) < 30 ? input({}) : route(r), null, true);
                 }
             }
         }
@@ -635,7 +662,7 @@ export class WorldPolicySpace {
                         // Held directional/charge input can be a short learned macro; edge presses are per tick.
                         const count = button === 0 ? DURATIONS.length : 1;
                         for (let duration = 0; duration < count; duration++) {
-                            add(INTENT.combat, i, cmd, { move, button, duration });
+                            add(INTENT.combat, i, cmd, { move, button, duration, entity: r !== null });
                         }
                     }
                 }

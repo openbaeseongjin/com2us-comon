@@ -1,6 +1,7 @@
 import { PolicyGraph } from './recurrent.js';
 import { PolicyNetwork, PolicyRandom } from './network.js';
 import { ContentSpace } from './content-space.js';
+import { QuantizedDense } from './quantized-dense.js';
 
 const VERSION = 1;
 const ARCHITECTURE = 'ragged-content-gru';
@@ -11,6 +12,88 @@ const DEFAULT_SPATIAL_IDS = ['global', 'local'].flatMap((scope) => [
 ]);
 const sortedKeys = (keys) =>
     [...keys].sort((a, b) => (a === b ? 0 : a === null ? -1 : b === null ? 1 : a < b ? -1 : 1));
+
+// Module-private inference entry point. Mutable training models always run
+// the reference graph, never a cache of stale embeddings.
+const CACHED_FORWARD = Symbol('content-inference');
+
+class EmbeddingCache {
+    #entries = new Map();
+    #hits = 0;
+    #misses = 0;
+    #evictions = 0;
+    #collisions = 0;
+
+    constructor(limit) {
+        this.limit = limit;
+    }
+
+    read(parts, compute) {
+        // Hash IEEE-754 bit patterns, not descriptor keys. The collision
+        // check compares all words, including +0/-0; hashes are not identity.
+        const words = parts.map((part) => new Uint32Array(part.buffer, part.byteOffset, part.length));
+        let hash = 2166136261,
+            length = 0;
+        for (const part of words) {
+            length += part.length;
+            for (let i = 0; i < part.length; i++) {
+                hash = Math.imul(hash ^ part[i], 16777619) >>> 0;
+                hash = (hash ^ (hash >>> 16)) >>> 0;
+            }
+        }
+        const entry = this.#entries.get(hash);
+        if (entry && entry.key.length === length) {
+            let offset = 0,
+                equal = true;
+            for (const part of words) {
+                for (let i = 0; i < part.length; i++, offset++) {
+                    if (part[i] !== entry.key[offset]) {
+                        equal = false;
+                        break;
+                    }
+                }
+                if (!equal) {
+                    break;
+                }
+            }
+            if (equal) {
+                this.#hits++;
+                return entry.value;
+            }
+        }
+        this.#misses++;
+        const value = compute();
+        const key = new Uint32Array(length);
+        let offset = 0;
+        for (const part of words) {
+            key.set(part, offset);
+            offset += part.length;
+        }
+        if (entry) {
+            this.#collisions++;
+        } else if (this.#entries.size >= this.limit) {
+            this.#entries.delete(this.#entries.keys().next().value);
+            this.#evictions++;
+        }
+        this.#entries.set(hash, { key, value });
+        return value;
+    }
+
+    stats() {
+        let bytes = 0;
+        for (const entry of this.#entries.values()) {
+            bytes += entry.key.byteLength + entry.value.byteLength;
+        }
+        return {
+            entries: this.#entries.size,
+            bytes,
+            hits: this.#hits,
+            misses: this.#misses,
+            evictions: this.#evictions,
+            collisions: this.#collisions,
+        };
+    }
+}
 
 /**
  * Content descriptors are an unordered visible set. Identities are used only
@@ -173,7 +256,7 @@ export class ContentPolicy {
         return new Float32Array(this.hiddenSize);
     }
 
-    #encode(observation, hidden, graph) {
+    #encode(observation, hidden, graph, cache = null) {
         const { selfFeatureIds, descriptorFeatureIds, spatialFeatureIds, entityWidth } = this.schema;
         const { self, tokens, mask, keys, links } = observation;
         const width = descriptorFeatureIds.length;
@@ -210,13 +293,12 @@ export class ContentPolicy {
             if (!row.every(Number.isFinite)) {
                 throw new Error('Non-finite visible descriptor');
             }
-            base.set(
-                key,
+            const encodeRow = () =>
                 graph.activate(
                     graph.dense(graph.activate(graph.dense(graph.leaf(row), e.entity1), 'softsign'), e.entity2),
                     'softsign',
-                ),
-            );
+                );
+            base.set(key, cache ? graph.leaf(cache.base.read([row], () => encodeRow().data)) : encodeRow());
             source.set(key, i);
         }
         const zero = graph.leaf(new Float32Array(entityWidth));
@@ -231,8 +313,18 @@ export class ContentPolicy {
         for (const key of sortedKeys(base.keys())) {
             const index = source.get(key),
                 row = base.get(key);
-            const linked = graph.concat(graph.concat(row, gather(links[index * 2])), gather(links[index * 2 + 1]));
-            rows.set(key, graph.add(row, graph.activate(graph.dense(linked, e.relation), 'softsign')));
+            const owner = gather(links[index * 2]),
+                target = gather(links[index * 2 + 1]);
+            const encodeRelation = () => {
+                const linked = graph.concat(graph.concat(row, owner), target);
+                return graph.add(row, graph.activate(graph.dense(linked, e.relation), 'softsign'));
+            };
+            rows.set(
+                key,
+                cache
+                    ? graph.leaf(cache.relation.read([row.data, owner.data, target.data], () => encodeRelation().data))
+                    : encodeRelation(),
+            );
         }
         const pooled = graph.attention(graph.dense(own, e.attention), [...rows.values()]);
         const fused = graph.concat(graph.concat(own, pooled), graph.leaf(spatial));
@@ -249,11 +341,25 @@ export class ContentPolicy {
     }
 
     forward(observation, hidden = this.initialHidden()) {
+        return this[CACHED_FORWARD](observation, hidden, null);
+    }
+
+    // Research-only alternate dense arithmetic. No descriptor cache and
+    // explicitly excluded from gradientSequence and controller deployment.
+    forwardWithDense(observation, hidden, backend) {
+        if (hidden.length !== this.hiddenSize || !hidden.every(Number.isFinite) || !backend) {
+            throw new Error('Invalid experimental dense inference');
+        }
+        const graph = new PolicyGraph(this.weights, null, backend);
+        return this.#encode(observation, graph.leaf(hidden), graph);
+    }
+
+    [CACHED_FORWARD](observation, hidden, cache, backend = null) {
         if (hidden.length !== this.hiddenSize || !hidden.every(Number.isFinite)) {
             throw new Error('Invalid content recurrent state');
         }
-        const graph = new PolicyGraph(this.weights);
-        return this.#encode(observation, graph.leaf(hidden), graph);
+        const graph = new PolicyGraph(this.weights, null, backend);
+        return this.#encode(observation, graph.leaf(hidden), graph, cache);
     }
 
     static factors(row) {
@@ -433,5 +539,81 @@ export class ContentPolicy {
             }
         }
         return next;
+    }
+}
+
+/** Immutable-by-ownership inference session; no public weight/graph references.
+ * Cached bytes are derived scratch state, never authoritative or serialized.
+ * Instantiate a new session for every deployed model version. */
+export class ContentPolicyInference {
+    #model;
+    #cache;
+    #quantized;
+    #contexts = new WeakMap();
+
+    constructor(manifest, { cacheEntries = 1024, quantized = null, quantBackend = 'auto' } = {}) {
+        if (!Number.isSafeInteger(cacheEntries) || cacheEntries < 0 || cacheEntries > 8192) {
+            throw new Error('Invalid descriptor cache capacity');
+        }
+        if (quantized) {
+            if (
+                manifest.weights !== undefined ||
+                manifest.version !== VERSION ||
+                manifest.architecture !== ARCHITECTURE
+            ) {
+                throw new Error('Quantized inference requires policy metadata, not duplicate FP32 weights');
+            }
+            this.#model = new ContentPolicy(manifest);
+            this.#quantized = QuantizedDense.from(this.#model, quantized, { backend: quantBackend });
+            // The sealed backend owns all dense bytes and retained embeddings.
+            // Do not keep the layout constructor's temporary FP32 parameter array.
+            this.#model.weights = new Float32Array(0);
+        } else {
+            this.#model = ContentPolicy.from(manifest);
+        }
+        this.#cache = cacheEntries
+            ? { base: new EmbeddingCache(cacheEntries), relation: new EmbeddingCache(cacheEntries) }
+            : null;
+        this.hiddenSize = this.#model.hiddenSize;
+        this.schema = Object.freeze({
+            ...this.#model.schema,
+            selfFeatureIds: Object.freeze([...this.#model.schema.selfFeatureIds]),
+            descriptorFeatureIds: Object.freeze([...this.#model.schema.descriptorFeatureIds]),
+            spatialFeatureIds: Object.freeze([...this.#model.schema.spatialFeatureIds]),
+        });
+        Object.freeze(this);
+    }
+
+    forward(observation, hidden = this.#model.initialHidden()) {
+        const internal = this.#model[CACHED_FORWARD](observation, hidden, this.#cache, this.#quantized);
+        const context = Object.freeze({ nextHidden: new Float32Array(internal.nextHidden), value: internal.value });
+        this.#contexts.set(context, internal);
+        return context;
+    }
+
+    select(context, candidates, uniforms, greedy = false) {
+        const internal = this.#contexts.get(context);
+        if (!internal) {
+            throw new Error('Inference context belongs to another model');
+        }
+        return this.#model.select(internal, candidates, uniforms, greedy);
+    }
+
+    evaluate(context, candidates, factors) {
+        const internal = this.#contexts.get(context);
+        if (!internal) {
+            throw new Error('Inference context belongs to another model');
+        }
+        return this.#model.evaluate(internal, candidates, factors);
+    }
+
+    quantizationStats() {
+        return this.#quantized
+            ? { backend: this.#quantized.backend, storage: { ...this.#quantized.storage }, ...this.#quantized.stats() }
+            : null;
+    }
+
+    cacheStats() {
+        return this.#cache ? { base: this.#cache.base.stats(), relation: this.#cache.relation.stats() } : null;
     }
 }

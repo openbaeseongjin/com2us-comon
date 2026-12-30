@@ -15,40 +15,65 @@ function clear(a, b, open) {
     );
 }
 const routes = new Map();
-export function waypoint(h, goal, open) {
-    if (clear(h, goal, open)) {
-        return goal;
+export class FieldRoutePlan {
+    #hero;
+    #open;
+    #origins;
+    constructor(hero, open) {
+        this.#hero = hero;
+        this.#open = open;
     }
-    if (!routes.has(open.shortcut)) {
-        routes.set(
-            open.shortcut,
-            corners.map((a) => corners.map((b) => (clear(a, b, open) ? distance(a, b) : Infinity))),
-        );
-        const d = routes.get(open.shortcut);
-        for (let k = 0; k < d.length; k++) {
-            for (let i = 0; i < d.length; i++) {
-                for (let j = 0; j < d.length; j++) {
-                    d[i][j] = Math.min(d[i][j], d[i][k] + d[k][j]);
+    waypoint(goal) {
+        const h = this.#hero;
+        const open = this.#open;
+        if (clear(h, goal, open)) {
+            return goal;
+        }
+        if (!routes.has(open.shortcut)) {
+            routes.set(
+                open.shortcut,
+                corners.map((a) => corners.map((b) => (clear(a, b, open) ? distance(a, b) : Infinity))),
+            );
+            const d = routes.get(open.shortcut);
+            for (let k = 0; k < d.length; k++) {
+                for (let i = 0; i < d.length; i++) {
+                    for (let j = 0; j < d.length; j++) {
+                        d[i][j] = Math.min(d[i][j], d[i][k] + d[k][j]);
+                    }
                 }
             }
         }
-    }
-    const graph = routes.get(open.shortcut);
-    const ends = corners.map((c) => (clear(c, goal, open) ? distance(c, goal) : Infinity));
-    let best = Infinity,
-        next = goal;
-    for (const [i, c] of corners.entries()) {
-        if (distance(h, c) < 9 || !clear(h, c, open)) {
-            continue;
+        const graph = routes.get(open.shortcut);
+        const ends = corners.map((c) => (clear(c, goal, open) ? distance(c, goal) : Infinity));
+        let best = Infinity,
+            next = goal;
+        this.#origins ??= corners.map((c) => {
+            const d = distance(h, c);
+            return d < 9 || !clear(h, c, open) ? Infinity : d;
+        });
+        for (const [i, c] of corners.entries()) {
+            const d = this.#origins[i];
+            if (!Number.isFinite(d)) {
+                continue;
+            }
+            let tail = Infinity;
+            for (let j = 0; j < ends.length; j++) {
+                tail = Math.min(tail, graph[i][j] + ends[j]);
+            }
+            const cost = d + tail;
+            if (cost < best) {
+                best = cost;
+                next = c;
+            }
         }
-        const cost = distance(h, c) + Math.min(...graph[i].map((d, j) => d + ends[j]));
-        if (cost < best) {
-            best = cost;
-            next = c;
-        }
+        return next;
     }
-    return next;
 }
+
+export function waypoint(h, goal, open) {
+    return new FieldRoutePlan(h, open).waypoint(goal);
+}
+
 export function toward(h, goal) {
     const d = distance(h, goal);
     return d < 6 ? {} : { moveX: (goal.x - h.x) / d, moveY: (goal.y - h.y) / d };

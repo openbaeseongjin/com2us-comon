@@ -6,8 +6,12 @@ const VERSION = 3;
 // Differentiable fixed-order vector operations. The inference graph does not
 // retain a tape; the exact same operations record gradients during learning.
 export class PolicyGraph {
-    constructor(weights, gradient = null) {
+    constructor(weights, gradient = null, denseBackend = null) {
+        if (gradient && denseBackend) {
+            throw new Error('Experimental dense backend cannot alter training gradients');
+        }
         this.weights = weights;
+        this.denseBackend = denseBackend;
         this.gradient = gradient;
         this.tape = gradient ? [] : null;
     }
@@ -25,6 +29,10 @@ export class PolicyGraph {
     }
 
     dense(x, layer) {
+        this.denseBackend?.observe?.(x.data, layer);
+        if (this.denseBackend?.dense) {
+            return this.leaf(this.denseBackend.dense(x.data, layer, this.weights));
+        }
         const { input, output, offset, bias } = layer;
         const w = this.weights,
             data = new Float32Array(output);
@@ -115,6 +123,9 @@ export class PolicyGraph {
     }
 
     embedding(layer, index) {
+        if (this.denseBackend?.embedding) {
+            return this.leaf(this.denseBackend.embedding(layer, index));
+        }
         const begin = layer.offset + index * layer.width,
             data = this.weights.subarray(begin, begin + layer.width);
         return this.op(data, (grad) => {
