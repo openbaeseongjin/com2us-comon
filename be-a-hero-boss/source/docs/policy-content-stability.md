@@ -26,7 +26,7 @@ these are research-only V4 candidate changes.
 | item/resource/ability token | generic kind, capability, ownership, availability, current cost and effect relation | any number of items/materials/slots/abilities |
 | landmark token | semantic role and relative position, reachable/locked | varying regions, entrances, interactables |
 | action | conditional legal intent/pointer/direction/button/duration/variant | per-snapshot candidate count and stable target key |
-| map spatial | validity/obstacle/self/rival/hostile/resource/portal/interact/current warning origin and target | current world geometry, count and position |
+| map spatial | validity/obstacle/self/rival/hostile/resource/portal/interact/current warning origin, target and area | current world geometry, count and position |
 
 Use a shared fixed-width token encoder, relation by semantic owner/target key
 and dynamic pointer logits. Content identifiers are lookup keys, not learned
@@ -51,7 +51,7 @@ if added use meaningful additive channel/version surgery, not reinterpret
 blocked or valid. Multiple resources and hostiles in one cell are composited
 bounded occupancy; exact target identity and counts stay in dynamic tokens.
 
-Separate 3×3 depthwise-separable stride-2 filters, 10→16→32, followed by masked
+Initial 10-channel standalone measured prototype: separate 3×3 depthwise-separable stride-2 filters, 10→16→32, followed by masked
 mean/max gives 64 values per raster. 954 params/raster, 465,172 MAC combined.
 No giant rendered RGB frames, no art palette as policy semantics. Cell
 translation +4 cells inside bounds exactly shifts final map by one cell;
@@ -130,3 +130,19 @@ Conservative max-coverage rasterization might trade misses for overblocking;
 measure if needed instead of assuming. Keep the 56/48 default research
 candidate for now; choose actual learning/throughput results before
 shipping either shape.
+
+
+## Stable warning-area channel
+
+Add a single semantic channel for present visible telegraph footprint,
+not a per-monster/per-attack channel. Current actual attack spec/committed
+actor state rasterizes visible sector/capsule/circle/cross/wave ring:
+pattern is stable mechanic, not content ID. Field global minimap remains
+generic marker only, including no off-screen warning footprint; local
+warning geometry is only extracted for current visible actors (220wu and
+wall LOS). Arena publicly visible committed warning footprint encoded
+in global and local. This is an observation of the warning, not a physics
+collision substitute or a future RNG oracle. Actual natural field and
+castle warning snapshots produced 125 and 290 local warning-area cells,
+respectively. Previous 10-channel performance experiments remain explicitly
+labelled initial version; integrated 11-channel cost measured separately.

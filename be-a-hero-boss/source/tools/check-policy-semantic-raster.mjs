@@ -10,6 +10,7 @@ const channels = Raster.channels,
 const channel = (r, name) => r.data.filter((_, i) => i % c === channels.indexOf(name));
 const idleIds = ['a', 'b', 'c', 'd'];
 const examples = new Map();
+const warningExamples = new Map();
 const game = createSessionHost({
     matchId: 'policy-raster-natural',
     seats: idleIds.map((id) => ({ id, source: 'ai' })),
@@ -19,11 +20,23 @@ const game = createSessionHost({
         if (!examples.has(phase)) {
             examples.set(phase, view);
         }
+        if (!warningExamples.has(phase) && ['field', 'castle', 'shadow'].includes(phase) && tick % 3 === 0) {
+            const sc = Raster.scene(view);
+            if (sc.localWarnings?.length) {
+                warningExamples.set(phase, view);
+            }
+        }
         return defaultDecisions(tick, seat, () => view, state);
     },
 });
 try {
-    while (!game.ended && game.tick < 2400 && !['village', 'field', 'castle', 'shadow'].every((p) => examples.has(p))) {
+    while (
+        !game.ended &&
+        game.tick < 2400 &&
+        (!['village', 'field', 'castle', 'shadow'].every((p) => examples.has(p)) ||
+            !warningExamples.has('field') ||
+            !warningExamples.has('castle'))
+    ) {
         game.step();
     }
 } finally {
@@ -63,6 +76,16 @@ for (const [phase, view] of examples) {
             (performance.now() - start) / 40,
         );
     }
+}
+for (const phase of ['field', 'castle']) {
+    assert.ok(warningExamples.has(phase), 'Natural visible warning not observed: ' + phase);
+    const r = Raster.observe(warningExamples.get(phase));
+    const covered = channel(r.local, 'warning-area').reduce((a, b) => a + b, 0);
+    assert.ok(covered > 0);
+    if (phase === 'field') {
+        assert.ok(channel(r.global, 'warning-area').every((x) => x === 0));
+    }
+    console.log(phase, 'actual visible warning area local cells', covered);
 }
 const field = examples.get('field');
 const base = Raster.observe(field);

@@ -1,4 +1,5 @@
-import { ARENA } from '../core.js';
+import { ARENA, BOSS_ATTACKS } from '../core.js';
+import { SHADOW_ATTACKS, attackSpec } from '../shadow-combat.js';
 import { Village, LANDMARKS, EXITS } from '../village.js';
 import { WALLS, REGIONS, GATES, CHEST, hasLine } from '../world-map.js';
 
@@ -13,6 +14,7 @@ const channels = Object.freeze([
     'interact',
     'warning-origin',
     'warning-target',
+    'warning-area',
 ]);
 const index = Object.freeze(Object.fromEntries(channels.map((v, i) => [v, i])));
 const phaseBounds = (width, height) => ({ left: 0, top: 0, right: width, bottom: height });
@@ -26,7 +28,7 @@ export class SemanticRaster {
     static localShape = Object.freeze([48, 48]);
     static localCell = 10;
     /** Fixed tensor geometry and semantic IDs, variable actual map geometry and entity count. */
-    static paint(scene, { width, height, cellX, cellY, left, top, points }) {
+    static paint(scene, { width, height, cellX, cellY, left, top, points, warnings = [] }) {
         const data = new Float32Array(width * height * channels.length);
         const mask = new Uint8Array(width * height);
         const bounds = scene.bounds;
@@ -46,6 +48,7 @@ export class SemanticRaster {
                     scene.circles.some((c) => (x - c.x) ** 2 + (y - c.y) ** 2 <= c.radius ** 2) ||
                     (scene.arena && (x - scene.arena.x) ** 2 + (y - scene.arena.y) ** 2 > scene.arena.radius ** 2);
                 data[base + index.blocked] = Number(!!blocked);
+                data[base + index['warning-area']] = Number(warnings.some((shape) => this.#covers(shape, x, y)));
             }
         }
         for (const p of points) {
@@ -93,6 +96,15 @@ export class SemanticRaster {
                     ['self', 'portal', 'interact'].includes(v.kind) ||
                     ((v.x - hero.x) ** 2 + (v.y - hero.y) ** 2 <= 220 ** 2 && hasLine(hero, v, world.open)),
             );
+            const localWarnings = [];
+            for (const monster of world.hunt.monsters.filter(alive)) {
+                if (
+                    (monster.x - hero.x) ** 2 + (monster.y - hero.y) ** 2 <= 220 ** 2 &&
+                    hasLine(hero, monster, world.open)
+                ) {
+                    this.#warn(localWarnings, monster, { radius: monster.range, halfAngle: monster.halfAngle }, true);
+                }
+            }
             return {
                 bounds,
                 walls: WALLS.filter((w) => w.kind !== 'seal' || !world.open.shortcut),
@@ -101,6 +113,8 @@ export class SemanticRaster {
                 hero,
                 points,
                 local,
+                warnings: [],
+                localWarnings,
             };
         }
         if (p.place === 'castle' || p.place === 'shadow') {
@@ -108,8 +122,10 @@ export class SemanticRaster {
             const hero = p.place === 'castle' ? arena?.hero : arena?.shadows?.find((s) => s.id === view.id);
             if (hero && arena) {
                 const points = [point('self', hero)];
+                const warnings = [];
                 if (alive(arena.boss)) {
                     this.#arenaActor(points, arena.boss, 'hostile');
+                    this.#warn(warnings, arena.boss, attackSpec(arena.boss, BOSS_ATTACKS));
                 }
                 if (p.place === 'shadow' && alive(arena.hero)) {
                     this.#arenaActor(points, arena.hero, 'rival');
@@ -117,6 +133,7 @@ export class SemanticRaster {
                 for (const actor of arena.shadows ?? []) {
                     if (actor.id !== view.id && alive(actor)) {
                         this.#arenaActor(points, actor, 'rival');
+                        this.#warn(warnings, actor, attackSpec(actor, SHADOW_ATTACKS));
                     }
                 }
                 return {
@@ -127,6 +144,8 @@ export class SemanticRaster {
                     hero,
                     points,
                     local: points,
+                    warnings,
+                    localWarnings: warnings,
                 };
             }
         }
@@ -144,6 +163,68 @@ export class SemanticRaster {
             }
         }
         return { ...geometry, arena: null, hero: walk ?? null, points, local: points };
+    }
+    // Rasterization of *visible telegraphs*, not a hit/collision predictor.
+    // Uses current committed actor pattern, spec and position; no victim choice or
+    // future wave timing. Global field map remains generic dots only.
+    static #warn(out, actor, spec, field = false) {
+        if (!['windup', 'active'].includes(actor.state) || !spec || actor.parried) {
+            return;
+        }
+        const radius = spec.radius || 0;
+        const origin = { x: actor.originX ?? actor.x, y: actor.originY ?? actor.y };
+        const target = { x: actor.targetX, y: actor.targetY };
+        const active = actor.state === 'active';
+        if (actor.pattern === 'rush' && Number.isFinite(target.x) && Number.isFinite(target.y)) {
+            out.push({ shape: 'capsule', a: active && !field ? actor : origin, b: target, radius });
+        } else if (actor.pattern === 'cleave') {
+            out.push({ shape: 'sector', ...origin, angle: actor.angle, halfAngle: spec.halfAngle, radius });
+        } else if (actor.pattern === 'smash' && Number.isFinite(target.x) && Number.isFinite(target.y)) {
+            out.push({ shape: 'circle', ...target, radius });
+        } else if (actor.pattern === 'wave') {
+            const size = actor.variantId === 3 ? (spec.speed * spec.activeMs) / 1000 : 96;
+            out.push(
+                active
+                    ? { shape: 'ring', ...origin, radius: actor.waveRadius, width: radius }
+                    : { shape: 'circle', ...origin, radius: size },
+            );
+        } else if (actor.pattern === 'cross') {
+            for (let i = 0; i < 2; i++) {
+                const angle = actor.angle + (i * Math.PI) / 2,
+                    dx = Math.sin(angle) * spec.length,
+                    dy = -Math.cos(angle) * spec.length;
+                out.push({
+                    shape: 'capsule',
+                    a: { x: origin.x - dx, y: origin.y - dy },
+                    b: { x: origin.x + dx, y: origin.y + dy },
+                    radius,
+                });
+            }
+        }
+    }
+    static #covers(shape, x, y) {
+        const r = shape.radius;
+        if (shape.shape === 'capsule') {
+            const dx = shape.b.x - shape.a.x,
+                dy = shape.b.y - shape.a.y,
+                d = dx * dx + dy * dy;
+            const t = d ? Math.max(0, Math.min(1, ((x - shape.a.x) * dx + (y - shape.a.y) * dy) / d)) : 0;
+            return (x - shape.a.x - t * dx) ** 2 + (y - shape.a.y - t * dy) ** 2 <= r * r;
+        }
+        const dx = x - shape.x,
+            dy = y - shape.y,
+            d = Math.hypot(dx, dy);
+        if (shape.shape === 'ring') {
+            return Math.abs(d - r) <= shape.width;
+        }
+        if (d > r) {
+            return false;
+        }
+        if (shape.shape === 'sector') {
+            const angle = Math.atan2(dx, -dy) - shape.angle;
+            return Math.abs(Math.atan2(Math.sin(angle), Math.cos(angle))) <= shape.halfAngle;
+        }
+        return true;
     }
     static #arenaActor(points, actor, kind) {
         points.push(point(kind, actor));
@@ -170,6 +251,7 @@ export class SemanticRaster {
                 left: b.left,
                 top: b.top,
                 points: scene.points,
+                warnings: scene.warnings,
             }),
             local: this.paint(scene, {
                 width: lw,
@@ -179,6 +261,7 @@ export class SemanticRaster {
                 left: hero.x - (lw * c) / 2,
                 top: hero.y - (lh * c) / 2,
                 points: scene.local,
+                warnings: scene.localWarnings,
             }),
         };
     }
