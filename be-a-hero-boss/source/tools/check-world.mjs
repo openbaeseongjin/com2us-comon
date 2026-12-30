@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { VillagePeers } from '../src/view/village-peers.js';
 import { EXITS } from '../src/sim/village.js';
 import { createMatch } from '../src/sim/match.js';
-import { createSessionHost } from '../src/session/inputs.js';
+import { createSessionHost, defaultDecisions } from '../src/session/inputs.js';
 import { soloSeats } from '../src/session/roster.js';
 import { CHEST, GATES, WALLS, SPAWNS, clampField, hasLine } from '../src/sim/world-map.js';
 const ids = ['a', 'b', 'c', 'd'];
@@ -246,7 +246,17 @@ function villageRenderer() {
         return visible;
     };
 }
-const trip = createSessionHost({ matchId: 'separate-travel', seats: soloSeats('local') });
+// This renderer fixture deliberately leaves two seats in the village to test
+// a partial roster and stable colors. The real all-AI opening is checked
+// separately in check-competition.mjs.
+let waitingPeersDepart = false;
+const trip = createSessionHost({
+    matchId: 'separate-travel',
+    seats: soloSeats('local'),
+    decide(tick, seat, read, state) {
+        return seat > 1 && !waitingPeersDepart ? null : defaultDecisions(tick, seat, read, state);
+    },
+});
 try {
     const render = villageRenderer();
     const advance = (action, n) => {
@@ -279,6 +289,7 @@ try {
     assert.equal(event.region, 'forest');
     assert.equal(arrived.players[0].x, EXITS.find((exit) => exit.region === event.region).arrival.x);
     assert.deepEqual(render(arrived.players, true), [2, 3], 'the absent hunter keeps their cloak');
+    waitingPeersDepart = true;
     advance(go(0, 0), 180);
     assert.deepEqual(render(trip.summary().players), [], 'no stale actors after the last peer leaves');
 } finally {

@@ -88,7 +88,7 @@ function contestGate() {
     assert.equal(snapshot(0).challenge.playerId, loser, 'a free gate can be retried after a lost draw');
 }
 try {
-    // Start all three agents at their normal return points after the opening stagger.
+    // Start all three agents at their normal return points while gathering gear.
     const initial = game.save();
     contestGate();
     initial.match.tick = 320;
