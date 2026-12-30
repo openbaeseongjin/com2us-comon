@@ -15,7 +15,6 @@ import {
 import { RESULT_DELAY_MS } from '../sim/runtime.js';
 import { PROBE_BYTES, readProbe } from '../sim/input-probe.js';
 import { Hud, PATTERN_NAMES } from '../ui/hud.js';
-import { weaponNotice } from '../ui/arsenal.js';
 
 /** 표본과 화면의 시계 차이는 재생 속도를 최대 5%씩 바꿔 줄인다. */
 const CLOCK_ADJUSTMENT = 0.05;
@@ -37,12 +36,6 @@ export class BattleMode {
         this.game = game;
         this.scene = new BattleScene(game.stage);
         this.hud = new Hud(document.querySelector('#hud'), Boolean(game.latency));
-        this.hud.arsenal.slots.forEach((button, index) => {
-            button.addEventListener('click', () => {
-                button.blur();
-                this.#equip(index);
-            });
-        });
         this.view = createView();
         this.hud.parts.elements.variant.addEventListener('click', (event) => {
             event.currentTarget.blur();
@@ -144,17 +137,6 @@ export class BattleMode {
         this.host.send({ type: 'pause' });
     }
 
-    #equip(weapon) {
-        if (this.fighting) {
-            const notice = weaponNotice(this.game.modes.hunt.self, weapon);
-            if (notice) {
-                this.hud.arsenal.blocked(notice);
-                return;
-            }
-            this.host.send({ type: 'weapon', weapon });
-        }
-    }
-
     #changeVariant(n) {
         this.#variant = n;
         this.host.send({ type: 'variant', n });
@@ -166,9 +148,6 @@ export class BattleMode {
             this.#read();
             this.scene.reset(this.view);
             return;
-        }
-        if (event.weaponBlocked) {
-            this.hud.arsenal.blocked();
         }
         for (const ITEM of event.events) {
             this.scene.handle(ITEM, event, this.view);
@@ -214,8 +193,6 @@ export class BattleMode {
             } else if (action === 'sensitivity') {
                 this.#sensitivity = (this.#sensitivity + 2) % 3;
                 this.scene.sensitivity = [0.65, 1, 1.4][this.#sensitivity];
-            } else if (action.startsWith('weapon')) {
-                this.#equip(Number(action.slice(-1)) - 1);
             } else if (action.startsWith('air')) {
                 this.#changeVariant(Number(action.slice(-1)));
             }
@@ -264,15 +241,7 @@ export class BattleMode {
         VIEW.offerings = this.match?.world.offerings;
         this.scene.update(VIEW, VISIBLE_DT, ACTION_DT, null);
         CONTROLS.update();
-        this.hud.update(
-            VIEW,
-            RECORDS.displayName,
-            CONTROLS.isTouch(),
-            VISIBLE_DT,
-            this.#variant,
-            this.#sensitivity,
-            this.game.modes.hunt.self,
-        );
+        this.hud.update(VIEW, RECORDS.displayName, CONTROLS.isTouch(), VISIBLE_DT, this.#variant, this.#sensitivity);
         this.hud.placeTexts(this.game.stage.effects.texts, this.game.stage.camera);
     }
 }

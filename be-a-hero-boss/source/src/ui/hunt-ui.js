@@ -131,7 +131,6 @@ export class HuntUI {
             variant: document.createElement('span'),
             camera: document.createElement('span'),
         });
-        this.arsenal.slots.forEach((slot, i) => (slot.dataset.command = 'weapon' + (i + 1)));
         el.addEventListener('click', (event) => {
             const button = event.target.closest('[data-command]');
             if (!button) {
@@ -258,7 +257,7 @@ export class HuntUI {
             const arrow = '→↘↓↙←↖↑↗'[(8 + Math.round((4 * bearing) / Math.PI)) % 8];
             text(this.home, near === 'village' ? '멈추면 귀환' : '마을 ' + arrow + ' ' + meters + 'm');
         }
-        this.arsenal.update(battle, battle.variant || 1, document.body.classList.contains('touch'), 1, player);
+        this.arsenal.update(battle, battle.variant || 1, document.body.classList.contains('touch'), 1);
         for (const m of hunt.monsters) {
             this.#label(m, hero, project);
         }

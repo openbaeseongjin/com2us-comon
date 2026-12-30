@@ -31,6 +31,8 @@ function replay(source, checkpoint) {
     try {
         game.load({ ...checkpoint, streams: checkpoint.streams.map((stream) => ({ ...stream, source })) });
         return orders.map((action) => {
+            // Raw legacy weapon requests must be rejected before queueing for every provider.
+            assert.equal(game.send(source, 'a', { type: 'weapon', weapon: greatsword.weapon }), false);
             if (source !== 'ai') {
                 assert.ok(game.send(source, 'a', action));
             }
@@ -120,7 +122,7 @@ try {
     assert.equal(player().weapon, UNARMED);
     for (const item of weapons) {
         assert.equal(levelOf(player(), item), -1);
-        step({ type: 'weapon', weapon: item.weapon });
+        assert.equal(game.send('local', 'a', { type: 'weapon', weapon: item.weapon }), false);
         step(gear('equip', item, 0));
         assert.equal(player().weapon, UNARMED, 'cannot select unowned ' + item.id);
         const invalid = game.save();
@@ -205,8 +207,20 @@ try {
     walkToRuins();
     assert.equal(player().battle.hero.power, 10);
     assert.equal(player().battle.hero.guard, 3);
-    step({ type: 'weapon', weapon: 2 });
+    assert.equal(game.send('local', 'a', { type: 'weapon', weapon: 2 }), false);
     assert.equal(player().battle.hero.weapon, sword.weapon, 'field rejects unowned spear');
+    assert.equal(game.send('local', 'a', { type: 'weapon', weapon: greatsword.weapon }), false);
+    step(gear('equip', greatsword, 0));
+    assert.equal(player().battle.hero.weapon, greatsword.weapon);
+    step(gear('equip', sword, 1));
+    assert.equal(player().battle.hero.weapon, sword.weapon);
+    // A genuine attack is in progress: a valid gear intent must not interrupt it.
+    const idle = game.save();
+    step({ type: 'input', value: { attackPressed: true } });
+    assert.ok(player().battle.hero.attack);
+    step(gear('equip', greatsword, 0));
+    assert.equal(player().weapon, sword.weapon, 'active hunt attack cannot change equipment');
+    game.load(idle);
     step(gear('forge', sword, 1));
     assert.deepEqual(player().bag, { fang: 2, shard: 4, heart: 0 });
     step(remove);
@@ -221,11 +235,14 @@ try {
     assert.equal(view().battle.hero.guard, 3);
     step(remove);
     assert.deepEqual(player().gear, equipped);
-    step({ type: 'weapon', weapon: 2 });
+    assert.equal(game.send('local', 'a', { type: 'weapon', weapon: 2 }), false);
     assert.equal(view().battle.hero.weapon, sword.weapon, 'castle rejects unowned spear');
-    step({ type: 'weapon', weapon: 1 });
-    assert.equal(view().battle.hero.power, 0);
-    step({ type: 'weapon', weapon: 0 });
+    assert.equal(game.send('local', 'a', { type: 'weapon', weapon: 1 }), false);
+    assert.equal(game.send('local', 'a', { type: 'weapon', weapon: UNARMED }), false);
+    step(gear('equip', greatsword, 0));
+    step(gear('remove', sword, 1));
+    assert.equal(view().battle.hero.weapon, sword.weapon);
+    assert.equal(player().weapon, sword.weapon);
     assert.equal(view().battle.hero.power, 10);
     const cleave = {
         type: 'arrange',

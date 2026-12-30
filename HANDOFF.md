@@ -1,6 +1,6 @@
 # BE A HERO 개발 인계
 
-**v0.8.0은 북동 제단부터 마왕전까지 장비 헌납 한 판을 연결한다.** [조작법](be-a-hero-boss/README.md#마왕의-제단), [세 자리의 공격 변화](docs/prd/shadows.md#내가-바친-장비를-나중에-내가-상대한다), [18조합 비교](be-a-hero-boss/source/docs/offering-balance.md)를 참고한다.
+**v0.9.0은 장비창 무기 슬롯에서 장착한 무기를 계속 사용하고 마왕전 교체를 금지한다.** v0.8.0은 북동 제단부터 마왕전까지 장비 헌납 한 판을 연결한다. [조작법](be-a-hero-boss/README.md#마왕의-제단), [세 자리의 공격 변화](docs/prd/shadows.md#내가-바친-장비를-나중에-내가-상대한다), [18조합 비교](be-a-hero-boss/source/docs/offering-balance.md)를 참고한다.
 
 ## 다음 대화에서 이어갈 일
 
@@ -32,7 +32,7 @@
 
 ## 변경 후 확인할 곳
 
-맨손의 [무기 ID](be-a-hero-boss/source/src/sim/gear.js)는 `UNARMED`(5)이고 단축키는 **0**이다. 단축키 **5**는 망치다. 맨손은 장비 목록에 들어가지 않으며 새 용사는 항상 맨손으로 시작한다.
+맨손의 [무기 ID](be-a-hero-boss/source/src/sim/gear.js)는 `UNARMED`(5)이다. 무기 교체는 장비창만 사용하며 숫자키나 하단의 선택 버튼으로 교체하지 않는다. 맨손은 장비 목록에 들어가지 않으며 새 용사는 항상 맨손으로 시작한다.
 
 [단일 시뮬레이션 원칙](docs/prd/simulation.md)에 따라 새 규칙은 게임 쪽에 한 번 등록한다. [사냥터 예제](be-a-hero-boss/source/tools/fixtures/README.md)는 새 콘텐츠가 롤백으로 되돌아가는지 확인하는 테스트다. 실제 사냥터는 [월드 지도와 사냥 규칙](be-a-hero-boss/source/README.md#사냥터를-수정할-때)에 있다.
 

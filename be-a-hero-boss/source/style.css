@@ -1178,71 +1178,6 @@ body.touch #latency {
     width: min(39vw, 640px);
     text-align: center;
 }
-.weapon-row {
-    display: grid;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-    gap: 3px;
-    padding: 4px;
-    background: #080e0bda;
-    border-radius: 6px;
-    border: 1px solid #e5d9b944;
-}
-.weapon-item {
-    display: grid;
-    justify-items: center;
-    gap: 0.24em;
-    position: relative;
-    padding: 0.36em 0.1em 0.5em !important;
-    border: 1px solid transparent !important;
-    border-radius: 3px;
-    color: #cac7b9 !important;
-    background: linear-gradient(#ffffff09, #ffffff05) !important;
-}
-.weapon-item kbd {
-    position: absolute;
-    left: 0.4em;
-    top: 0.4em;
-    font-size: 0.76em;
-}
-.weapon-item svg {
-    width: 2em;
-    height: 2em;
-    margin-left: 0.5em;
-}
-.weapon-item b {
-    font-size: 0.91em;
-    white-space: nowrap;
-}
-.weapon-item:last-child {
-    order: -1;
-}
-.weapon-item[aria-disabled='true'] {
-    color: #999c95 !important;
-}
-.weapon-item[aria-disabled='true'] svg {
-    opacity: 0.58;
-}
-.weapon-item[aria-disabled='true']::after {
-    content: '';
-    position: absolute;
-    top: 3px;
-    right: 3px;
-    width: 10px;
-    height: 12px;
-    background: center / contain no-repeat
-        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 12'%3E%3Cpath d='M2 6V4a3 3 0 1 1 6 0v2' stroke='%23d0b891' stroke-width='1.5' fill='none'/%3E%3Crect y='5' width='10' height='7' rx='1' fill='%23d0b891'/%3E%3Cpath d='M5 7v3' stroke='%2326231e' stroke-width='1.5'/%3E%3C/svg%3E");
-}
-.weapon-item:hover,
-.weapon-item:focus-visible {
-    background: #ffffff18 !important;
-    color: white !important;
-}
-.weapon-item[aria-pressed='true'] {
-    color: var(--weapon) !important;
-    border-color: currentColor !important;
-    background: linear-gradient(transparent, color-mix(in srgb, var(--weapon) 23%, transparent)) !important;
-    box-shadow: inset 0 -2px var(--weapon);
-}
 .weapon-dock [data-part='combo'] {
     display: inline-block;
     margin-bottom: 0.35em;
@@ -1344,15 +1279,6 @@ body:not(.playing) .arsenal {
     display: none;
 }
 @media (max-width: 1040px) {
-    .weapon-item svg {
-        width: 1.7em;
-        height: 1.7em;
-    }
-    .weapon-item kbd {
-        font-size: 0.72em;
-        left: 0.1em;
-        top: 0.2em;
-    }
     .weapon-skill {
         padding: 0.65em;
     }
@@ -1375,22 +1301,6 @@ body:not(.playing) .arsenal {
     .weapon-dock {
         width: min(276px, 42vw);
         z-index: 5;
-    }
-    .weapon-item svg {
-        margin: 0;
-    }
-    .weapon-item b {
-        font-size: 10px;
-    }
-    .weapon-item[aria-disabled='true']::after {
-        width: 8px;
-        height: 10px;
-        top: 2px;
-        right: 1px;
-    }
-    .weapon-row {
-        gap: 1px;
-        padding: 2px;
     }
     .weapon-tools {
         top: 86px;

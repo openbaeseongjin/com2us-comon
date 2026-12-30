@@ -115,7 +115,6 @@ try {
 
 const bytes = new Uint8Array(FRAME_BYTES),
     view = createView();
-let blocked = false;
 const game = createMatch({
     ids: ['a', 'b', 'c', 'd'],
     matchId: 'swap',
@@ -126,11 +125,7 @@ const game = createMatch({
                       write(bytes);
                       readFrame(bytes, view);
                   },
-                  emit(message) {
-                      if (message.weaponBlocked) {
-                          blocked = true;
-                      }
-                  },
+                  emit() {},
                   emitFrameBoundary() {},
               }
             : undefined,
@@ -147,8 +142,9 @@ function advance(...actions) {
     game.present('a', game.tick * STEP_MS);
 }
 try {
+    advance({ type: 'world', intent: 'equip', item: 'greatsword', level: 0 });
     host({ type: 'start' });
-    advance({ type: 'weapon', weapon: 1 }, { type: 'input', value: { ...heavy, heavyHeld: true } });
+    advance({ type: 'input', value: { ...heavy, heavyHeld: true } });
     advance();
     assert.ok(view.hero.charging);
     host({ type: 'pause' });
@@ -156,21 +152,23 @@ try {
     advance();
     assert.ok(!view.hero.charging && !view.hero.attack);
     host({ type: 'arrange', hero: { hp: 60, stamina: 36, regenDelayMs: 1000, parryCooldownMs: 600 } });
-    for (let weapon = 0; weapon < 5; weapon++) {
+    for (let weapon = 0; weapon <= 5; weapon++) {
+        assert.equal(game.accepts({ type: 'weapon', weapon }), false);
         advance({ type: 'weapon', weapon });
-        assert.equal(view.hero.weapon, weapon);
+        assert.equal(view.hero.weapon, 1);
         assert.equal(view.hero.stamina, 36);
         assert.equal(view.hero.hp, 60);
         assert.equal(view.hero.parryCooldownMs, 600 - STEP_MS * (weapon + 1));
     }
     advance({ type: 'input', value: light });
-    advance({ type: 'weapon', weapon: 2 });
-    assert.ok(blocked);
-    assert.equal(view.hero.weapon, 4);
+    advance({ type: 'world', intent: 'equip', item: 'spear', level: 0 });
+    assert.equal(view.hero.weapon, 1);
     host({ type: 'leave' });
     host({ type: 'start' });
-    assert.equal(view.hero.weapon, 4);
+    assert.equal(view.hero.weapon, 1);
 } finally {
     game.close();
 }
-console.log('Five crafted weapons: combos, specials, hit/miss, impulses and runtime switching passed.');
+console.log(
+    'Five crafted weapons: combos, specials, hit/miss, impulses and persistent equipped weapon and rejected combat switching passed.',
+);

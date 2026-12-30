@@ -1,5 +1,4 @@
 import { combatGear, matchesGear, neutralField } from './world.js';
-import { UNARMED, gearStats, ownsWeapon } from './gear.js';
 import { createContent, gameContent } from './content.js';
 import { createAuthoritativeSession } from '../../vendor/gamekit/game-server.js';
 import { STEP_MS } from './frame.js';
@@ -29,8 +28,6 @@ function valid(action) {
         case 'challenge':
         case 'respawn':
             return true;
-        case 'weapon':
-            return Number.isInteger(action.weapon) && action.weapon >= 0 && action.weapon <= UNARMED;
         case 'variant':
             return Number.isInteger(action.n) && action.n >= 1 && action.n <= 3;
         case 'input': {
@@ -182,7 +179,7 @@ export function createMatch({ matchId, ids, output = () => silent, clockMs = 0, 
         if (p.place === 'shadow') {
             return;
         }
-        if (p.place === 'field' && ['input', 'weapon', 'variant'].includes(action.type)) {
+        if (p.place === 'field' && ['input', 'variant'].includes(action.type)) {
             features.collect(slot.id, action, 'world');
             return;
         }
@@ -202,17 +199,6 @@ export function createMatch({ matchId, ids, output = () => silent, clockMs = 0, 
                     p.blockTravel = !!action.blockTravel;
                     p.lockBoss = !!action.lockBoss;
                     actor.command({ type: 'walk', id: slot.walkId, move: { x: action.x, y: action.y } });
-                }
-                break;
-            case 'weapon':
-                if (!ownsWeapon(p, action.weapon) || p.pending) {
-                    break;
-                }
-                if (actor.state === 'title' && p.place === 'village') {
-                    p.weapon = action.weapon;
-                } else if (actor.state === 'playing') {
-                    actor.command({ type: 'weapon', weapon: action.weapon, power: gearStats(p, action.weapon).power });
-                    p.weapon = actor.weapon;
                 }
                 break;
             case 'variant':

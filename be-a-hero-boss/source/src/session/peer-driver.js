@@ -154,7 +154,6 @@ export function createSessionDriver(io, peer) {
                     m.trace ? { type: 'input', value: m.value, trace: m.trace } : { type: 'input', value: m.value },
                 );
                 break;
-            case 'weapon':
             case 'variant':
                 enqueue(m);
                 break;

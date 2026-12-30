@@ -49,7 +49,7 @@ function checkLocal() {
                     ? []
                     : [
                           { type: 'input', value: { attackPressed: true, moveX: 0.5 } },
-                          { type: 'weapon', weapon: i % 5 },
+                          { type: 'world', intent: 'equip', item: 'sword', level: i % 5 },
                       ];
             const result = sync.advance(i * STEP_MS, actions);
             assert.deepEqual(batches[i], actions);
