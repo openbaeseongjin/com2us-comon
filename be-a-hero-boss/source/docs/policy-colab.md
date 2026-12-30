@@ -40,3 +40,30 @@
 - **G4 제품:** 기존 게임 규칙 그대로, 실제 개인 PC에서 20TPS/60FPS, 화면에서 실제 사냥/보스/분신/헌납/장비 선택, 멀티 롤백, CI·배포검수까지 완료한 모델만 승격합니다. Colab 연산 속도는 게임 FPS 증명으로 사용하지 않습니다.
 
 근거: [SEED RL](https://arxiv.org/abs/1910.06591) 및 [Sample Factory](https://proceedings.mlr.press/v119/petrenko20a.html)는 CPU rollout과 batch inference/learner 분리의 효율 근거입니다. 본 게임의 자원 및 검증 범위에 맞춰 초기에는 같은 버전 동기 PPO를 선택합니다. [CleanRL recurrent PPO](https://docs.cleanrl.dev/rl-algorithms/ppo/)의 sequence mini-batch와 episode reset을 참고합니다. 기존 4 AI headless 경기 실측은 413TPS이지만 Colab 속도 보장값이 아닙니다.
+
+
+## 2026-12-30 actual managed Colab preflight
+
+The owner-side browser ran the pinned ed515541db771f8fa3bae978269338cd0eafe4d5
+notebook on a free Tesla T4 (15,360 MiB), 2 logical CPU, RAM 12.67 GB and
+Torch 2.14.1+cu130. System venv ensurepip failed; the isolated uv setup
+replacement succeeded (committed 5a85216). Five CPU gates ran in 58.0 s
+including full authority input expressivity, recurrent numerical gradients,
+rollback and real four-peer takeover. The actual field observation/inference
+p95 was 3.3867ms; all-nine-monster stress 4.6303ms. Existing baseline actual
+298.2 TPS (1193 decisions/s) versus untrained V3.1 210.5 TPS (842 decisions/s)
+on different game phases is not a strict same-path speed ratio.
+
+| JS/PyTorch fixture | CPU | T4 |
+| --- | ---: | ---: |
+| 249112-param policy log probability max error | 2.384e-7 | 4.768e-7 |
+| PPO ratio-1 max error | 2.384e-7 | 4.768e-7 |
+| Weight gradient max error | 5.960e-8 | 3.725e-8 |
+| Optimizer resume max error | 0 | 0 |
+| Cold forward+backward, B=2,T<=3 | 119.0ms | 753.0ms |
+
+T4 is not automatically faster for this tiny batch. This run is a numerical
+and runtime contract pass only, not a gameplay training pass. The original
+18-entry evidence ZIP SHA256 is 2e558f8f687a22b95ce7a2ae8ea667bd6733fd68a8e62c7cdeb8f4a3bfef68b5.
+Versioned sanitized result is tools/policy-experiments/colab-preflight-ed51554.json.
+The broader actual rollouts and any new architecture remain separate gates.

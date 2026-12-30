@@ -81,6 +81,21 @@ const length = (x, y) => Math.sqrt(x * x + y * y);
 const graveSlot = (i) => ({ x: 105 + (i % 4) * 48, y: 369 + Math.floor(i / 4) * 48 });
 
 export class Village {
+    // Public navigation geometry already used by the visible village map.
+    // Expose a read-only-by-copy shape contract, not opponent/private state.
+    static navigationGeometry(graves = 0) {
+        return {
+            bounds: { ...BOUNDS },
+            walls: WALLS.map((wall) => ({ ...wall })),
+            circles: [
+                ...PROPS.map(([x, y, radius]) => ({ x, y, radius })),
+                ...Array.from({ length: Math.min(graves, GRAVE_SLOTS) }, (_, i) => ({
+                    ...graveSlot(i),
+                    radius: GRAVE_RADIUS,
+                })),
+            ],
+        };
+    }
     timeMs = 0;
     x = START.x;
     y = START.y;
