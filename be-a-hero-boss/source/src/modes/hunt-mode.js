@@ -2,8 +2,8 @@ import { HuntScene } from '../scenes/hunt.js';
 import { HuntUI } from '../ui/hunt-ui.js';
 import { REGIONS } from '../sim/world-map.js';
 import { POWERS } from '../sim/offerings.js';
+import { MATERIALS } from '../sim/gear.js';
 
-const materials = { fang: '잿빛 송곳니', shard: '부서진 검 조각', heart: '잉걸 심장' };
 const sounds = { 'hunt-hit': 'hit', 'hunt-hurt': 'hurt', 'hunt-parry': 'parrySuccess' };
 export class HuntMode {
     walking = false;
@@ -11,6 +11,7 @@ export class HuntMode {
     #choice = false;
     #active = false;
     #hintMs = 0;
+    #soulMs = 0;
     #region = '';
     constructor(game) {
         this.game = game;
@@ -19,6 +20,11 @@ export class HuntMode {
         this.note = document.createElement('div');
         this.note.id = 'field-note';
         this.note.hidden = true;
+        this.notice = document.createElement('div');
+        this.soul = document.createElement('div');
+        this.soul.className = 'wolf-soul';
+        this.soul.hidden = true;
+        this.note.append(this.notice, this.soul);
         document.body.append(this.note);
         this.panel = document.createElement('div');
         this.panel.id = 'field-fall';
@@ -44,14 +50,21 @@ export class HuntMode {
         this.#arrival = null;
         this.panel.hidden = true;
         this.note.hidden = true;
+        this.#hintMs = this.#soulMs = 0;
     }
     get fighting() {
         return this.#active && !this.#choice && this.self?.place === 'field';
     }
     say(message) {
-        this.note.textContent = message;
+        this.notice.textContent = message;
         this.note.hidden = false;
         this.#hintMs = 3000;
+    }
+    // A rival may choose a legacy on the very next tick, or a fang can
+    // land with a soul. Keep the new material visible through either notice.
+    saySoul(message) {
+        this.soul.textContent = message;
+        this.#soulMs = 3000;
     }
     handle(event) {
         const { type, id } = event;
@@ -66,6 +79,10 @@ export class HuntMode {
             return;
         }
         if (type === 'world-unlock') {
+            if (event.option === 'soul') {
+                this.saySoul('늑대의 혼 개방 · 잿빛 늑대를 사냥하세요');
+                return;
+            }
             this.say(
                 event.option === 'shortcut'
                     ? '중앙 봉인이 풀렸습니다 · 숲과 폐허 사이 통로 개방'
@@ -99,7 +116,11 @@ export class HuntMode {
             return;
         }
         if (type === 'hunt-pickup') {
-            this.say(materials[event.item] + ' 획득');
+            if (event.item === 'soul') {
+                this.saySoul('늑대의 혼 획득 · 대장간에서 늑대 영혼석 제작');
+            } else {
+                this.say(MATERIALS[event.item].name + ' 획득');
+            }
         }
         if (sounds[type]) {
             this.game.sound.handle({ ...event, type: sounds[type] });
@@ -108,9 +129,10 @@ export class HuntMode {
     }
     sync(dt, mode) {
         this.#hintMs -= dt * 1000;
-        if (this.#hintMs <= 0) {
-            this.note.hidden = true;
-        }
+        this.#soulMs -= dt * 1000;
+        this.notice.hidden = this.#hintMs <= 0;
+        this.soul.hidden = this.#soulMs <= 0 || ['castle', 'shadow'].includes(this.self?.place);
+        this.note.hidden = this.notice.hidden && this.soul.hidden;
         if (this.#arrival && this.self?.place === (this.#arrival === 'hunt' ? 'field' : 'village')) {
             const where = this.#arrival;
             this.#arrival = null;
@@ -122,12 +144,19 @@ export class HuntMode {
             this.#choice = true;
         }
         if (this.#choice && this.self?.pending) {
-            const { shortcut, treasure } = this.world.open;
-            const key = String(shortcut) + treasure;
+            const { shortcut, treasure, soul } = this.world.open;
+            const key = String(shortcut) + treasure + soul;
             if (this.panel.hidden || this.panel.dataset.key !== key) {
                 this.panel.dataset.key = key;
                 this.panel.innerHTML =
                     '<section><small>용사의 유산</small><h2>다음 용사에게 남길 것</h2><p>모은 재료와 제작 장비, 강화 단계를 잃었습니다. 선택한 길이나 보물은 모두에게 열립니다.</p></section>';
+                if (soul) {
+                    const hint = document.createElement('p');
+                    hint.className = 'wolf-soul';
+                    hint.textContent =
+                        '이제 누구나 잿빛 늑대에게서 늑대의 혼을 얻어 대장간에서 늑대 영혼석을 만들 수 있습니다.';
+                    this.panel.firstChild.append(hint);
+                }
                 const add = (choice, label) => {
                     const button = document.createElement('button');
                     button.textContent = label;
@@ -162,7 +191,7 @@ export class HuntMode {
     }
     exit() {
         this.#active = false;
-        this.#hintMs = 0;
+        this.#hintMs = this.#soulMs = 0;
         this.note.hidden = true;
         this.ui.exit();
         this.scene.exit();

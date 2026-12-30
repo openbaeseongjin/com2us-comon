@@ -34,6 +34,8 @@ npm start
 | 지형과 몬스터의 외형                     | [지형](src/view/hunt-terrain.js)과 [몬스터](src/view/hunt-creatures.js) |
 | 입력과 이동 결정                         | [용사 AI](src/sim/hunt-ai.js)와 [사냥터 조작](src/modes/hunt-mode.js)   |
 
+첫 사망과 재시작은 [상위 재료 검사](tools/check-death-material.mjs)로 확인합니다. [사냥 규칙](src/sim/hunt.js)의 `bonus`는 [장비 목록](src/sim/gear.js)의 재료 키를 사용합니다. 월드의 같은 키가 열리면 다음 처치부터 기본 드롭에 한 개를 더합니다.
+
 무기 장착은 플레이어 장비의 `weapon` 상태에 따른다. 로컬·원격·AI·재생은 공통 `world/equip/remove` 경로를 이용한다. 마을과 사냥터의 동작이 끝난 상태에서만 교체하고 마왕전은 입장 시 장착을 유지한다. 이전 전투 중 `weapon` 명령은 허용하지 않는다.
 
 사냥터와 보스전은 같은 Rapier 강체 계산과 무기·구르기·패링 규칙을 씁니다. 사냥터의 바닥은 평면이며 벽과 중앙 봉인은 고정 충돌체입니다. [월드 재생 검사](tools/check-world-rollback.mjs)는 한 명이 늑대를 사냥하고 다른 한 명이 마왕전에 들어가는 동안 싱글과 네 피어의 상태를 비교합니다.

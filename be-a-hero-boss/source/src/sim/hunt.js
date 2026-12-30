@@ -13,6 +13,7 @@ export const HUNT_TYPES = {
     wolf: {
         name: '잿빛 늑대',
         item: 'fang',
+        bonus: 'soul',
         amount: 2,
         hp: 200,
         damage: 8,
@@ -125,14 +126,15 @@ function phase(m, state, ms = 0) {
 function reward(hunt, m, id, tick, open) {
     const spec = HUNT_TYPES[m.kind],
         region = hunt.regions[m.region];
-    const amount = dropCount(spec, m.level);
+    const base = dropCount(spec, m.level);
+    const amount = base + Number(!!spec.bonus && !!open[spec.bonus]);
     for (let i = 0; i < amount; i++) {
         const angle = (i * M.PI * 2) / amount + 1.2;
         const dest = { x: m.x + M.cos(angle) * 52, y: m.y + M.sin(angle) * 52, radius: 6 };
         clampField(dest, open, m);
         hunt.drops.push({
             id: ++hunt.serial,
-            item: spec.item,
+            item: i < base ? spec.item : spec.bonus,
             owner: id,
             born: tick,
             x: m.x,

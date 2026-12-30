@@ -1521,6 +1521,8 @@ body[data-mode='battle'] #room {
     --color: #6bba8f;
 }
 #hunt-ui .hunt-bag {
+    flex-wrap: wrap;
+    column-gap: 0.3em;
     border-top: 1px solid #ffffff29;
     padding-top: 0.5em;
     margin-top: 0.56em;
@@ -1787,6 +1789,8 @@ body.touch #hunt-ui .hunt-use kbd {
 }
 #field-fall section {
     max-width: 470px;
+    max-height: 100%;
+    overflow-y: auto;
     padding: 28px;
     background: #141b1df5;
     border: 1px solid #bba678;
@@ -1808,6 +1812,22 @@ body.touch #hunt-ui .hunt-use kbd {
 }
 #field-fall button:hover {
     background: #fff4d1;
+}
+.wolf-soul {
+    color: #ddb4ff;
+}
+#field-fall p {
+    word-break: keep-all;
+}
+@media (max-height: 450px) {
+    #field-fall section {
+        padding: 12px 18px;
+        font-size: 14px;
+    }
+    #field-fall h2,
+    #field-fall p {
+        margin-block: 0.65em;
+    }
 }
 body[data-mode='hunt'] #room {
     top: 7px;
@@ -2220,7 +2240,9 @@ body.online #shadow-hud footer {
     line-height: 1;
 }
 .gear-bag {
-    gap: 1.25em;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.25em 1.25em;
     color: #dfdbc9;
     font-size: 0.93em;
 }
@@ -2235,11 +2257,14 @@ body.online #shadow-hud footer {
     width: 1.35em;
     height: 1.35em;
 }
-.gear-bag span:nth-child(2) svg {
+.gear-bag [data-material='shard'] svg {
     color: #a9d0d0;
 }
-.gear-bag span:nth-child(3) svg {
+.gear-bag [data-material='heart'] svg {
     color: #f1875b;
+}
+.gear-box [data-material='soul'] svg {
+    color: #ddb4ff;
 }
 .gear-box nav {
     grid-area: slots;
@@ -2556,10 +2581,6 @@ body.online #shadow-hud footer {
 @media (orientation: portrait) {
     .gear-box {
         grid-template: 'header header' auto 'slots slots' auto 'list detail' minmax(0, 1fr) / 40fr 60fr;
-    }
-    .gear-bag {
-        flex-wrap: wrap;
-        justify-content: center;
     }
     .gear-box nav,
     .gear-loadout {

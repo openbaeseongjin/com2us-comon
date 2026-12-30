@@ -57,7 +57,7 @@ export function fieldDecision(tick, seat, view) {
     if (shouldReturn(p) || wantsChallenge(tick, seat, view, p) || offeringFor(view, p)) {
         return returnGate(hero) ? input({}) : walk(closest(hero, GATES));
     }
-    const wanted = wantedMaterials(p);
+    const wanted = wantedMaterials(p, world.open);
     const need = (key) => !wanted.length || wanted.includes(key);
     const drop = closest(
         hero,
@@ -70,7 +70,10 @@ export function fieldDecision(tick, seat, view) {
     const target =
         closest(
             hero,
-            alive.filter((m) => need(HUNT_TYPES[m.kind].item)),
+            alive.filter((m) => {
+                const { item, bonus } = HUNT_TYPES[m.kind];
+                return need(item) || (bonus && world.open[bonus] && need(bonus));
+            }),
         ) ?? closest(hero, alive);
     if (!target) {
         return input({});

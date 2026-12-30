@@ -523,7 +523,7 @@ function rigFor(m, group) {
     };
 }
 
-const glowColors = { fang: 0xd8efff, shard: 0x6ff8ea, heart: 0xff8835 };
+const glowColors = { fang: 0xd8efff, shard: 0x6ff8ea, heart: 0xff8835, soul: 0xac54ff };
 function showDrop(drop, t, piles) {
     const c = tint.setHex(glowColors[drop.item]).multiplyScalar(1.65);
     const y = 0.3 + 0.052 * sin(t * 2.6 + drop.id);
