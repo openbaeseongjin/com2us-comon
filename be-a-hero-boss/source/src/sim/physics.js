@@ -181,6 +181,10 @@ export function createCombatSpace(field, checkpoint) {
         }
         row.pushed = pushed;
         row.rushing = kind !== 'hero' && !pushed && a.pattern === 'rush' && a.state === 'active';
+        if (kind === 'boss' || kind === 'shadow') {
+            const mask = kind === 'shadow' ? groups(ENEMY) & ~ENEMY : groups(ENEMY);
+            row.collider.setCollisionGroups(row.rushing && a.variantId === 4 ? mask & ~HERO : mask);
+        }
         row.impact = null;
     }
     function advance(dtMs = STEP_MS) {

@@ -124,6 +124,7 @@ export function createMatch({ matchId, ids, output = () => silent, clockMs = 0, 
         p.place = 'castle';
         slot.actor.command({ type: 'start', gear: combatGear(p, slot, tick) });
         slot.actor.arena.challengeId = challenge.id;
+        slot.actor.arena.offerings = { ...features.get('world').offerings };
         slot.actor.arena.lootSeed = statelessRandom(drawSeed, challenge.id);
         features.get('world').lastLoot = null;
         return true;
@@ -489,6 +490,9 @@ export function createMatch({ matchId, ids, output = () => silent, clockMs = 0, 
                 !Array.isArray(rows) ||
                 rows.length > ids.length - 1 ||
                 fight.challengeId !== saved.challenge.id ||
+                Object.entries(saved.content.world.offerings).some(
+                    ([slot, item]) => fight.offerings?.[slot] !== item,
+                ) ||
                 fight.lootSeed !== statelessRandom(drawSeed, fight.challengeId) ||
                 !rows.every(
                     (row, i) =>

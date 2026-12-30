@@ -2339,6 +2339,91 @@ body.online #shadow-hud footer {
 .gear-forge nav {
     grid-template-columns: repeat(6, 1fr);
 }
+.altar-box {
+    background: radial-gradient(ellipse at 85% 0, #522c23, transparent 58%), #171410;
+}
+.altar-box header span {
+    color: #e5cbb6;
+    text-align: center;
+    font-size: 0.92em;
+    word-break: keep-all;
+}
+.altar-box nav {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.altar-box nav button {
+    justify-content: space-evenly;
+    gap: 0.2em;
+    word-break: keep-all;
+}
+.altar-box nav strong {
+    color: #ffe5ad;
+}
+.altar-effects {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5em 1.4em;
+    padding-block: 0.55em;
+    border-bottom: 1px solid var(--line);
+    color: #ccbaa9;
+}
+.altar-effects b {
+    color: #ffce8e;
+    margin-left: 0.35em;
+}
+.altar-effects span + span b {
+    color: #e2caff;
+}
+.altar-box .gear-details p {
+    padding: 0.55em 0;
+    color: var(--ink);
+    word-break: keep-all;
+    line-height: 1.55;
+}
+.altar-warning {
+    margin-top: auto;
+    font-size: 0.92em;
+    color: #ffb89c;
+    word-break: keep-all;
+}
+.altar-box .gear-actions {
+    margin-top: 0;
+}
+.altar-box [data-offer-hold] {
+    touch-action: none;
+    -webkit-touch-callout: none;
+}
+.altar-box .gear-actions [data-offer-hold]:enabled {
+    background:
+        linear-gradient(90deg, #e1a454, #ffd689) no-repeat left / 0 100%,
+        #723323;
+    color: #fff1d5;
+    border-color: #eeac6a;
+}
+.altar-box .gear-actions [data-offer-hold].holding {
+    background-size: 100% 100%;
+    transition: background-size 700ms linear;
+    text-shadow:
+        0 1px 3px #260703,
+        0 0 4px #260703;
+}
+@media (max-height: 400px) {
+    .altar-box .gear-list button {
+        margin-bottom: 0.21em;
+        min-height: 2.5em;
+    }
+}
+@media (orientation: portrait) {
+    .altar-box nav button {
+        flex-direction: column;
+    }
+    .altar-box .gear-list button {
+        flex-wrap: wrap;
+    }
+    .altar-box .gear-list button > small {
+        margin-left: 0;
+    }
+}
 .gear-ready {
     position: relative;
 }

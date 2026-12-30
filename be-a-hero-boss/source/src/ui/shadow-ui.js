@@ -3,6 +3,8 @@ import { shadowBlock } from '../sim/shadows.js';
 import { ITEMS, MATERIALS } from '../sim/gear.js';
 import { lootPool, standings } from '../sim/shadow-loot.js';
 import { rivals } from './solo-race.js';
+import { POWERS } from '../sim/offerings.js';
+import { attackLabel } from '../view/offer-cue.js';
 
 const itemNames = new Map(ITEMS.map(({ id, name }) => [id, name]));
 function preview(challenger) {
@@ -72,7 +74,7 @@ export class ShadowUI {
             </section>
             ${meter('shadow-target', '도전자')}
         </header>
-        <footer>${key('WASD')} 이동 ${key('좌클릭')} 베기 ${key('우클릭')} 강타 ${key('F')} <span></span>
+        <footer>${key('WASD')} 이동 ${key('좌클릭')} <span></span> ${key('우클릭')} <span></span> ${key('F')} <span></span>
         ${key('Shift')} <span></span> ${key('V')} 조준</footer>
         <button type="button" class="pad jump shadow-aim">조준</button>`;
         hud.querySelector('#shadow-return').onclick = toggle;
@@ -169,7 +171,12 @@ export class ShadowUI {
         if (alert) {
             const arriving = shadows.some((s) => s.spawning);
             this.warning.classList.toggle('summoning', arriving);
-            text(this.warning, `분신 ${shadows.length}체${arriving ? ' · 소환 중' : ''}`);
+            const imminent = shadows
+                .filter((s) => s.state === 'windup' && s.hp > 0 && !s.reaction)
+                .sort((a, b) => a.timerMs - b.timerMs)[0];
+            const action = imminent && (attackLabel(imminent) || (imminent.shieldMs > 0 ? '방패 돌진' : ''));
+            const hint = action || (arriving ? '소환 중' : shadows.some((s) => s.shieldMs > 0) ? '정면 방어' : '');
+            text(this.warning, `분신 ${shadows.length}체${hint ? ' · ' + hint : ''}`);
         }
         const actor = playing && current === modes.shadow && shadows.find((s) => s.id === m.localId);
         this.hud.hidden = !actor;
@@ -200,12 +207,14 @@ export class ShadowUI {
         text(this.clock.querySelector('span'), actor.spawning ? '소환 중' : '남은 시간');
         text(this.clock.querySelector('b'), seconds(remaining) + '초');
         this.clock.classList.toggle('urgent', !actor.spawning && remaining <= 5000);
-        const dash = actor.rushCooldownMs > 0 ? '돌진 ' + seconds(actor.rushCooldownMs) : '돌진';
+        const { normal, heavy, special } = m.arena.offerings;
+        const skill = POWERS[special]?.shadow ?? '돌진';
+        const dash = actor.rushCooldownMs > 0 ? skill + ' ' + seconds(actor.rushCooldownMs) : skill;
         const dodge = actor.dodgeCooldownMs > 0 ? '구르기 ' + seconds(actor.dodgeCooldownMs) : '구르기';
-        text(this.hints[0], dash);
-        text(this.hints[1], dodge);
+        const labels = [POWERS[normal]?.shadow ?? '베기', POWERS[heavy]?.shadow ?? '강타', dash, dodge];
+        this.hints.forEach((span, i) => text(span, labels[i]));
         this.saved ??= this.pads.map((pad) => pad.textContent);
-        this.labels = ['베기', '강타', dash.replace(' ', '\n'), dodge.replace(' ', '\n')];
+        this.labels = labels.map((label) => label.replaceAll(' ', '\n'));
         this.pads.forEach((pad, i) => text(pad, this.labels[i]));
     }
 }

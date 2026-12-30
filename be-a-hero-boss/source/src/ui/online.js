@@ -138,6 +138,8 @@ export function onlineEvent(game, event) {
             return;
         }
         online.finished = true;
+        game.altar.close();
+        game.gear.close(false);
         const result = event.value;
         game.controls.leaveBattle();
         const end = document.querySelector('#match-end');

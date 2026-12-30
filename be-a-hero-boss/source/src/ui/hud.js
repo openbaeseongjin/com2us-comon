@@ -5,6 +5,7 @@ import { clock } from '../records.js';
 import { BOSS_ATTACKS, REACTION } from '../sim/core.js';
 import { RESULT_DELAY_MS } from '../sim/runtime.js';
 import { Parts, toScreen } from './parts.js';
+import { attackLabel } from '../view/offer-cue.js';
 
 export const PATTERN_NAMES = {
     cleave: '전방 베기',
@@ -21,13 +22,16 @@ function cueOf({ boss, hero }) {
         const { parryable: PARRYABLE } = BOSS_ATTACKS[boss.pattern];
         const NEXT = boss.state === 'windup' && boss.combo > 0 ? ` · 후속 ${boss.combo}회` : '';
         return {
-            text: `${PARRYABLE ? (hero.weapon === 1 && hero.charging && boss.pattern === 'cleave' ? 'F 버티기' : hero.weapon === UNARMED ? '순간 가드' : hero.weapon ? '구르기' : '패링 가능') : boss.pattern === 'smash' ? '착지 지점 이탈' : '점프로 넘기'} · ${PATTERN_NAMES[boss.pattern]}${NEXT}`,
+            text: `${PARRYABLE ? (hero.weapon === 1 && hero.charging && boss.pattern === 'cleave' ? 'F 버티기' : hero.weapon === UNARMED ? '순간 가드' : hero.weapon ? '구르기' : '패링 가능') : boss.pattern === 'smash' ? '착지 지점 이탈' : '점프로 넘기'} · ${attackLabel(boss) || PATTERN_NAMES[boss.pattern]}${NEXT}`,
             color: PARRYABLE ? COLORS.yellow : COLORS.red,
             timing: boss.state === 'windup' ? 1 - boss.timerMs / boss.durationMs : 0,
         };
     }
     if (hero.reaction) {
         return { text: '', timing: 0 };
+    }
+    if (boss.shieldMs > 0) {
+        return { text: '정면 방어 · 뒤를 노리세요', color: COLORS.open, timing: boss.shieldMs / 2000 };
     }
     if (boss.state === 'recovery') {
         if (boss.reaction === REACTION.knock || boss.reaction === REACTION.rise) {

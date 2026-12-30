@@ -16,6 +16,7 @@ import { GATES, nearbyField, regionAt, returnGate, GATE_WAIT_MS } from './world-
 import { statelessRandom } from '../../vendor/gamekit/deterministic.js';
 import { trackCombat } from './shadows.js';
 import { settleLoot } from './shadow-loot.js';
+import { emptyOfferings, validOffer, validOfferings, offerWeapons } from './offerings.js';
 
 const emptyBag = () => ({ fang: 0, shard: 0, heart: 0 });
 export function combatGear(p, slot, tick) {
@@ -130,6 +131,7 @@ function waitAt(p, gate, dtMs) {
 function travel(p, slot, world, dtMs, emit, requestChallenge) {
     const hero = p.battle?.hero;
     const at = slot.actor.location;
+    p.altarTicks = p.place === 'village' && !p.pending && at?.nearby === 'altar' && !at.walk ? p.altarTicks + 1 : 0;
     if (p.place === 'village' && !p.pending && slot.actor.state === 'title' && at) {
         const exit = EXITS.find((g) => g.id === at.nearby);
         const stopped = exit && !at.walk && !p.blockTravel && (!p.lockBoss || exit.id !== 'boss');
@@ -184,6 +186,7 @@ export const worldRule = {
                     Array.isArray(value.solver.handles) &&
                     value.solver.handles.length <= ids.length + value.hunt.monsters.length)) &&
             value?.players?.length === ids.length &&
+            validOfferings(value.offerings) &&
             value.players.every(
                 (p, i) =>
                     p.id === ids[i] &&
@@ -194,7 +197,7 @@ export const worldRule = {
                     (p.hpDebt === 0 || p.hp === 1) &&
                     ['village', 'castle', 'field', 'dead', 'shadow'].includes(p.place) &&
                     (p.place === 'shadow' ? ['field', 'village'].includes(p.shadowFrom) : p.shadowFrom === null) &&
-                    [p.shadowReadyTick, p.combatUntil, p.lastShadowId].every(
+                    [p.shadowReadyTick, p.combatUntil, p.lastShadowId, p.altarTicks].every(
                         (n) => Number.isSafeInteger(n) && n >= 0,
                     ) &&
                     ((p.place !== 'field' && p.shadowFrom !== 'field') || matchesGear(p, p.battle?.hero)),
@@ -208,6 +211,7 @@ export const worldRule = {
         return {
             tick: 0,
             lastLoot: null,
+            offerings: emptyOfferings(),
             open: { shortcut: false, treasure: false, claimed: false, bonus: 0 },
             hunt: createHunt(),
             players: ids.map((id) => ({
@@ -232,6 +236,7 @@ export const worldRule = {
                 lastInput: 0,
                 gate: null,
                 waitMs: 0,
+                altarTicks: 0,
                 blockTravel: false,
                 lockBoss: false,
             })),
@@ -240,7 +245,7 @@ export const worldRule = {
     valid(action) {
         return action.intent === 'choose'
             ? ['shortcut', 'treasure'].includes(action.option)
-            : action.intent === 'interact' || gearActionValid(action);
+            : action.intent === 'interact' || gearActionValid(action) || validOffer(action);
     },
     step(world, commands, { tick, dtMs, emit, slots, requestChallenge }) {
         world.tick = tick;
@@ -258,6 +263,7 @@ export const worldRule = {
                 neutralField(p);
             }
         }
+        const offers = [];
         for (const { id, action } of commands) {
             const p = players.find((v) => v.id === id),
                 slot = slots.get(id);
@@ -265,6 +271,8 @@ export const worldRule = {
                 if (p.place === 'field') {
                     controls(p, action, tick);
                 }
+            } else if (action.intent === 'offer') {
+                offers.push({ id, action });
             } else if (gearActionValid(action)) {
                 manageGear(p, slot.actor, action, emit);
             } else if (action.intent === 'choose') {
@@ -295,6 +303,9 @@ export const worldRule = {
                     emit({ type: 'world-treasure', id, bonus: open.bonus });
                 }
             }
+        }
+        if (offers.length) {
+            offerWeapons(world, slots, offers, emit);
         }
         const hunters = players.filter((p) => p.place === 'field');
         for (const p of hunters) {

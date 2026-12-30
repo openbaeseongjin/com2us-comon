@@ -3,6 +3,7 @@ import { HuntUI } from '../ui/hunt-ui.js';
 import { weaponNotice } from '../ui/arsenal.js';
 import { canEquip } from '../sim/core.js';
 import { REGIONS } from '../sim/world-map.js';
+import { POWERS } from '../sim/offerings.js';
 
 const materials = { fang: '잿빛 송곳니', shard: '부서진 검 조각', heart: '잉걸 심장' };
 const sounds = { 'hunt-hit': 'hit', 'hunt-hurt': 'hurt', 'hunt-parry': 'parrySuccess' };
@@ -56,6 +57,16 @@ export class HuntMode {
     }
     handle(event) {
         const { type, id } = event;
+        if (type === 'world-offer') {
+            // The opponent's next windup has its own live hint; a global village note
+            // on top of that telegraph can hide the attack name on a phone.
+            if (this.self?.place === 'castle' || this.self?.place === 'shadow') {
+                return;
+            }
+            const { boss, shadow } = POWERS[event.item];
+            this.say(`헌납 완료 · 마왕 ${boss} · 분신 ${shadow}`);
+            return;
+        }
         if (type === 'world-unlock') {
             this.say(
                 event.option === 'shortcut'

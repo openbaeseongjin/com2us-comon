@@ -2,6 +2,7 @@ import R from './attack-shapes.js';
 import { deterministicMath as M } from '../../vendor/gamekit/deterministic.js';
 import { weaponTarget, gripSpacing, strikingRight } from './weapon-target.js';
 import { UNARMED } from './gear.js';
+import { STEP_MS } from './frame.js';
 
 // A weapon is an independent dynamic body. Driven springs hold the grips;
 // only the grip targets and preferred orientation come from the motion model.
@@ -127,9 +128,12 @@ function cleaveTarget(row, remainingMs) {
     const h = row.actor,
         large = row.kind === 'boss';
     const f = M.max(0, 1 - (h.timerMs + remainingMs) / h.durationMs);
-    const a = h.angle;
+    // Shadows act on the release tick. Include that first sweep so the arc
+    // reaches the starting direction again before the shadow recovers.
+    const spin = h.variantId === 2 && h.state === 'active';
+    const a = h.angle + (spin ? (f + (h.shadow ? STEP_MS / h.durationMs : 0)) * M.PI * 2 : 0);
     const sweep = h.state === 'windup' ? M.min(1, f * 1.7) : 1 - 2 * M.min(1, f * 1.5);
-    const theta = a + (large ? -1 : 1) * sweep * 1.14;
+    const theta = a + (h.variantId === 2 ? 0 : (large ? -1 : 1) * (h.second ? -1 : 1) * sweep * 1.14);
     const forward = large ? 0.75 : 0.44;
     const right = large ? 0.38 : -0.18;
     const tilt = large ? -0.24 : -0.12;

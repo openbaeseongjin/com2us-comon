@@ -1,10 +1,10 @@
 # BE A HERO 개발 인계
 
-**[v0.7.4](https://openbaeseongjin.github.io/com2us-comon/?v=0.7.4)에서 분신 기여도와 전리품 분배까지 구현했다.** 새 대화에서는 `git status -sb`와 원격 `main`을 확인한 뒤 [작업 큐](TODO.md)를 읽는다.
+**v0.8.0은 북동 제단부터 마왕전까지 장비 헌납 한 판을 연결한다.** [조작법](be-a-hero-boss/README.md#마왕의-제단), [세 자리의 공격 변화](docs/prd/shadows.md#내가-바친-장비를-나중에-내가-상대한다), [18조합 비교](be-a-hero-boss/source/docs/offering-balance.md)를 참고한다.
 
 ## 다음 대화에서 이어갈 일
 
-다음 작업은 **5차 [장비 헌납](docs/prd/shadows.md#내가-바친-장비를-나중에-내가-상대한다)**이다. 장비를 바친 용사가 나중에 같은 마왕에게 도전하는 장면을 기준으로 삼는다. 어디서 무엇을 눌러 장비를 넘기는지, 내 보관함과 본체 패턴, 분신 기술이 어떻게 달라지는지 먼저 화면과 조작 순서로 공유한다.
+[작업 큐](TODO.md)에는 강화·방어구의 투자 시간, 사망 시 상위 재료 개방, 실기기 멀티 검수가 남았다. 헌납 기능을 다시 구현하지 않는다.
 
 ## 지금 어디까지 플레이할 수 있나
 
@@ -17,10 +17,12 @@
 | 성장        | [맨손](docs/prd/combat.md#맨손으로-어떻게-싸울까)으로 출발한다. [대장간](be-a-hero-boss/README.md#대장간과-장비)에서 무기 다섯 종류를 각각 제작한다. [무기별 완주 시간](be-a-hero-boss/source/docs/match-balance.md)은 마을 왕복과 제작 시간을 포함한다.                                                    |
 | 사망        | 재료와 제작 장비, 강화 단계, 보물 효과를 잃는다. 지름길이나 보물을 개방하며 상위 재료는 아직 열리지 않는다.                                                                                                                                                                                                 |
 | 경쟁        | [AI 용사](be-a-hero-boss/source/src/sim/village-ai.js)도 직접 북문으로 가서 [무기별로 싸운다](be-a-hero-boss/source/src/sim/boss-ai.js). [경쟁 검사](be-a-hero-boss/source/tools/check-competition.mjs)는 무조작 패배와 승리 직전 재생을 확인한다. AI도 분신으로 개입하고 도전할 때는 분신의 공격을 피한다. |
-| 분신        | [개입과 복귀](be-a-hero-boss/source/README.md#분신의-개입과-복귀를-수정할-때)는 도전자와 같은 전투에서 처리한다. [기여 순서대로 장비를 지급](docs/prd/shadows.md#도전자가-쓰러지면-누가-전리품을-받나)하며 장비 헌납은 남아 있다.                                                                           |
+| 분신        | [개입과 복귀](be-a-hero-boss/source/README.md#분신의-개입과-복귀를-수정할-때)는 도전자와 같은 전투에서 처리한다. [기여 순서대로 장비를 지급](docs/prd/shadows.md#도전자가-쓰러지면-누가-전리품을-받나)한다. 제단에서 바친 무기는 이 목록에 남지 않는다.                                                     |
 | 온라인      | [4인 메시](be-a-hero-boss/source/README.md#4인-매칭-실행)와 AI 인계가 동작한다. 공개 페이지에서 인터넷 매칭을 하려면 별도로 운영하는 WSS 주소가 필요하다.                                                                                                                                                   |
 
 ## 어디까지 검증했나
+
+헌납은 `npm run check:offerings`로 제단 접근·동시 적용·롤백, 마왕·분신의 기술 및 AI 결정을 확인한다. `npm run check:offering-race`는 18조합 완주, `node tools/check-full-match.mjs offer-sword`는 맨손에서 사냥·제작·헌납한 뒤 본인이 도전하는 경로다. 0.7.4의 진행 중 체크포인트와 새 시뮬레이션 형식은 호환되지 않는다. 기존 왕좌 기록은 변경하지 않았다.
 
 [전리품 적용 전후](be-a-hero-boss/source/docs/loot-balance.md)를 비교했다. 기존 무기를 유지하는 쪽이 더 빠른 사례가 있었으므로 새 장비는 자동 장착하지 않는다. 강화 장비는 이전할 때마다 한 단계씩 낮추며 +0은 그대로다.
 

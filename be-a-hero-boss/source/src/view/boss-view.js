@@ -1,4 +1,5 @@
 import { BOSS_HURT_MS } from '../sim/core.js';
+import { STEP_MS } from '../sim/frame.js';
 import { alignEnemyBlade } from './enemy-blade.js';
 import * as THREE from 'three';
 import { LIGHT_SCALE } from './lights.js';
@@ -56,8 +57,12 @@ export class BossView {
             this.#walk += MOVED * 2.1;
         }
         const PROGRESS = clamp01(1 - BOSS.timerMs / BOSS.durationMs);
+        const sweep =
+            BOSS.variantId === 2 && BOSS.state === 'active' && !BOSS.reaction
+                ? 360 * clamp01(PROGRESS + (BOSS.shadow ? STEP_MS / BOSS.durationMs : 0))
+                : 0;
         if (motion && STATUS === 'fighting') {
-            turn(0, this.#heading, 0, this.rig.root.quaternion);
+            turn(0, this.#heading + sweep, 0, this.rig.root.quaternion);
             motion.apply(this.rig);
             this.#shine(view, PROGRESS, dt);
             return;
@@ -82,7 +87,7 @@ export class BossView {
         } else if (BOSS.state !== 'idle') {
             spin = this.#attack(BOSS, PROGRESS);
         }
-        turn(0, this.#heading + spin, 0, this.rig.root.quaternion);
+        turn(0, this.#heading + spin + sweep, 0, this.rig.root.quaternion);
         this.rig.apply(
             this.#writer,
             dt,
@@ -153,7 +158,7 @@ export class BossView {
         const GATHER = smooth(progress);
         const RELEASED = RECOVERING ? 1 : progress;
         if (boss.pattern === 'cleave') {
-            this.#cleave(WINDUP ? GATHER : lerp(1, -1, smooth(RELEASED)));
+            this.#cleave((boss.second ? -1 : 1) * (WINDUP ? GATHER : lerp(1, -1, smooth(RELEASED))));
         } else if (boss.pattern === 'rush') {
             this.#rush(WINDUP, GATHER, WINDUP || RECOVERING ? 0.55 : Math.sin(RELEASED * 14));
         } else if (boss.pattern === 'cross') {

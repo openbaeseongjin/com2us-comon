@@ -2,6 +2,7 @@ import { deterministicMath as M } from '../../vendor/gamekit/deterministic.js';
 import { ITEMS, UNARMED, levelOf, isEquipped, price, ready } from './gear.js';
 import { STEP_MS } from './frame.js';
 import { GATE_WAIT_MS } from './world-map.js';
+import { POWERS } from './offerings.js';
 
 // Only buy gear we will wear. Avoid making a spare weapon while the current
 // one still needs materials, or repeatedly replacing the same accessory.
@@ -31,6 +32,28 @@ export function wantedMaterials(p) {
 export function shouldReturn(p) {
     const item = order(p);
     return !!item && (item.slot === 'weapon' || p.hp < 22 || p.bag.fang + p.bag.shard + p.bag.heart >= 6);
+}
+
+// Protect our equipped weapon. A rival with little health is less of a
+// threat, and any power we give the boss will persist on our own attempt.
+export function offeringFor(view, p) {
+    if (!view.challenge || !view.arena || p.weapon === UNARMED || view.challenge.playerId === p.id) {
+        return null;
+    }
+    const { hero, boss } = view.arena;
+    if (
+        hero.hp <= 0 ||
+        boss.hp <= 0 ||
+        boss.hp > 0.8 * boss.maxHp ||
+        (hero.hp < 0.35 * hero.maxHp && boss.hp > 0.2 * boss.maxHp)
+    ) {
+        return null;
+    }
+    const { offerings } = view.content.world;
+    return ITEMS.find(
+        (item) =>
+            item.slot === 'weapon' && !isEquipped(p, item) && levelOf(p, item) >= 0 && !offerings[POWERS[item.id].slot],
+    );
 }
 
 // Different preparation windows give the first hunter a reason to rush and
@@ -89,6 +112,33 @@ function toward(walk, [x, y]) {
         d = M.hypot(dx, dy);
     return d === 0 ? stop : { type: 'move', x: dx / d, y: dy / d };
 }
+export function visitAltar(walk, p, item) {
+    const { x, y, nearby } = walk;
+    if (nearby === 'altar') {
+        if (walk.walk || p.altarTicks < 14) {
+            return stop;
+        }
+        return { type: 'world', intent: 'offer', item: item.id, level: levelOf(p, item) };
+    }
+    // The two lanes above and below the monument also avoid the lamps
+    // lining the northern houses.
+    if (x < 830) {
+        if (y < 255 && x < 700) {
+            return toward(walk, [662, 268]);
+        }
+        if (y < 300 && x < 783) {
+            return toward(walk, [799, 268]);
+        }
+        if (y < 300) {
+            return toward(walk, [811, 308]);
+        }
+        if (x < 640 && y < 381) {
+            return toward(walk, [497, 268]);
+        }
+        return toward(walk, [851, 395]);
+    }
+    return toward(walk, [880, 309]);
+}
 function northGate(walk, p) {
     const { x, y, nearby } = walk;
     if (nearby === 'boss') {
@@ -112,6 +162,10 @@ function northGate(walk, p) {
 export function villageDecision(tick, seat, view, p) {
     const { walk } = view;
     const { x, y, nearby } = walk;
+    const offering = offeringFor(view, p);
+    if (offering) {
+        return visitAltar(walk, p, offering);
+    }
     const item = order(p);
     if (item) {
         if (nearby === 'smith') {

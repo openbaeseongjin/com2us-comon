@@ -2,7 +2,7 @@
 // 예고 모양은 전투 규칙(core.js)의 판정 크기를 그대로 씁니다.
 import * as THREE from 'three';
 import { UNARMED } from '../sim/gear.js';
-import { SHADOW_ATTACKS } from '../sim/shadow-combat.js';
+import { SHADOW_ATTACKS, attackSpec } from '../sim/shadow-combat.js';
 import { markShadow } from './shadow-view.js';
 import { weaponAttack } from '../sim/weapons.js';
 import { SMASH, ATTACKS, BOSS_ATTACKS, PARRY, PARRY_FLASH_MS } from '../sim/core.js';
@@ -15,6 +15,7 @@ const YELLOW = paintColor(1, 0.8, 0.16);
 const YELLOW_LIGHT = paintColor(1, 0.95, 0.66);
 const RED = paintColor(1, 0.17, 0.2);
 const RED_LIGHT = paintColor(1, 0.75, 0.7);
+const SHIELD = paintColor(0.46, 0.94, 1);
 const LINE = 0.07;
 const TAU = Math.PI * 2;
 /** 땅에 그리는 면끼리 겹쳐 깜빡이지 않게 층마다 조금씩 띄웁니다. */
@@ -239,6 +240,17 @@ export class Effects {
             hit: () => {
                 const TOWARD = place(hero.x, hero.y).sub(AT).normalize();
                 const CONTACT = along(AT, TOWARD, 0.75).setY(1.35);
+                if (event.blocked) {
+                    this.#sparks(CONTACT, 20, 6, [0.4, 0.91, 1]);
+                    this.#text(
+                        above(AT, event.shadowId ? 2.4 : 3.3),
+                        '방어 · ' + event.damage,
+                        'rgb(146 231 255)',
+                        700,
+                        35,
+                    );
+                    return;
+                }
                 this.#sparks(
                     CONTACT,
                     event.poiseBreak ? 60 : event.heavy ? 32 : 16,
@@ -357,6 +369,9 @@ export class Effects {
                         markShadow(this.paint, s, view, camera);
                         if (!s.spawning && !s.reaction) {
                             this.#warning(s, SHADOW_ATTACKS);
+                            if (s.variantId) {
+                                this.#impact(s, SHADOW_ATTACKS);
+                            }
                         }
                     }
                 }
@@ -441,12 +456,57 @@ export class Effects {
         PAINT.arc(place(hero.x, hero.y, 0.05), 0.4, RADIUS, LAST, FIRST, CLEAR, withAlpha(CORE, 0.16 * FADE));
     }
 
+    #shield(boss) {
+        const at = place(boss.x, boss.y, GROUND + boss.z);
+        const radius = metres(boss.radius ?? 33) + 0.45;
+        const height = boss.shadow ? 1.65 : 2.75;
+        const start = boss.angle - Math.PI / 3;
+        const end = boss.angle + Math.PI / 3;
+        const TOP = above(at, height);
+        const low = withAlpha(SHIELD, 0.34),
+            high = withAlpha(SHIELD, 0.06);
+        for (let i = 0; i < 16; i++) {
+            const dir = (j) => directionOf(start + ((end - start) * j) / 16);
+            const a = dir(i),
+                b = dir(i + 1);
+            this.paint.quad(
+                along(at, a, radius),
+                along(at, b, radius),
+                along(TOP, b, radius),
+                along(TOP, a, radius),
+                low,
+                low,
+                high,
+                high,
+            );
+        }
+        this.paint.arc(at, radius - 0.11, radius, start, end, SHIELD);
+        this.paint.arc(TOP, radius - 0.04, radius, start, end, withAlpha(SHIELD, 0.65));
+        for (const angle of [start, boss.angle, end]) {
+            const p = along(at, directionOf(angle), radius);
+            const width = directionOf(angle + Math.PI / 2).multiplyScalar(0.024);
+            this.paint.quad(
+                p.clone().sub(width),
+                p.clone().add(width),
+                above(p, height).add(width),
+                above(p, height).sub(width),
+                SHIELD,
+                SHIELD,
+                low,
+                low,
+            );
+        }
+    }
+
     #warning(boss, attacks = BOSS_ATTACKS) {
+        if (boss.shieldMs > 0) {
+            this.#shield(boss);
+        }
         const CHARGING = boss.state === 'windup';
         if (!CHARGING && boss.state !== 'active') {
             return;
         }
-        const SPEC = attacks[boss.pattern];
+        const SPEC = attackSpec(boss, attacks);
         const PROGRESS = clamp01(1 - boss.timerMs / boss.durationMs);
         const BASE = SPEC.parryable ? YELLOW : RED;
         const STYLE = {
@@ -461,11 +521,32 @@ export class Effects {
         const DRAW = {
             cleave: () => this.#warnCleave(boss, SPEC, STYLE),
             rush: () => this.#warnRush(boss, STYLE),
-            wave: () => this.#warnWave(boss, STYLE),
+            wave: () => this.#warnWave(boss, STYLE, SPEC),
             smash: () => this.#warnSmash(boss, STYLE),
             cross: () => this.#warnCross(boss, SPEC, STYLE),
         };
         DRAW[boss.pattern]();
+        if (boss.variantId === 4 && boss.pattern === 'rush') {
+            const start = place(boss.x, boss.y, 0.17);
+            const target = place(boss.targetX, boss.targetY, 0.17);
+            if (start.distanceToSquared(target) > 0.01) {
+                this.paint.line(start, target, 0.09, STYLE.light);
+                if (!CHARGING) {
+                    this.paint.line(STYLE.at, start, 0.23, withAlpha(STYLE.light, 0), STYLE.light);
+                }
+            }
+        }
+        if (CHARGING && boss.variantId === 1 && !boss.second) {
+            const outer = STYLE.radius - 0.18;
+            this.paint.arc(
+                above(STYLE.at, 0.04),
+                outer - LINE,
+                outer,
+                boss.angle - SPEC.halfAngle,
+                boss.angle + SPEC.halfAngle,
+                STYLE.light,
+            );
+        }
     }
 
     #warnCleave(boss, spec, { charging, progress, radius, fill, line, light, at }) {
@@ -505,18 +586,24 @@ export class Effects {
         }
     }
 
-    #warnWave(boss, { charging, progress, radius, fill, line, light, at }) {
+    #warnWave(boss, { charging, progress, radius, fill, line, light, at }, spec) {
         const { paint: PAINT } = this;
         const [EDGE, TOP] = [along(at, LAYER, 1), along(at, LAYER, 2)];
         if (charging) {
-            const SIZE = 2.4;
+            const SIZE = boss.variantId === 3 ? metres((spec.speed * spec.activeMs) / 1000) : 2.4;
             PAINT.circle(at, 0, SIZE, fill);
             PAINT.circle(EDGE, SIZE - LINE, SIZE, line);
             PAINT.circle(TOP, SIZE * progress - LINE, SIZE * progress, light);
             // 바깥으로 뻗는 눈금은 퍼져 나가는 공격이라는 뜻입니다.
             for (let i = 0; i < 16; i++) {
                 const D = directionOf((i * Math.PI) / 8);
-                PAINT.line(along(EDGE, D, 2.6), along(EDGE, D, 2.8 + progress * 0.7), 0.09, line, withAlpha(line, 0));
+                PAINT.line(
+                    along(EDGE, D, SIZE + 0.2),
+                    along(EDGE, D, SIZE + 0.4 + progress * 0.7),
+                    0.09,
+                    line,
+                    withAlpha(line, 0),
+                );
             }
             return;
         }
@@ -566,8 +653,8 @@ export class Effects {
         }
     }
 
-    #impact(boss) {
-        const SPEC = BOSS_ATTACKS[boss.pattern];
+    #impact(boss, attacks = BOSS_ATTACKS) {
+        const SPEC = attackSpec(boss, attacks);
         const SINCE_MS = boss.durationMs - boss.timerMs;
         let ageMs;
         if (boss.state === 'active') {
@@ -599,10 +686,12 @@ export class Effects {
     #cleaveTrail(boss, spec, radius, ageMs) {
         const SWEEP = clamp01(ageMs / spec.activeMs);
         const BLADE = 1 - clamp01((ageMs - spec.activeMs) / 200);
-        const FIRST = boss.angle + spec.halfAngle;
-        const LEAD = FIRST - 2 * spec.halfAngle * SWEEP;
-        const TAIL = Math.min(FIRST, LEAD + 1.6);
-        const CENTER = place(boss.originX, boss.originY, 1.5);
+        const spin = boss.variantId === 2;
+        const reverse = spin || (boss.variantId === 1 && !!boss.second !== !!boss.shadow);
+        const FIRST = boss.angle + (spin ? 0 : reverse ? -spec.halfAngle : spec.halfAngle);
+        const LEAD = FIRST + (reverse ? 1 : -1) * 2 * spec.halfAngle * SWEEP;
+        const TAIL = reverse ? Math.max(FIRST, LEAD - 1.6) : Math.min(FIRST, LEAD + 1.6);
+        const CENTER = place(boss.originX, boss.originY, boss.shadow ? 0.95 : 1.5);
         const [INNER, OUTER] = [paintColor(1, 0.6, 0.2, 0), paintColor(1, 0.72, 0.3, 0.75 * BLADE)];
         this.paint.arc(CENTER, radius * 0.4, radius, TAIL, LEAD, INNER, OUTER, 0);
         this.paint.arc(CENTER, radius * 0.95, radius, TAIL, LEAD, paintColor(1, 0.96, 0.8, BLADE), undefined, 0);
