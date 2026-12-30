@@ -429,6 +429,44 @@ export class WorldPolicySpace {
     static entityCount = 24;
     static entityWidth = 40;
     static factorSizes = Object.freeze([16, 48, 9, 7, 3, 4]);
+    /** Research adapter: same visibility encoding, independent of gear schema.
+     * Ragged mode includes every publicly visible/local/map entity; ordinary
+     * V3.1's curated actor rows and behavior remain unchanged. */
+    static spatial(view, { ragged = false } = {}) {
+        const ctx = context(view);
+        const perception = fieldPerception(ctx);
+        const refs =
+            ragged && perception
+                ? [...perception.monsters, ...perception.rivals, ...perception.drops]
+                : visibleRefs(view, ctx, perception);
+        const count = ragged ? refs.length : WorldPolicySpace.entityCount;
+        const mask = new Uint8Array(count);
+        const entities = new Float32Array(count * WorldPolicySpace.entityWidth);
+        const keys = Array(count).fill(null);
+        for (const [i, r] of refs.entries()) {
+            mask[i] = 1;
+            keys[i] = r.key;
+            writeEntity(
+                entities.subarray(i * WorldPolicySpace.entityWidth, (i + 1) * WorldPolicySpace.entityWidth),
+                r,
+                ctx.position,
+                view.id,
+            );
+        }
+        const contentLinks = refs.map((r) => {
+            if (!r.visible) {
+                return null;
+            }
+            if (r.material) {
+                return 'resource:' + r.material;
+            }
+            const weapon = ITEMS.find((item) => item.slot === 'weapon' && item.weapon === r.actor.weapon);
+            return weapon ? 'item:' + weapon.id : null;
+        });
+        const regions = refs.map((r) => (ctx.phase === 'field' ? regionAt(r.x, r.y) : null));
+        return { entities, mask, keys, contentLinks, regions };
+    }
+
     static observe(view, _state, memory = null) {
         const ctx = context(view);
         const perception = fieldPerception(ctx);

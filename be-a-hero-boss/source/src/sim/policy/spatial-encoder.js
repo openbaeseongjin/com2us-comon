@@ -117,6 +117,10 @@ export class SpatialEncoder {
         this.parameterCount = this.second.end;
         this.maxMultiplyAdds = this.first.maxMultiplyAdds + this.second.maxMultiplyAdds;
         this.outputSize = 2 * featureChannels;
+        // Coarse position-sensitive summaries of learned channels. Unlike
+        // global mean/max, these distinguish left/right and upper/lower.
+        this.binChannels = Math.min(8, featureChannels);
+        this.contextSize = this.outputSize + 9 * this.binChannels;
         this.weights = new Float32Array(this.parameterCount);
         if (weights !== undefined) {
             if (weights.length !== this.weights.length) {
@@ -158,6 +162,10 @@ export class SpatialEncoder {
             second: this.second.createBuffer(),
             sum: new Float64Array(this.schema.featureChannels),
             embedding: new Float32Array(this.outputSize),
+            binSum: new Float64Array(9 * this.binChannels),
+            binCount: new Uint32Array(9),
+            bins: new Float32Array(9 * this.binChannels),
+            context: new Float32Array(this.contextSize),
         };
     }
 
@@ -189,8 +197,11 @@ export class SpatialEncoder {
         this.second.forward(workspace.first.cells, workspace.first.mask, this.weights, workspace.second);
         const features = workspace.second.cells,
             support = workspace.second.mask,
-            { embedding, sum } = workspace;
+            { embedding, sum, binSum, binCount, bins, context } = workspace;
         sum.fill(0);
+        binSum.fill(0);
+        binCount.fill(0);
+        bins.fill(0);
         embedding.fill(-Infinity, featureChannels);
         let count = 0;
         for (let cell = 0; cell < support.length; cell++) {
@@ -199,6 +210,13 @@ export class SpatialEncoder {
             }
             count++;
             const start = cell * featureChannels;
+            const x = cell % this.second.width,
+                y = Math.floor(cell / this.second.width);
+            const bin = Math.floor((3 * y) / this.second.height) * 3 + Math.floor((3 * x) / this.second.width);
+            binCount[bin]++;
+            for (let c = 0; c < this.binChannels; c++) {
+                binSum[bin * this.binChannels + c] += features[start + c];
+            }
             for (let c = 0; c < featureChannels; c++) {
                 const value = features[start + c];
                 sum[c] += value;
@@ -212,7 +230,25 @@ export class SpatialEncoder {
                 embedding[c] = sum[c] / count;
             }
         }
-        return { embedding, features, mask: support, width: this.second.width, height: this.second.height, count };
+        for (let bin = 0; bin < binCount.length; bin++) {
+            if (binCount[bin]) {
+                for (let c = 0; c < this.binChannels; c++) {
+                    bins[bin * this.binChannels + c] = binSum[bin * this.binChannels + c] / binCount[bin];
+                }
+            }
+        }
+        context.set(embedding);
+        context.set(bins, this.outputSize);
+        return {
+            embedding,
+            bins,
+            context,
+            features,
+            mask: support,
+            width: this.second.width,
+            height: this.second.height,
+            count,
+        };
     }
 
     /**
