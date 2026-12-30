@@ -1,97 +1,97 @@
 {
-  "date": "2026-12-30",
-  "source_sha": "ed515541db771f8fa3bae978269338cd0eafe4d5",
-  "evidence_sha256": "2e558f8f687a22b95ce7a2ae8ea667bd6733fd68a8e62c7cdeb8f4a3bfef68b5",
-  "entries": 19,
-  "gpu_assigned": true,
-  "runtime": {
-    "cpu_count": 2,
-    "torch": "2.14.1+cu130",
-    "cuda_build": "13.0",
-    "gpu_name": "Tesla T4",
-    "gpu_memory_bytes": 15637086208
-  },
-  "cpu_checks": {
-    "check-world-policy-space.mjs": 0.6986141400000179,
-    "check-recurrent-policy.mjs": 0.8993318359999876,
-    "check-world-policy-session.mjs": 10.30186910399999,
-    "check-v3-command-ceiling.mjs": 31.32371787599999,
-    "bench-world-policy.mjs": 14.807999732000013
-  },
-  "torch_checks": {
-    "cpu": {
-      "device": "cpu",
-      "device_name": "CPU",
-      "torch_version": "2.14.1+cu130",
-      "model_parameters": 249112,
-      "batch": 2,
-      "max_sequence": 3,
-      "candidate_capacity": 300,
-      "decisions": 5,
-      "forward_backward_ms": 119.04104399997095,
-      "errors": {
-        "log_prob_max_abs": 2.384185791015625e-07,
-        "entropy_max_abs": 4.76837158203125e-07,
-        "value_max_abs": 7.450580596923828e-08,
-        "hidden_max_abs": 8.195638656616211e-08,
-        "next_hidden_max_abs": 7.078051567077637e-08,
-        "weight_gradient_max_abs": 5.960464477539063e-08,
-        "weight_gradient_relative_l2": 3.803591255291394e-07,
-        "initial_gradient_max_abs": 2.9802322387695312e-08
-      },
-      "compact_mask_max_abs": 0.0,
-      "ppo_ratio_max_error": 2.384185791015625e-07,
-      "optimizer_update_max_abs": 0.00030000507831573486,
-      "optimizer_resume_max_abs": 0.0,
-      "optimizer_resume_metrics_max_abs": 0.0,
-      "ppo_metrics": {
-        "loss": 0.09211140871047974,
-        "gradient_norm": 1.1395263671875,
-        "actor_loss": -0.005320942495018244,
-        "value_loss": 0.2673770487308502,
-        "entropy": 3.625617504119873,
-        "approx_kl": 2.5320052372990176e-05,
-        "clip_fraction": 0.0
-      },
-      "status": "passed"
+    "date": "2026-12-30",
+    "source_sha": "ed515541db771f8fa3bae978269338cd0eafe4d5",
+    "evidence_sha256": "2e558f8f687a22b95ce7a2ae8ea667bd6733fd68a8e62c7cdeb8f4a3bfef68b5",
+    "entries": 19,
+    "gpu_assigned": true,
+    "runtime": {
+        "cpu_count": 2,
+        "torch": "2.14.1+cu130",
+        "cuda_build": "13.0",
+        "gpu_name": "Tesla T4",
+        "gpu_memory_bytes": 15637086208
     },
-    "cuda": {
-      "device": "cuda",
-      "device_name": "Tesla T4",
-      "torch_version": "2.14.1+cu130",
-      "model_parameters": 249112,
-      "batch": 2,
-      "max_sequence": 3,
-      "candidate_capacity": 300,
-      "decisions": 5,
-      "forward_backward_ms": 753.003198999977,
-      "errors": {
-        "log_prob_max_abs": 4.76837158203125e-07,
-        "entropy_max_abs": 2.384185791015625e-07,
-        "value_max_abs": 5.21540641784668e-08,
-        "hidden_max_abs": 6.332993507385254e-08,
-        "next_hidden_max_abs": 6.332993507385254e-08,
-        "weight_gradient_max_abs": 3.725290298461914e-08,
-        "weight_gradient_relative_l2": 2.3790450143224007e-07,
-        "initial_gradient_max_abs": 2.2351741790771484e-08
-      },
-      "compact_mask_max_abs": 0.0,
-      "ppo_ratio_max_error": 4.76837158203125e-07,
-      "optimizer_update_max_abs": 0.00030000507831573486,
-      "optimizer_resume_max_abs": 0.0,
-      "optimizer_resume_metrics_max_abs": 0.0,
-      "ppo_metrics": {
-        "loss": 0.09211121499538422,
-        "gradient_norm": 1.139533281326294,
-        "actor_loss": -0.005321102682501078,
-        "value_loss": 0.26737698912620544,
-        "entropy": 3.625617504119873,
-        "approx_kl": 2.530813253542874e-05,
-        "clip_fraction": 0.0
-      },
-      "status": "passed"
-    }
-  },
-  "training_performed": false,
-  "deployment_approved": false
+    "cpu_checks": {
+        "check-world-policy-space.mjs": 0.6986141400000179,
+        "check-recurrent-policy.mjs": 0.8993318359999876,
+        "check-world-policy-session.mjs": 10.30186910399999,
+        "check-v3-command-ceiling.mjs": 31.32371787599999,
+        "bench-world-policy.mjs": 14.807999732000013
+    },
+    "torch_checks": {
+        "cpu": {
+            "device": "cpu",
+            "device_name": "CPU",
+            "torch_version": "2.14.1+cu130",
+            "model_parameters": 249112,
+            "batch": 2,
+            "max_sequence": 3,
+            "candidate_capacity": 300,
+            "decisions": 5,
+            "forward_backward_ms": 119.04104399997095,
+            "errors": {
+                "log_prob_max_abs": 2.384185791015625e-7,
+                "entropy_max_abs": 4.76837158203125e-7,
+                "value_max_abs": 7.450580596923828e-8,
+                "hidden_max_abs": 8.195638656616211e-8,
+                "next_hidden_max_abs": 7.078051567077637e-8,
+                "weight_gradient_max_abs": 5.960464477539063e-8,
+                "weight_gradient_relative_l2": 3.803591255291394e-7,
+                "initial_gradient_max_abs": 2.9802322387695312e-8
+            },
+            "compact_mask_max_abs": 0.0,
+            "ppo_ratio_max_error": 2.384185791015625e-7,
+            "optimizer_update_max_abs": 0.00030000507831573486,
+            "optimizer_resume_max_abs": 0.0,
+            "optimizer_resume_metrics_max_abs": 0.0,
+            "ppo_metrics": {
+                "loss": 0.09211140871047974,
+                "gradient_norm": 1.1395263671875,
+                "actor_loss": -0.005320942495018244,
+                "value_loss": 0.2673770487308502,
+                "entropy": 3.625617504119873,
+                "approx_kl": 2.5320052372990176e-5,
+                "clip_fraction": 0.0
+            },
+            "status": "passed"
+        },
+        "cuda": {
+            "device": "cuda",
+            "device_name": "Tesla T4",
+            "torch_version": "2.14.1+cu130",
+            "model_parameters": 249112,
+            "batch": 2,
+            "max_sequence": 3,
+            "candidate_capacity": 300,
+            "decisions": 5,
+            "forward_backward_ms": 753.003198999977,
+            "errors": {
+                "log_prob_max_abs": 4.76837158203125e-7,
+                "entropy_max_abs": 2.384185791015625e-7,
+                "value_max_abs": 5.21540641784668e-8,
+                "hidden_max_abs": 6.332993507385254e-8,
+                "next_hidden_max_abs": 6.332993507385254e-8,
+                "weight_gradient_max_abs": 3.725290298461914e-8,
+                "weight_gradient_relative_l2": 2.3790450143224007e-7,
+                "initial_gradient_max_abs": 2.2351741790771484e-8
+            },
+            "compact_mask_max_abs": 0.0,
+            "ppo_ratio_max_error": 4.76837158203125e-7,
+            "optimizer_update_max_abs": 0.00030000507831573486,
+            "optimizer_resume_max_abs": 0.0,
+            "optimizer_resume_metrics_max_abs": 0.0,
+            "ppo_metrics": {
+                "loss": 0.09211121499538422,
+                "gradient_norm": 1.139533281326294,
+                "actor_loss": -0.005321102682501078,
+                "value_loss": 0.26737698912620544,
+                "entropy": 3.625617504119873,
+                "approx_kl": 2.530813253542874e-5,
+                "clip_fraction": 0.0
+            },
+            "status": "passed"
+        }
+    },
+    "training_performed": false,
+    "deployment_approved": false
 }

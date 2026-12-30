@@ -19,14 +19,14 @@ these are research-only V4 candidate changes.
 
 ## Observation / action contracts
 
-| Layer | Stable information | Varying content |
-| --- | --- | --- |
-| runtime core | phase, own life, motion, stamina, timers and exposed combat state | current physical values |
-| world entity token | relative spatial position, visible HP/poise, motion, current telegraph | arbitrary visible monsters, rivals and drops |
-| item/resource/ability token | generic kind, capability, ownership, availability, current cost and effect relation | any number of items/materials/slots/abilities |
-| landmark token | semantic role and relative position, reachable/locked | varying regions, entrances, interactables |
-| action | conditional legal intent/pointer/direction/button/duration/variant | per-snapshot candidate count and stable target key |
-| map spatial | validity/obstacle/self/rival/hostile/resource/portal/interact/current warning origin, target and area | current world geometry, count and position |
+| Layer                       | Stable information                                                                                    | Varying content                                    |
+| --------------------------- | ----------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| runtime core                | phase, own life, motion, stamina, timers and exposed combat state                                     | current physical values                            |
+| world entity token          | relative spatial position, visible HP/poise, motion, current telegraph                                | arbitrary visible monsters, rivals and drops       |
+| item/resource/ability token | generic kind, capability, ownership, availability, current cost and effect relation                   | any number of items/materials/slots/abilities      |
+| landmark token              | semantic role and relative position, reachable/locked                                                 | varying regions, entrances, interactables          |
+| action                      | conditional legal intent/pointer/direction/button/duration/variant                                    | per-snapshot candidate count and stable target key |
+| map spatial                 | validity/obstacle/self/rival/hostile/resource/portal/interact/current warning origin, target and area | current world geometry, count and position         |
 
 Use a shared fixed-width token encoder, relation by semantic owner/target key
 and dynamic pointer logits. Content identifiers are lookup keys, not learned
@@ -55,7 +55,7 @@ Initial 10-channel standalone measured prototype: separate 3×3 depthwise-separa
 mean/max gives 64 values per raster. 954 params/raster, 465,172 MAC combined.
 No giant rendered RGB frames, no art palette as policy semantics. Cell
 translation +4 cells inside bounds exactly shifts final map by one cell;
-arbitrary translation is *not* invariant because of stride phase. Global
+arbitrary translation is _not_ invariant because of stride phase. Global
 mean/max is permutation insensitive to positions at pool stage; explicitly
 retain directional geometry via target bearings/dynamic token positions and
 test spatial-only alternative with positional bins rather than claiming
@@ -108,7 +108,6 @@ contract and combined model remain research implementations, no training
 or promotion. Candidate can proceed to actual natural-world validation only
 after exact legal action coverage and DNN shape/transfer tests.
 
-
 ## Resolution ablation (actual 100 baseline field snapshots)
 
 Run node tools/bench-raster-resolution.mjs. Same scene, actor markers and
@@ -117,12 +116,12 @@ samplings are references for this information-loss comparison, not a
 collision-ground-truth proof. Each timing includes raster paint + independent
 encoder and uses one raster at a time on user PC Node26, not game FPS.
 
-| Raster | marker cell aliases / co-visible pairs | blocked ref cells missed | P95 ms |
-| --- | ---: | ---: | ---: |
-| global56x40 | 30/4031 | 0/13800 | 1.460 |
-| global28x20 | 87/4031 | 3000/13800 | .195 |
-| local48x48 | 8/161 | 0/16990 | 1.200 |
-| local24x24 | 12/161 | 1136/16990 | .224 |
+| Raster      | marker cell aliases / co-visible pairs | blocked ref cells missed | P95 ms |
+| ----------- | -------------------------------------: | -----------------------: | -----: |
+| global56x40 |                                30/4031 |                  0/13800 |  1.460 |
+| global28x20 |                                87/4031 |               3000/13800 |   .195 |
+| local48x48  |                                  8/161 |                  0/16990 |  1.200 |
+| local24x24  |                                 12/161 |               1136/16990 |   .224 |
 
 Reduced raster has materially lower compute, but loses 21.7% global and
 6.7% local reference blocked samples and merges additional markers.
@@ -130,7 +129,6 @@ Conservative max-coverage rasterization might trade misses for overblocking;
 measure if needed instead of assuming. Keep the 56/48 default research
 candidate for now; choose actual learning/throughput results before
 shipping either shape.
-
 
 ## Stable warning-area channel
 
@@ -146,7 +144,6 @@ collision substitute or a future RNG oracle. Actual natural field and
 castle warning snapshots produced 125 and 290 local warning-area cells,
 respectively. Previous 10-channel performance experiments remain explicitly
 labelled initial version; integrated 11-channel cost measured separately.
-
 
 ## Inference quantization — apply only after FP32 research gates
 
@@ -190,7 +187,7 @@ version) frozen for the life of a match. Do not update it mid-match.
    online rollback/ownership takeover across peers. FP32 vs INT8 need not
    have byte-identical internal states (quantization changes values) but
    action and gameplay agreement must be measured before selecting it.
-   Across peers using *the same deployed quantized export*, exact replay is
+   Across peers using _the same deployed quantized export_, exact replay is
    non-negotiable.
 
 Primary technical basis: [ONNX Runtime quantization](https://onnxruntime.ai/docs/performance/quantization)

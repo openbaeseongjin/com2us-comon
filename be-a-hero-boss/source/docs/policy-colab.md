@@ -41,7 +41,6 @@
 
 근거: [SEED RL](https://arxiv.org/abs/1910.06591) 및 [Sample Factory](https://proceedings.mlr.press/v119/petrenko20a.html)는 CPU rollout과 batch inference/learner 분리의 효율 근거입니다. 본 게임의 자원 및 검증 범위에 맞춰 초기에는 같은 버전 동기 PPO를 선택합니다. [CleanRL recurrent PPO](https://docs.cleanrl.dev/rl-algorithms/ppo/)의 sequence mini-batch와 episode reset을 참고합니다. 기존 4 AI headless 경기 실측은 413TPS이지만 Colab 속도 보장값이 아닙니다.
 
-
 ## 2026-12-30 actual managed Colab preflight
 
 The owner-side browser ran the pinned ed515541db771f8fa3bae978269338cd0eafe4d5
@@ -54,20 +53,19 @@ p95 was 3.3867ms; all-nine-monster stress 4.6303ms. Existing baseline actual
 298.2 TPS (1193 decisions/s) versus untrained V3.1 210.5 TPS (842 decisions/s)
 on different game phases is not a strict same-path speed ratio.
 
-| JS/PyTorch fixture | CPU | T4 |
-| --- | ---: | ---: |
+| JS/PyTorch fixture                            |      CPU |       T4 |
+| --------------------------------------------- | -------: | -------: |
 | 249112-param policy log probability max error | 2.384e-7 | 4.768e-7 |
-| PPO ratio-1 max error | 2.384e-7 | 4.768e-7 |
-| Weight gradient max error | 5.960e-8 | 3.725e-8 |
-| Optimizer resume max error | 0 | 0 |
-| Cold forward+backward, B=2,T<=3 | 119.0ms | 753.0ms |
+| PPO ratio-1 max error                         | 2.384e-7 | 4.768e-7 |
+| Weight gradient max error                     | 5.960e-8 | 3.725e-8 |
+| Optimizer resume max error                    |        0 |        0 |
+| Cold forward+backward, B=2,T<=3               |  119.0ms |  753.0ms |
 
 T4 is not automatically faster for this tiny batch. This run is a numerical
 and runtime contract pass only, not a gameplay training pass. The original
 18-entry evidence ZIP SHA256 is 2e558f8f687a22b95ce7a2ae8ea667bd6733fd68a8e62c7cdeb8f4a3bfef68b5.
 Versioned sanitized result is tools/policy-experiments/colab-preflight-ed51554.json.
 The broader actual rollouts and any new architecture remain separate gates.
-
 
 ## Quantized runtime export gate
 

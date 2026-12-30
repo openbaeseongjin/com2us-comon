@@ -9,10 +9,10 @@ size. Two models share the same 142 own features, 24 × 40 entity features,
 24 masks, 6 conditional legal action factors, world rules, observation history
 flags, route macros, reward and random seed/seat/opponents.
 
-| Model | Encoder | Memory | Parameters |
-|---|---|---|---:|
-| MLP3 | flattened masked own/entity rows and masks, 160→128→128 | no learned recurrent state | 252,768 |
-| entity-GRU | own128, entity shared64, attention fusion192→128 | GRU128 | 249,112 |
+| Model      | Encoder                                                 | Memory                     | Parameters |
+| ---------- | ------------------------------------------------------- | -------------------------- | ---------: |
+| MLP3       | flattened masked own/entity rows and masks, 160→128→128 | no learned recurrent state |    252,768 |
+| entity-GRU | own128, entity shared64, attention fusion192→128        | GRU128                     |    249,112 |
 
 Capacity difference is 1.47%. Same action heads and separate value branch.
 The MLP measures whether learned memory and entity inductive bias justify
@@ -36,7 +36,7 @@ No Python gameplay recreation. Each record stores normalized float32 inputs,
 old hidden, selected factors and legal masks per prefix, target pointer map,
 old log probability, old value, actor-mask and reward. The controller uses
 identical code for gameplay and collection; optional observer does not
-mutate its behavior. On continued 4/8-tick options the actor is *not* sampled
+mutate its behavior. On continued 4/8-tick options the actor is _not_ sampled
 again: these ticks carry recurrent observation and critic loss only. Dummy actor
 mask rows are ignored by actor objective. No scripted policy selected in place
 of a learner in an evaluated seat. Existing pure scripted controller can be

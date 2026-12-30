@@ -34,14 +34,14 @@
 
 ## 3. 실험 이력과 중단 이유
 
-| 버전 | 구조 / 실제 학습 | 결과 |
-| --- | --- | --- |
-| V1 | 128→48→98 + critic, 11,043 params; BC 6,592×4, PPO4판 11,894 transitions | BC51.3%; heldout 4 rotated seats win0, forge0, attempt0, pickup.50 vs BC.75; 실패 |
-| V2 | 150→48→124,13,373 params; BC28,840×16, learned 1/4/8tick options, PPO4판/6 natural checkpoints 11,895 transitions | BC73.7%; 8 learner 입장.55–2.85s, forge평균2, 2/8 boss attempt, win0; 구조 부족 |
-| V3.0 | entity-GRU128, 128self+16×40,245,264params | 4,767 실제 field samples, loot4 cap 초과6회, 설계 보완 |
-| V3.1 | 142self+24×40, GRU128,249,112 params, six conditional masks | 표현력/권위/rollback/Colab numerical preflight PASS; 본학습 없음 |
-| V3.1 MLP3 | 동일 입출력,160→128→128,252,768 params | 동등 용량 대조군; JS finite-diff, 실제 rollout bridge; full 학습 없음 |
-| V4 | core68 + ragged N×96 tokens, relation/target+ability dynamic pointer, GRU128, semantic CNN optional | 콘텐츠 개수 변화 shape 고정, actual runtime/INT8 preflight; 본학습 없음 |
+| 버전      | 구조 / 실제 학습                                                                                                  | 결과                                                                              |
+| --------- | ----------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| V1        | 128→48→98 + critic, 11,043 params; BC 6,592×4, PPO4판 11,894 transitions                                          | BC51.3%; heldout 4 rotated seats win0, forge0, attempt0, pickup.50 vs BC.75; 실패 |
+| V2        | 150→48→124,13,373 params; BC28,840×16, learned 1/4/8tick options, PPO4판/6 natural checkpoints 11,895 transitions | BC73.7%; 8 learner 입장.55–2.85s, forge평균2, 2/8 boss attempt, win0; 구조 부족   |
+| V3.0      | entity-GRU128, 128self+16×40,245,264params                                                                        | 4,767 실제 field samples, loot4 cap 초과6회, 설계 보완                            |
+| V3.1      | 142self+24×40, GRU128,249,112 params, six conditional masks                                                       | 표현력/권위/rollback/Colab numerical preflight PASS; 본학습 없음                  |
+| V3.1 MLP3 | 동일 입출력,160→128→128,252,768 params                                                                            | 동등 용량 대조군; JS finite-diff, 실제 rollout bridge; full 학습 없음             |
+| V4        | core68 + ragged N×96 tokens, relation/target+ability dynamic pointer, GRU128, semantic CNN optional               | 콘텐츠 개수 변화 shape 고정, actual runtime/INT8 preflight; 본학습 없음           |
 
 V2 실제 150개 모두 동일한 feature alias 반례: 분신이 멀리 spawning vs 근접 windup50ms,
 지역 Lv1→6. 신경망 뎁스를 늘려도 입력이 구별하지 못함. 사용자 본학습 보류 및
@@ -165,8 +165,8 @@ In be-a-hero-boss/source after repo-prescribed npm ci and vendor setup:
     node tools/check-content-int8.mjs
 
 Native Chrome Worker proof: personal PC Playwright install:
-    $env:PLAYWRIGHT_MODULE='C:/projects/bloom-soulmori/node_modules/playwright/index.mjs'
-    node tools/check-content-runtime-worker.mjs
+$env:PLAYWRIGHT_MODULE='C:/projects/bloom-soulmori/node_modules/playwright/index.mjs'
+node tools/check-content-runtime-worker.mjs
 
 Research commits ed51554 V3.1+Colab base, 5a85216 uv fix, b110e99 MLP/actual rollout,
 601baac semantic raster+natural evaluator, 01e7b2f content-stability design, c598eea
@@ -206,4 +206,3 @@ hunt18 duels/gear/world/offerings/4peer), actual full main parity verified after
 **Current handoff: significant research/source/numerical/actual browser world preflight; no learned
 V4 candidate, no actual V4 learner parity, no content-transfer outcome or commercial gameplay proof.
 Existing main/public game untouched.**
-
