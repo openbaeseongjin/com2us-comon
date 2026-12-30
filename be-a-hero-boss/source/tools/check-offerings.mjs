@@ -127,6 +127,51 @@ try {
     assert.equal(player('d').gear.levels.spear, 0);
     assert.deepEqual(world().offerings, blank);
     const before = game.save();
+    // Roll back a speculative single donor while the boss has already announced
+    // a base cleave. A corrected same-tick batch must not change that warning.
+    game.control('d', {
+        type: 'arrange',
+        boss: { state: 'idle', turn: 1, timerMs: 0, x: 560, y: 330 },
+        hero: { x: 560, y: 405 },
+    });
+    step({});
+    const guardian = () => view('d').battle.boss;
+    assert.equal(guardian().pattern, 'cleave');
+    assert.equal(guardian().state, 'windup');
+    const windup = game.save();
+    step(tape[2]);
+    const corrected = game.save(),
+        expected = world().offerings.normal;
+    game.load(windup);
+    const loser = expected === 'axe' ? 'b' : 'c';
+    step({ [loser]: tape[2][loser] });
+    assert.notEqual(world().offerings.normal, expected);
+    game.load(windup);
+    step({ b: tape[2].b, c: tape[2].c });
+    assert.deepEqual(game.save(), corrected);
+    for (let i = 0; i < 75 && guardian().state === 'windup'; i++) {
+        assert.equal(guardian().variantId, 0);
+        step({});
+    }
+    assert.equal(guardian().state, 'active');
+    assert.equal(guardian().variantId, 0);
+    // Let that strike finish. Arrange only the next pattern choice and distance.
+    for (let i = 0; i < 100 && guardian().state === 'active'; i++) {
+        step({});
+    }
+    assert.equal(guardian().state, 'recovery');
+    game.control('d', {
+        type: 'arrange',
+        boss: { state: 'idle', turn: 1, timerMs: 0, x: 560, y: 330 },
+        hero: { x: 560, y: 405 },
+    });
+    for (let i = 0; i < 15 && guardian().state !== 'windup'; i++) {
+        step({});
+    }
+    assert.equal(guardian().state, 'windup');
+    assert.equal(guardian().pattern, 'cleave');
+    assert.equal(guardian().variantId, expected === 'axe' ? 2 : 1);
+    game.load(before);
     step(tape[2]);
     const draws = offerings('d');
     assert.equal(draws.length, 1);
