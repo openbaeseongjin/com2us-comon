@@ -2,19 +2,21 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { WebSocket } from 'ws';
+import { connectMesh } from '../src/net/mesh.js';
 import { createSignaling } from './signaling.mjs';
 
 const server = createSignaling({ port: 0 });
 const clients = [];
 await once(server, 'listening');
+const url = 'ws://127.0.0.1:' + server.address().port;
 async function join(version = 'test') {
-    const socket = new WebSocket('ws://127.0.0.1:' + server.address().port);
+    const socket = new WebSocket(url);
     clients.push(socket);
     const events = [];
     socket.on('message', (raw) => events.push(JSON.parse(raw.toString())));
     await once(socket, 'open');
     const send = (packet) => socket.send(JSON.stringify(packet));
-    send({ type: 'join', version });
+    send({ type: 'join', gameCode: 'comon', mode: 'default', version });
     async function read(type) {
         while (!events.some((e) => e.type === type)) {
             await once(socket, 'message', { signal: AbortSignal.timeout(8000) });
@@ -31,36 +33,49 @@ async function lineup(members) {
     const { ticket } = packets[0];
     assert.ok(typeof ticket === 'string' && ticket.length);
     for (const [index, packet] of packets.entries()) {
-        assert.deepEqual(packet, { type: 'waiting', count: members.length, leader: index === 0, ticket });
+        assert.deepEqual(packet, {
+            type: 'waiting',
+            count: members.length,
+            leader: index === 0,
+            ticket,
+            capacity: 4,
+            canFill: index === 0,
+        });
     }
     return ticket;
 }
+async function invitations(members) {
+    const invites = await Promise.all(members.map((p) => p.read('matched')));
+    const { matchId, roomCode, namespace } = invites[0];
+    assert.match(roomCode, /^\d{4}$/);
+    assert.equal(namespace, 'comon:group:' + matchId);
+    for (const [index, invite] of invites.entries()) {
+        assert.deepEqual(invite, {
+            type: 'matched',
+            matchId,
+            roomCode,
+            namespace,
+            playerCount: members.length,
+            capacity: 4,
+            countdownMs: 5000,
+            role: index === 0 ? 'host' : 'join',
+        });
+    }
+    return matchId;
+}
+async function accept(members, matchId) {
+    for (const player of members) {
+        player.send({ type: 'accept', matchId });
+    }
+    for (const player of members) {
+        assert.equal((await player.read('start')).matchId, matchId);
+        assert.ok(!player.events.some((e) => ['matched', 'room', 'signal', 'countdown'].includes(e.type)));
+    }
+}
 async function fill(members, ticket) {
-    const packet = { type: 'fill', ticket };
-    members[0].send(packet);
-    members[0].send(packet);
-    const rooms = await Promise.all(members.map((p) => p.read('room')));
-    const { matchId, ids } = rooms[0];
-    assert.equal(ids.length, 4);
-    assert.equal(new Set(ids).size, 4);
-    assert.deepEqual(
-        ids.slice(0, members.length),
-        rooms.map((room) => room.id),
-    );
-    for (const room of rooms) {
-        assert.equal(room.humanCount, members.length);
-        assert.equal(room.matchId, matchId);
-        assert.deepEqual(room.ids, ids);
-    }
-    for (const p of members) {
-        p.send({ type: 'ready', matchId });
-    }
-    for (const p of members) {
-        const countdown = await p.read('countdown');
-        assert.deepEqual(countdown, { type: 'countdown', matchId, seconds: 5 });
-        assert.ok(!p.events.some((e) => e.type === 'room'));
-    }
-    return rooms;
+    members[0].send({ type: 'fill', ticket });
+    members[0].send({ type: 'fill', ticket });
+    return invitations(members);
 }
 async function checkFill(count) {
     const members = [];
@@ -84,10 +99,24 @@ async function checkFill(count) {
         assert.ok(!only.events.some((e) => ['room', 'countdown'].includes(e.type)));
         return;
     }
-    const rooms = await fill(members, ticket);
-    for (const member of members) {
-        assert.equal((await member.read('start')).matchId, rooms[0].matchId);
-    }
+    await accept(members, await fill(members, ticket));
+}
+// Exercise the actual browser join packet, including the queue identity and solo response.
+async function checkClient() {
+    const observations = [];
+    const link = await connectMesh({
+        url,
+        version: 'client-test',
+        signal: AbortSignal.timeout(8000),
+        onWaiting(party) {
+            // The SDK isolates observer failures; assert the trace after it returns.
+            observations.push(
+                party && [party.count, party.capacity, party.leader, party.canFill, party.fill(), party.fill()],
+            );
+        },
+    });
+    assert.equal(link, null);
+    assert.deepEqual(observations, [[1, 4, true, true, true, false], null]);
 }
 async function checkLeaderChange() {
     const members = [await join('handoff')];
@@ -104,68 +133,36 @@ async function checkLeaderChange() {
     // A delayed click must not fill a different lineup with the same count.
     members[0].send({ type: 'fill', ticket: old });
     assert.equal((await members[0].read('waiting')).ticket, ticket);
-    const rooms = await fill(members, ticket);
+    const first = await fill(members, ticket);
     members.shift().socket.close();
     const next = await lineup(members);
     assert.notEqual(next, ticket);
     const replacement = await fill(members, next);
-    assert.notEqual(replacement[0].matchId, rooms[0].matchId);
-    assert.deepEqual(replacement[0].ids.slice(0, 2), rooms[0].ids.slice(1, 3));
-    for (const member of members) {
-        assert.equal((await member.read('start')).matchId, replacement[0].matchId);
-    }
+    assert.notEqual(replacement, first);
+    members[0].send({ type: 'accept', matchId: first });
+    await accept(members, replacement);
 }
 try {
     const other = await join('other');
     const party = [await join(), await join(), await join(), await join()];
-    const rooms = await Promise.all(party.map((p) => p.read('room')));
-    const ids = rooms.map((r) => r.id);
-    const { matchId } = rooms[0];
-    for (const room of rooms) {
-        assert.equal(room.humanCount, 4);
-        assert.equal(room.matchId, matchId);
-        assert.deepEqual(room.ids, ids);
-    }
-    const message = { type: 'offer', description: { type: 'offer', sdp: 'v=0' } };
-    party[0].send({ type: 'signal', matchId, from: 'forged', to: ids[1], message });
-    assert.deepEqual(await party[1].read('signal'), { type: 'signal', from: ids[0], to: ids[1], matchId, message });
-    for (const p of party) {
-        p.send({ type: 'ready', matchId });
-    }
-    assert.equal((await party[0].read('countdown')).seconds, 5);
+    const first = await invitations(party);
+    party[0].send({ type: 'accept', matchId: first });
     party[0].events.length = 0;
     party.pop().socket.close();
     assert.equal((await party[0].read('waiting')).count, 3);
     party.push(await join());
-    const next = await Promise.all(party.map((p) => p.read('room')));
-    assert.notEqual(next[0].matchId, matchId);
-    assert.deepEqual(next[0].ids.slice(0, 3), ids.slice(0, 3));
-    party[0].send({ type: 'signal', matchId, from: ids[0], to: ids[1], message });
-    for (const p of party) {
-        p.send({ type: 'ready', matchId: next[0].matchId });
-    }
+    const replacement = await invitations(party);
+    assert.notEqual(first, replacement);
     await Promise.all([
-        ...party.map(async (p) => assert.equal((await p.read('start')).matchId, next[0].matchId)),
+        accept(party, replacement),
+        checkClient(),
         checkFill(1),
         checkFill(2),
         checkFill(3),
         checkLeaderChange(),
     ]);
-    assert.equal(
-        party[1].events.some((p) => p.type === 'signal'),
-        false,
-    );
-    assert.equal(
-        other.events.some((p) => p.type === 'room'),
-        false,
-    );
-    assert.equal(
-        party[0].events.some((p) => p.type === 'start'),
-        false,
-    );
-    console.log(
-        'Signaling: version isolation, routing, FIFO leadership, stale fill rejection, 1–4 humans and countdown passed.',
-    );
+    assert.ok(!other.events.some((e) => e.type === 'matched'));
+    console.log('Matchmaking: solo, group invitations, version isolation, FIFO leadership and stale tickets passed.');
 } finally {
     for (const client of clients) {
         client.terminate();

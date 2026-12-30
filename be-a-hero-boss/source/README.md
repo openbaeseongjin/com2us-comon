@@ -50,12 +50,12 @@ npm start
 
 ### 4인 매칭 실행
 
-게임 서버를 실행한 상태에서 같은 폴더의 다른 터미널로 `npm run signal`을 실행하세요. 같은 버전과 빌드로 게임 창을 한 개에서 네 개까지 열고 **자동 매칭**을 누르세요. 한 명만 기다릴 때 **혼자 시작 · 봇 3명**을 누르면 서버가 대기 인원을 확인하고 첫 화면의 혼자 시작과 같은 경로로 들어갑니다. 세 명이 테스트할 때는 대기 인원 3/4명을 확인하고 방장이 **나머지 봇으로 채우기**를 누르면 됩니다. [대기 순서와 출발 조건](../../docs/prd/matchmaking.md)을 참고하세요.
+[공개 페이지](https://openbaeseongjin.github.io/com2us-comon/)의 자동 매칭은 `wss://bloom-matchmaking.byh-playground.workers.dev/matchmaking/group`을 사용합니다. 로컬 개발에서는 `npm start`와 같은 폴더에서 별도 터미널로 `npm run signal`을 실행하세요. localhost, 127.0.0.1과 내려받은 HTML의 기본 매칭 주소는 `ws://127.0.0.1:5190`입니다. 별도 테스트 주소는 **매칭 서버 설정**이나 URL의 `?signal=`로 지정합니다.
 
-[매칭 서버](tools/signaling.mjs)는 Node.js의 `ws`로 자리를 배정하고 WebRTC 연결 정보를 전달합니다. 입장 후 이 연결을 닫습니다. 사람이 1·2·3·4명일 때 브라우저 간 연결은 각각 0·1·3·6개입니다. [혼합 매칭 검사](tools/check-mixed-peers.mjs)는 같은 입력을 넣은 로컬 경기와 매 틱의 상태를 비교합니다. 로컬에서 기록한 입력을 사람 세 자리로 재생해 마왕 처치와 승자까지 대조하려면 `node tools/check-mixed-peers.mjs --finish`를 실행하세요.
-
-- 로컬 기본 주소는 `ws://127.0.0.1:5190`입니다. 여러 기기에서 쓰려면 접근 가능한 서버에서 `npm run signal -- --host 0.0.0.0`을 실행하고 TLS를 지원하는 프록시 뒤에 두세요. 공개 Pages에는 매칭 서버가 포함되지 않습니다.
-- HTTPS 게임 페이지에서는 참가자 모두 같은 `wss://` 주소를 **매칭 서버 설정**에 넣습니다. 주소를 URL 인코딩해서 `?signal=` 뒤에 붙인 링크도 사용할 수 있습니다. 직접 연결이 막힌 환경에 쓸 TURN 서버는 설정되어 있지 않습니다.
+- [개발용 서버](tools/signaling.mjs)와 [공용 Worker](https://github.com/byh-playground/rally-frontier/tree/main/server/matchmaking)는 GameKit의 `createGroupMatchmaker`를 사용합니다. 게임 코드 `comon`, 모드 `default`, 같은 제품 버전과 빌드끼리 [대기 순서](../../docs/prd/matchmaking.md)에 따라 모읍니다. 서버는 초대를 나눈 뒤 소켓을 닫습니다.
+- [직접 초대](../README.md)는 매칭 서버 없이 테스트할 수 있습니다. 네 자리 숫자로 참가자 수를 전달합니다. 같은 빌드에서 호스트와 참가자가 같은 코드를 사용해야 합니다. 코드는 공개 연결 정보이며 본인 인증 수단으로 쓰지 않습니다.
+- 두 방식 모두 [같은 연결 코드](src/net/mesh.js)에서 GameKit의 `createNostrGroupRoom`을 사용합니다. 공개 Nostr 릴레이로 참가자를 찾고 SDP와 ICE를 교환합니다. 경기 입력은 WebRTC로 보냅니다. 사람이 1·2·3·4명일 때 브라우저 간 연결은 각각 0·1·3·6개입니다. TURN은 구성하지 않았습니다.
+- [혼합 매칭 검사](tools/check-mixed-peers.mjs)는 같은 입력을 넣은 로컬 경기와 매 틱 상태를 비교합니다. 로컬 완주 입력을 사람 세 자리로 재생하려면 `node tools/check-mixed-peers.mjs --finish`를 실행하세요.
 - `bearoStatus().match.net`에서 현재 틱과 확정 틱, 호스트, 롤백 횟수를 봅니다. [출발 당시 기기 과반](../../docs/prd/peer-sync.md)을 잃으면 멈춥니다. 기본 시험값은 응답 감지 1.5초, 정지 후 무효 처리 15초입니다. 페이지를 새로 열어 기존 판에 복귀하는 기능은 아직 없습니다.
 
 전투 시간은 밀리초로 관리합니다. [전투 틱 설정](src/sim/frame.js)의 `TICK_RATE`는 20Hz이고, 한 틱 안에서 Rapier 3D가 1/60초씩 세 번 움직임을 계산합니다. `bearoStatus().view.timeMs`는 전투 경과 시간, `sampleTimeMs`는 화면 보간용 표본 시각입니다.
