@@ -1,0 +1,143 @@
+{
+    "columns": ["cases", "before", "after", "incumbent"],
+    "results": [
+        {
+            "run": "time-dynamic-11",
+            "policy": "a91177b57c372e4588ea733aa8374e5632ef4d37e8cbf299d1dcbfcbe3d88b03",
+            "initial": "235c5b1858e4f8b5e82771b7a8cfe81e008a3f7f209ab5574545c32080fda3d4",
+            "decisions": 120,
+            "ticks": 322,
+            "maxDrift": 4.76837158203125e-7,
+            "seconds": 20.3,
+            "learnerSeconds": 6.802,
+            "illegal": 0,
+            "skills": {
+                "encounter": [4, 0, 0, 4],
+                "loot": [3, 1, 1, 3],
+                "craft": [3, 0, 0, 3]
+            },
+            "trainEvents": {
+                "huntHits": 1,
+                "pickups": 3,
+                "forges": 5,
+                "weaponForges": 0,
+                "damageTaken": 0
+            }
+        },
+        {
+            "run": "time-dynamic-23",
+            "policy": "4e3b9f70d6ed338963ece6c225608c4d4a9986c56ac128d7c608e984939b9733",
+            "initial": "800e46c864d20fa312b14efb51e5bbde728d3e8def001bdc865a501fbd4ecd97",
+            "decisions": 120,
+            "ticks": 285,
+            "maxDrift": 9.5367431640625e-7,
+            "seconds": 17.624,
+            "learnerSeconds": 5.661,
+            "illegal": 0,
+            "skills": {
+                "encounter": [4, 0, 0, 4],
+                "loot": [3, 1, 1, 3],
+                "craft": [3, 0, 0, 3]
+            },
+            "trainEvents": {
+                "huntHits": 1,
+                "pickups": 4,
+                "forges": 6,
+                "weaponForges": 4,
+                "damageTaken": 0
+            }
+        },
+        {
+            "run": "time-dynamic-47",
+            "policy": "25b93082bec231e6d00cc9edd5acaf85b1ab335040caaeccff4e8a2ece36e5f0",
+            "initial": "5b59e761bf947b92059bc072c33af1a064716709fedd9d1cb75aa24a0ea699be",
+            "decisions": 120,
+            "ticks": 283,
+            "maxDrift": 9.5367431640625e-7,
+            "seconds": 16.614,
+            "learnerSeconds": 5.646,
+            "illegal": 0,
+            "skills": {
+                "encounter": [4, 0, 0, 4],
+                "loot": [3, 1, 1, 3],
+                "craft": [3, 0, 0, 3]
+            },
+            "trainEvents": {
+                "huntHits": 2,
+                "pickups": 3,
+                "forges": 7,
+                "weaponForges": 5,
+                "damageTaken": 0
+            }
+        },
+        {
+            "run": "time-hybrid-11",
+            "policy": "d0c2dfa0d13648aa95ac420e036be97396d113c5f95f8b25b3a096bc0f193437",
+            "initial": "a651aebcb86e528caa8139caef9910e307e2a9ea9d2db85d8bac30ee2f733dd2",
+            "decisions": 80,
+            "ticks": 215,
+            "maxDrift": 9.5367431640625e-7,
+            "seconds": 20.481,
+            "learnerSeconds": 7.15,
+            "illegal": 0,
+            "skills": {
+                "encounter": [4, 0, 0, 4],
+                "loot": [3, 1, 2, 3],
+                "craft": [3, 0, 0, 3]
+            },
+            "trainEvents": {
+                "huntHits": 1,
+                "pickups": 2,
+                "forges": 4,
+                "weaponForges": 0,
+                "damageTaken": 0
+            }
+        },
+        {
+            "run": "time-hybrid-23",
+            "policy": "8b6a5a68ad3fcbe84464ed9e36a1058bf5b856801d09b626f2c24d6e4f569499",
+            "initial": "f84d7c94e68428e22a8f0e9951ab609ff5800e93f44a6ed1e37ece35f339d6be",
+            "decisions": 80,
+            "ticks": 216,
+            "maxDrift": 9.5367431640625e-7,
+            "seconds": 18.088,
+            "learnerSeconds": 6.442,
+            "illegal": 0,
+            "skills": {
+                "encounter": [4, 0, 0, 4],
+                "loot": [3, 1, 1, 3],
+                "craft": [3, 0, 0, 3]
+            },
+            "trainEvents": {
+                "huntHits": 1,
+                "pickups": 3,
+                "forges": 4,
+                "weaponForges": 2,
+                "damageTaken": 0
+            }
+        },
+        {
+            "run": "time-hybrid-47",
+            "policy": "9ed530e00ddf1bf355e3a62a83ef8c362e02517cbb083ecf758bfa2956bb2009",
+            "initial": "dbb1f3b36465a0f7d058f2c540dd9b967b2dc20293af0fb923da750cc203c76c",
+            "decisions": 80,
+            "ticks": 182,
+            "maxDrift": 4.76837158203125e-7,
+            "seconds": 16.072,
+            "learnerSeconds": 5.646,
+            "illegal": 0,
+            "skills": {
+                "encounter": [4, 0, 0, 4],
+                "loot": [3, 1, 1, 3],
+                "craft": [3, 0, 0, 3]
+            },
+            "trainEvents": {
+                "huntHits": 0,
+                "pickups": 3,
+                "forges": 5,
+                "weaponForges": 4,
+                "damageTaken": 0
+            }
+        }
+    ]
+}

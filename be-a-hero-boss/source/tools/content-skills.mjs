@@ -98,13 +98,13 @@ function checkpoints(request) {
 // Episode-local, bounded milestones. Repeatedly crossing a portal, killing or
 // harvesting cannot generate more shaping credit. No preference for a weapon
 // or a timing script. Only a real winner closes the return.
-function potential(m) {
+function potential(m, skill) {
     return (
         0.15 * Number(m.enteredField) +
         0.08 * Number(m.huntHits > 0) +
         0.08 * Number(m.kills > 0) +
         0.12 * Number(m.pickups > 0) +
-        0.12 * Number(m.forges > 0) +
+        0.12 * Number((skill === 'craft' ? m.weaponForges : m.forges) > 0) +
         0.05 * Number(m.offerings > 0) +
         0.1 * Number(m.enteredShadow) +
         0.1 * Number(m.shadowDamage > 0) +
@@ -198,7 +198,7 @@ function episode(entry, candidate, opponents, runTicks, decisionLimit) {
                 successAt ??= elapsed;
             }
             if (training) {
-                const next = game.ended ? 0 : potential(metrics);
+                const next = game.ended ? 0 : potential(metrics, skill);
                 steps.at(-1).reward = (game.ended ? (metrics.won ? 8 : -2) : 0) + gamma * next - phi;
                 phi = next;
             }

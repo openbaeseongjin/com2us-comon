@@ -250,9 +250,11 @@ def run(args):
         for k, v in vars(args).items()
         if k not in ("iterations", "dir", "seconds")
     }
-    config["source"] = subprocess.check_output(
-        ["git", "rev-parse", "HEAD"], text=True
-    ).strip()
+    config["source"] = {
+        p.name: digest(p)
+        for p in sorted(Path("tools").glob("content*"))
+        if p.suffix in (".py", ".mjs")
+    }
     if args.warm:
         config["warm"] = digest(args.warm)
     if state.exists():
@@ -317,7 +319,16 @@ def run(args):
                 path = root / opponent["snapshot"]
                 if digest(path) != opponent["sha256"]:
                     raise ValueError("Opponent hash mismatch")
-                command.extend(["--opponent", path])
+                command.extend(
+                    [
+                        "--opponent",
+                        path,
+                        "--opponent",
+                        "incumbent",
+                        "--opponent",
+                        "incumbent",
+                    ]
+                )
         subprocess.run(command, check=True, stdout=subprocess.DEVNULL)
         result = json.loads(output.read_bytes())
         if mode != "baseline" and result["modelSha256"] != digest(current):
@@ -356,8 +367,13 @@ def run(args):
         sampled = time.perf_counter()
         stats = update(model, optimizer, batch, args.epochs)
         trained = time.perf_counter()
-        data = manifest(model)
-        write(current, data)
+        candidate = manifest(model)
+        write(current, candidate)
+        if args.seconds and elapsed + time.perf_counter() - start > args.seconds:
+            # A partially completed update cannot compete at the deadline.
+            write(current, data)
+            break
+        data = candidate
         if args.pool:
             (root / f"policy-{i}.json").write_bytes(current.read_bytes())
         stats.update(
