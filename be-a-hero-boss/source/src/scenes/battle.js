@@ -152,12 +152,10 @@ export class BattleScene {
             BOSS.view.tick(view, actionDt, this.motion.boss);
             this.shadows.update(view, actionDt);
         }
-        if (this.locked) {
+        if (this.motion.boss) {
             this.#lookMs = Math.max(0, this.#lookMs - dt * 1000);
             if (!this.#lookMs && view.status === 'fighting') {
-                this.targetYaw = this.yaw + wrap(headingToTarget(view) - this.yaw);
-                this.targetPitch = CAMERA.pitch;
-                this.recenter = true;
+                this.faceBoss(view);
             }
         }
         const delta = this.targetYaw - this.yaw;
