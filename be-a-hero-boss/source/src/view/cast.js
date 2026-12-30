@@ -103,6 +103,7 @@ export function createHero(assets, materials) {
             markAsHero(materials.create(NAME, GLOW)),
             10,
         );
+        MESH.userData.watchColor = new THREE.Color().setRGB(...materials.values[NAME].base, THREE.SRGBColorSpace);
         cloak = NAME === CLOAKS[0] ? MESH : cloak;
     }
     const CLOAK_MATERIALS = CLOAKS.map((name, i) =>
@@ -132,11 +133,30 @@ export function createHero(assets, materials) {
 
 export function createBoss(assets, materials, emberLight) {
     const SOURCE = assets.models.rigs.boss;
+    const surfaces = [];
     const [FLASH, EMBER] = [dark(), dark()];
     const BATCH = createBatch(SOURCE.joints.length);
     for (const [NAME, GROUP] of groupBy(partsOf(SOURCE), ({ material }) => material)) {
         const GLOW = NAME === 'BossEmber' ? EMBER : FLASH;
-        addMesh(BATCH, assets.merge(GROUP, { skinned: true }), materials.create(NAME, GLOW)).name = NAME;
+        const mesh = addMesh(BATCH, assets.merge(GROUP, { skinned: true }), materials.create(NAME, GLOW));
+        mesh.name = NAME;
+        surfaces.push(mesh.material);
+        // 같은 화면 좌표의 모든 갑옷 겹을 함께 걷어 내야 뒤의 분신이 보인다.
+        const material = mesh.material;
+        const base = material.onBeforeCompile;
+        const key = material.customProgramCacheKey();
+        material.customProgramCacheKey = () => key + ':occlusion';
+        material.onBeforeCompile = (shader, renderer) => {
+            base(shader, renderer);
+            shader.fragmentShader = shader.fragmentShader.replace(
+                '#include <clipping_planes_fragment>',
+                `
+                #include <clipping_planes_fragment>
+                if (opacity < 1.0 && fract(52.982 * fract(dot(floor(gl_FragCoord.xy), vec2(.06711, .005837)))) >= opacity) discard;
+            `,
+            );
+        };
+        mesh.userData.watchColor = new THREE.Color().setRGB(...materials.values[NAME].base, THREE.SRGBColorSpace);
     }
     const { rig: RIG, group: GROUP } = assemble(SOURCE, BATCH, SOLES.boss);
     return {
@@ -144,6 +164,11 @@ export function createBoss(assets, materials, emberLight) {
         group: GROUP,
         rig: RIG,
         view: new BossView(RIG, { flash: FLASH, ember: EMBER }, emberLight),
+        setOpacity(opacity) {
+            for (const material of surfaces) {
+                material.opacity = opacity;
+            }
+        },
     };
 }
 

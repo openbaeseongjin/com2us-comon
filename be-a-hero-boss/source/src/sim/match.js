@@ -3,6 +3,7 @@ import { createContent, gameContent } from './content.js';
 import { createAuthoritativeSession } from '../../vendor/gamekit/game-server.js';
 import { STEP_MS } from './frame.js';
 import { createParticipant } from './participant.js';
+import { clearShadowChain, validShadowBuffer, validShadowChain } from './shadow-combat.js';
 import { joinShadow, returnShadow, shadowInput, shadowBlock } from './shadows.js';
 import { hashBytes, statelessRandom } from '../../vendor/gamekit/deterministic.js';
 
@@ -264,12 +265,14 @@ export function createMatch({ matchId, ids, output = () => silent, clockMs = 0, 
                     s.spawnUntil++;
                     s.endTick++;
                     s.input = {};
+                    s.buffered = null;
                 }
                 s.spawning = tick < s.spawnUntil;
                 if (tick >= s.endTick) {
                     returnShadow(features.get('world'), slots.get(s.id), current, tick);
                 } else if (tick - s.lastInput > 10 || inputs.get(s.id).expired) {
                     s.input = {};
+                    s.buffered = null;
                 }
             }
             for (const [id, slot] of slots) {
@@ -520,6 +523,8 @@ export function createMatch({ matchId, ids, output = () => silent, clockMs = 0, 
                             s.hp > 0 &&
                             Number.isFinite(s.x) &&
                             Number.isFinite(s.y) &&
+                            validShadowBuffer(s.buffered) &&
+                            validShadowChain(s) &&
                             valid({ type: 'input', value: s.input }),
                     ),
             )
@@ -677,6 +682,8 @@ export function createMatch({ matchId, ids, output = () => silent, clockMs = 0, 
             const s = arena()?.shadows.find((shadow) => shadow.id === id);
             if (s) {
                 s.input = {};
+                s.buffered = null;
+                clearShadowChain(s);
             }
             slot.actor.neutral();
         },

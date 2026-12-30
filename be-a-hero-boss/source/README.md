@@ -34,6 +34,8 @@ npm start
 | 지형과 몬스터의 외형                     | [지형](src/view/hunt-terrain.js)과 [몬스터](src/view/hunt-creatures.js) |
 | 입력과 이동 결정                         | [용사 AI](src/sim/hunt-ai.js)와 [사냥터 조작](src/modes/hunt-mode.js)   |
 
+첫 사망과 재시작은 [상위 재료 검사](tools/check-death-material.mjs)로 확인합니다. [사냥 규칙](src/sim/hunt.js)의 `bonus`는 [장비 목록](src/sim/gear.js)의 재료 키를 사용합니다. 월드의 같은 키가 열리면 다음 처치부터 기본 드롭에 한 개를 더합니다.
+
 무기 장착은 플레이어 장비의 `weapon` 상태에 따른다. 로컬·원격·AI·재생은 공통 `world/equip/remove` 경로를 이용한다. 마을과 사냥터의 동작이 끝난 상태에서만 교체하고 마왕전은 입장 시 장착을 유지한다. 이전 전투 중 `weapon` 명령은 허용하지 않는다.
 
 사냥터와 보스전은 같은 Rapier 강체 계산과 무기·구르기·패링 규칙을 씁니다. 사냥터의 바닥은 평면이며 벽과 중앙 봉인은 고정 충돌체입니다. [월드 재생 검사](tools/check-world-rollback.mjs)는 한 명이 늑대를 사냥하고 다른 한 명이 마왕전에 들어가는 동안 싱글과 네 피어의 상태를 비교합니다.
@@ -48,21 +50,33 @@ npm start
 
 ### 4인 매칭 실행
 
-게임 서버를 실행한 상태에서 같은 폴더의 다른 터미널로 `npm run signal`을 실행하세요. 같은 기기에서 접속할 때는 게임 창 네 개를 열어 **4인 매칭**을 누릅니다. 버전과 빌드가 같은 네 명이 서로 연결되면 5초 뒤 마을로 들어갑니다.
+[공개 페이지](https://openbaeseongjin.github.io/com2us-comon/)의 자동 매칭은 `wss://bloom-matchmaking.byh-playground.workers.dev/matchmaking/group`을 사용합니다. 로컬 개발에서는 `npm start`와 같은 폴더에서 별도 터미널로 `npm run signal`을 실행하세요. localhost, 127.0.0.1과 내려받은 HTML의 기본 매칭 주소는 `ws://127.0.0.1:5190`입니다. 별도 테스트 주소는 **매칭 서버 설정**이나 URL의 `?signal=`로 지정합니다.
 
-[매칭 서버](tools/signaling.mjs)는 Node.js의 `ws`로 자리를 배정하고 WebRTC 연결 정보를 전달합니다. 입장 후 이 연결을 닫습니다. 게임 입력과 상태 확인은 네 브라우저 사이의 여섯 연결로 진행합니다.
-
-- 로컬 기본 주소는 `ws://127.0.0.1:5190`입니다. 여러 기기에서 쓰려면 접근 가능한 서버에서 `npm run signal -- --host 0.0.0.0`을 실행하고 TLS를 지원하는 프록시 뒤에 두세요. 공개 Pages에는 매칭 서버가 포함되지 않습니다.
-- HTTPS 게임 페이지에서는 네 명 모두 같은 `wss://` 주소를 **매칭 서버 설정**에 넣습니다. 주소를 URL 인코딩해서 `?signal=` 뒤에 붙인 링크도 사용할 수 있습니다. 직접 연결이 막힌 환경에 쓸 TURN 서버는 설정되어 있지 않습니다.
-- `bearoStatus().match.net`에서 현재 틱과 확정 틱, 호스트, 롤백 횟수를 봅니다. 연결이 둘씩 갈라지면 양쪽을 멈춥니다. 기본 시험값은 응답 감지 1.5초, 정지 후 무효 처리 15초입니다. 페이지를 새로 열어 기존 판에 복귀하는 기능은 아직 없습니다.
+- [개발용 서버](tools/signaling.mjs)와 [공용 Worker](https://github.com/byh-playground/rally-frontier/tree/main/server/matchmaking)는 GameKit의 `createGroupMatchmaker`를 사용합니다. 게임 코드 `comon`, 모드 `default`, 같은 제품 버전과 빌드끼리 [대기 순서](../../docs/prd/matchmaking.md)에 따라 모읍니다. 서버는 초대를 나눈 뒤 소켓을 닫습니다.
+- [직접 초대](../README.md)는 매칭 서버 없이 테스트할 수 있습니다. 네 자리 숫자로 참가자 수를 전달합니다. 같은 빌드에서 호스트와 참가자가 같은 코드를 사용해야 합니다. 코드는 공개 연결 정보이며 본인 인증 수단으로 쓰지 않습니다.
+- 두 방식 모두 [같은 연결 코드](src/net/mesh.js)에서 GameKit의 `createNostrGroupRoom`을 사용합니다. 공개 Nostr 릴레이로 참가자를 찾고 SDP와 ICE를 교환합니다. 경기 입력은 WebRTC로 보냅니다. 사람이 1·2·3·4명일 때 브라우저 간 연결은 각각 0·1·3·6개입니다. TURN은 구성하지 않았습니다.
+- [혼합 매칭 검사](tools/check-mixed-peers.mjs)는 같은 입력을 넣은 로컬 경기와 매 틱 상태를 비교합니다. 로컬 완주 입력을 사람 세 자리로 재생하려면 `node tools/check-mixed-peers.mjs --finish`를 실행하세요.
+- `bearoStatus().match.net`에서 현재 틱과 확정 틱, 호스트, 롤백 횟수를 봅니다. [출발 당시 기기 과반](../../docs/prd/peer-sync.md)을 잃으면 멈춥니다. 기본 시험값은 응답 감지 1.5초, 정지 후 무효 처리 15초입니다. 페이지를 새로 열어 기존 판에 복귀하는 기능은 아직 없습니다.
 
 전투 시간은 밀리초로 관리합니다. [전투 틱 설정](src/sim/frame.js)의 `TICK_RATE`는 20Hz이고, 한 틱 안에서 Rapier 3D가 1/60초씩 세 번 움직임을 계산합니다. `bearoStatus().view.timeMs`는 전투 경과 시간, `sampleTimeMs`는 화면 보간용 표본 시각입니다.
 
 ### AI가 경쟁하는 한 판 확인하기
 
+[성장 경로와 분신 개입 비교](docs/match-balance.md)는 v0.9.1에서 기존 AI 용사와 실험용 학습 AI 용사를 상대로 측정한 기록입니다. 저장된 경기만 집계하려면 `node tools/growth/summary.mjs docs/growth-races.jsonl`을 실행하세요.
+
 `node tools/check-competition.mjs`를 실행하면 실제 사냥과 제작을 거쳐 북문에 들어간 AI와 승리한 틱을 확인할 수 있습니다. 이어서 입장 직전과 승리 직전을 다시 재생하고, 플레이어가 먼저 들어가 사망하거나 떠났을 때 다음 도전자가 나오는지 검사합니다.
 
 AI 세 명은 첫 시뮬레이션 틱부터 사냥터로 움직입니다. [도전 시점](src/sim/village-ai.js)은 첫 출발부터 지난 시간과 무기 보유 여부로 정하며 출발 시점과는 별개입니다. [도전자 AI](src/sim/boss-ai.js)는 용사와 파수꾼의 상태를 보고 공격하고, 분신이 공격을 예고하면 회피를 시도합니다. 전투 중 AI가 조작을 넘겨받아도 같은 규칙을 씁니다.
+
+[파수꾼의 학습](docs/boss-training.md)에서 상황별 이동과 공격 조합을 검증합니다. [방향별 보행 학습](tools/motion/README.md)은 화면에 그릴 골격 자세를 다룹니다.
+
+### 마왕전 카메라와 관전창을 수정할 때
+
+[전투 카메라](src/view/duel-camera.js)는 렌즈의 시야각을 유지하고 용사와 마왕의 거리에 따라 위치를 조절합니다. [전투 화면](src/scenes/battle.js)은 도전자 시점에서 마왕을, 분신 시점에서 도전자를 따라갑니다. 분신 시점에서는 마왕이 도전자나 분신을 가리면 마왕 본체를 반투명하게 그립니다. [구도 검사](tools/check-duel-camera.mjs)는 세 가지 화면 비율과 초당 30·60·120프레임에서 접근, 도약, 선회 중 머리와 발이 화면 안에 있는지 확인합니다.
+
+[실시간 관전창](src/ui/raid-watch.js)은 매 틱 전달받는 `match.arena`를 읽습니다. [관전 카메라](src/view/raid-camera.js)는 도전자와 마왕을 함께 담고 분신과 공격 예고를 표시합니다. 320×180 화면을 초당 최대 15회 그립니다. 관전창을 누르거나 G를 누르면 같은 개입 조건을 확인하고 공통 세션에 요청을 보냅니다.
+
+`node tools/check-shadow-control.mjs`로 소환과 이동, 회복 중 입력 예약, 거리별 돌진과 평타 두 번 뒤의 마무리를 확인합니다. `node tools/check-boss-combo.mjs`는 도전자가 피한 방향에 따른 마왕의 후속타와 연계 도중 상태 복원을 검사합니다.
 
 ### 분신의 개입과 복귀를 수정할 때
 
@@ -79,6 +93,8 @@ AI 세 명은 첫 시뮬레이션 틱부터 사냥터로 움직입니다. [도�
 마을 출발부터 파수꾼 처치까지는 `npm run check:match`로 비교합니다. [무기별 완주 시간과 실험 조건](docs/match-balance.md)에 사냥, 제작, 방어 실수를 어떻게 계산하는지 정리했습니다.
 
 [공통 물리 월드](src/sim/physics.js)는 용사와 적의 이동, 착지와 충돌을 60Hz로 계산합니다. 늑대는 앞뒤로 긴 캡슐, 사람은 세운 원통을 씁니다. 두 용사는 서로의 진로를 막지 않습니다. [접촉 기록](src/sim/contacts.js)에 힘이 작용한 지점과 충격량을 남겨 몸의 기울기와 밀려나는 방향을 계산합니다.
+
+[공중 콤보 검사](tools/check-air-landing.mjs)를 `node tools/check-air-landing.mjs`로 실행합니다. 상대 몸 위에서 실제로 위쪽 충격량을 받으면 접촉한 몸의 윤곽과 벽까지의 여유를 계산해 짧은 옆 방향 이탈을 돕습니다. 피격으로 공중 기술이 끊겨도 낙하 속도는 이어집니다. 착지한 몸은 높이가 고정되므로 바닥과의 충돌을 해제합니다. 벽과 무기 충돌은 유지합니다.
 
 용사의 [모션 신경망](src/sim/weapon-target.js)이 손의 목표 위치와 무기 방향을 내면 [무기 강체](src/sim/weapon-rig.js)가 힘과 회전력으로 따라갑니다. 손잡이가 벽에 걸리면 손과 팔도 달라집니다. 화면은 물리 결과에 맞춰 팔꿈치를 굽히고 상체의 반동을 그립니다. 모든 손가락과 관절을 각각 충돌체로 쓰지는 않습니다.
 

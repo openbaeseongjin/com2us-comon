@@ -10,10 +10,10 @@ let battle, hero;
 const light = { attackPressed: true },
     heavy = { heavyPressed: true },
     special = { parryPressed: true };
-function setup(weapon, distance = 74) {
+function setup(weapon, gap = 41) {
     battle = createBattle();
     hero = equip(battle.hero, weapon);
-    hero.y = battle.boss.y + distance;
+    hero.y = battle.boss.y + battle.boss.radius + gap;
     battle.boss.timerMs = 10000;
 }
 function tick(input = {}) {
@@ -32,7 +32,7 @@ function idle() {
 const forces = new Set();
 try {
     for (let weapon = 0; weapon < 5; weapon++) {
-        setup(weapon, 285);
+        setup(weapon, 252);
         tick(light);
         idle();
         assert.equal(battle.damageDealt, 0);
@@ -80,7 +80,16 @@ try {
     assert.ok(hero.charging && hero.chargeMs > 0);
     tick();
     assert.ok(hero.attack.heavy);
-    setup(2, 171);
+    // The target is held in place, so test the tip on actual weapon
+    // contact instead of counting on a fixed approach during the opener.
+    setup(2, 138);
+    tick(light);
+    idle();
+    tick(heavy);
+    idle();
+    assert.equal(battle.damageDealt, 0);
+    assert.equal(hero.tip, 0);
+    setup(2, 109);
     tick(light);
     idle();
     tick(heavy);

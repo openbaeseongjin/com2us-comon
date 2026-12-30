@@ -1,4 +1,5 @@
 import { createValueCodec, hashBytes } from '../../vendor/gamekit/deterministic.js';
+import { humanSeats } from './roster.js';
 import { createSessionHost } from './inputs.js';
 
 const codec = createValueCodec({ omitUndefined: true });
@@ -9,6 +10,7 @@ export function createReplicaWorld({
     ids,
     matchId,
     local = false,
+    humanCount,
     decide,
     policyController,
     onInputs,
@@ -19,10 +21,11 @@ export function createReplicaWorld({
     onConfirm = () => {},
     onEvent = () => {},
 }) {
+    const humans = humanSeats({ id, ids, local, humanCount });
     let tick = 0,
         committed = 0,
         events = [],
-        active = new Set(local ? [id] : ids),
+        active = new Set(humans),
         painting = false;
     const pending = new Map();
     const sink = {
@@ -64,7 +67,7 @@ export function createReplicaWorld({
         active = new Set(state.active);
         events = [];
     }
-    function step(inputs, next, activeIds = ids) {
+    function step(inputs, next, activeIds = humans) {
         if (next !== tick + 1) {
             throw new Error('Unexpected input tick ' + next + ' after ' + tick);
         }
@@ -115,7 +118,7 @@ export function createReplicaWorld({
                 (state.tick === state.match.tick || (state.match.winner && state.tick >= state.match.tick)) &&
                 Array.isArray(state.active) &&
                 new Set(state.active).size === state.active.length &&
-                state.active.every((k) => ids.includes(k))
+                state.active.every((k) => humans.includes(k))
             );
         },
         hash() {

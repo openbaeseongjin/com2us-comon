@@ -44,7 +44,8 @@ export const BATTLE = look(
     light([0.74, 0.84, 1], 1.75, [48, -38]),
     light([1, 0.72, 0.46], 0.55, [28, 150]),
     NIGHT_AIR,
-    mist([0.075, 0.1, 0.095], 19, 42),
+    mist([0.075, 0.1, 0.095], 27, 62),
+    { lens: FILM_LENS, shadow: { reach: 22, strength: 0.85 } },
 );
 
 export const VILLAGE = look(

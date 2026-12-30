@@ -1,3 +1,4 @@
+import { WARDEN_HALF_HEIGHT } from './arena.js';
 import { createWeapons, WEAPON, HOSTILE } from './weapon-rig.js';
 import { beginContact, measureContact, finishContact } from './contacts.js';
 import R from './attack-shapes.js';
@@ -9,23 +10,129 @@ import { WALLS, REGIONS } from './world-map.js';
 export const SUBSTEPS = 3;
 export const PHYSICS_HZ = TICK_RATE * SUBSTEPS;
 const SCALE = 40;
+const GRAVITY = 30;
+// Desired time to clear the combined footprint and the upper bound on
+// steering assistance. Units are seconds and metres per second.
+const EXIT_SECONDS = 0.115,
+    MAX_EXIT_SECONDS = 0.18;
+const MIN_EXIT_SPEED = 4.5,
+    MAX_EXIT_SPEED = 10;
 const HERO = 1,
     ENEMY = 2,
-    TERRAIN = 4;
+    TERRAIN = 4,
+    AIRBORNE = 32;
 const groups = (kind) =>
     (kind << 16) |
     (kind === HERO ? ENEMY | TERRAIN | HOSTILE : HERO | ENEMY | TERRAIN | WEAPON | (kind === TERRAIN ? HOSTILE : 0));
+function actorGroups(kind) {
+    // Shadows meet heroes and terrain but pass through the boss and each other.
+    if (kind === 'shadow') {
+        return groups(ENEMY) & ~ENEMY;
+    }
+    return groups(kind === 'hero' ? HERO : ENEMY);
+}
 const shapes = {
     hero: { half: 0.85, mass: 75 },
     wolf: { half: 0.625, mass: 60 },
     challenger: { half: 0.95, mass: 92 },
     shadow: { half: 0.95, mass: 92 },
     ember: { half: 1, mass: 260 },
-    boss: { half: 1.75, mass: 480 },
+    boss: { half: WARDEN_HALF_HEIGHT, mass: 480 },
 };
 
 const pose = (a, half) => ({ x: a.x / SCALE, y: half + a.z, z: a.y / SCALE });
 const skin = 0.005;
+// A fighter can block a landing, but cannot become a platform. At a real
+// upward contact choose the nearest free edge of the supporting footprint.
+// The collision solver still owns the entire path, including walls and CCD.
+function stepOff(world, row, lower) {
+    const { body, actor } = row;
+    const at = body.translation(),
+        base = lower.body.translation();
+    if (at.y <= base.y || at.y - row.half < skin) {
+        return;
+    }
+    const v = body.linvel();
+    const other = lower.actor;
+    let dx = at.x - base.x,
+        dz = at.z - base.z;
+    // Closest point on the horizontal spine of a wolf capsule.
+    if (other.halfLength) {
+        const x = M.cos(other.angle),
+            z = M.sin(other.angle);
+        const half = other.halfLength / SCALE;
+        const along = M.max(-half, M.min(half, dx * x + dz * z));
+        dx -= x * along;
+        dz -= z * along;
+    }
+    const d = M.hypot(dx, dz);
+    const radius = actor.radius / SCALE;
+    const separation = radius + other.radius / SCALE + 2 * skin;
+    // At the centre the lateral normal is undefined. Keep crossing in the
+    // direction of travel, or step back along facing for a vertical drop.
+    const travel = row.approach;
+    const speed = M.hypot(travel.x, travel.z);
+    const angle = d > radius * 0.5 ? M.atan2(dz, dx) : speed > 0.5 ? M.atan2(travel.z, travel.x) : actor.angle + M.PI;
+    const footprint = new R.Ball(radius);
+    for (const turn of [0, M.PI / 2, -M.PI / 2, M.PI]) {
+        const x = M.cos(angle + turn),
+            z = M.sin(angle + turn);
+        const along = x * dx + z * dz;
+        const distance = M.max(0, M.sqrt(M.max(0, separation * separation - d * d + along * along)) - along);
+        if (
+            turn !== M.PI &&
+            world.castShape(
+                at,
+                body.rotation(),
+                { x, y: 0, z },
+                footprint,
+                0,
+                distance,
+                false,
+                R.QueryFilterFlags.ONLY_FIXED,
+            )
+        ) {
+            continue;
+        }
+        // Redirect toward clear ground with a short ballistic arc. Retain
+        // tangential momentum, and never brake a clear outward leap.
+        const exitSpeed = M.min(MAX_EXIT_SPEED, M.max(MIN_EXIT_SPEED, distance / EXIT_SECONDS));
+        const push = M.max(0, exitSpeed - v.x * x - v.z * z);
+        const time = M.min(MAX_EXIT_SECONDS, distance / M.max(exitSpeed, v.x * x + v.z * z) + 2 * world.timestep);
+        const lift = M.max(0, (body.gravityScale() * GRAVITY * time) / 2 - v.y);
+        const mass = body.mass();
+        body.applyImpulse({ x: mass * push * x, y: mass * lift, z: mass * push * z }, true);
+        // The next controller update must not cancel separation or keep
+        // applying the kick across the entire arena. Save it with the actor.
+        actor.stepOff = { x, z, speed: exitSpeed, remaining: time };
+        if (actor.air) {
+            const against = M.min(0, actor.vx * x + actor.vy * z);
+            actor.vx -= against * x;
+            actor.vy -= against * z;
+        }
+        return;
+    }
+}
+
+function continueStep(row, dt) {
+    const step = row.actor.stepOff;
+    if (!step) {
+        return;
+    }
+    const v = row.body.linvel();
+    const change = M.max(0, step.speed - v.x * step.x - v.z * step.z);
+    if (change > 0) {
+        row.body.applyImpulse(
+            { x: step.x * change * row.body.mass(), y: 0, z: step.z * change * row.body.mass() },
+            true,
+        );
+    }
+    step.remaining -= dt;
+    if (step.remaining <= 0) {
+        row.actor.stepOff = null;
+    }
+}
+
 function boundaries(world, field) {
     const box = (x, y, w, h, angle = 0) =>
         world.createCollider(
@@ -39,7 +146,7 @@ function boundaries(world, field) {
         R.ColliderDesc.cuboid(100, 0.5, 100)
             .setTranslation(0, -0.5, 0)
             .setFriction(0)
-            .setCollisionGroups(groups(TERRAIN)),
+            .setCollisionGroups((TERRAIN << 16) | AIRBORNE | WEAPON | HOSTILE),
     );
     if (field) {
         const width = Math.max(...REGIONS.map((r) => r.x + r.w)),
@@ -71,7 +178,7 @@ function boundaries(world, field) {
 // Controllers supply planar speeds in pixels/s and lift in m/s.
 // Rapier integrates each dynamic body and resolves all contacts together.
 export function createCombatSpace(field, checkpoint) {
-    const world = checkpoint ? R.World.restoreSnapshot(checkpoint.bytes) : new R.World({ x: 0, y: -30, z: 0 });
+    const world = checkpoint ? R.World.restoreSnapshot(checkpoint.bytes) : new R.World({ x: 0, y: -GRAVITY, z: 0 });
     const seal = checkpoint ? checkpoint.seal : boundaries(world, field);
     const bodies = new Map();
     world.maxCcdSubsteps = 4;
@@ -103,10 +210,7 @@ export function createCombatSpace(field, checkpoint) {
                 .setFriction(0)
                 .setRestitution(0)
                 .setContactSkin(skin)
-                // Shadows meet the hero and terrain but pass through the boss and one another.
-                .setCollisionGroups(
-                    kind === 'shadow' ? groups(ENEMY) & ~ENEMY : groups(kind === 'hero' ? HERO : ENEMY),
-                ),
+                .setCollisionGroups(actorGroups(kind)),
             body,
         );
         bodies.set(key, body);
@@ -157,7 +261,10 @@ export function createCombatSpace(field, checkpoint) {
         const ballistic = pushed ? a.reaction === REACTION.knock : !!a.air;
         const airborne = ballistic || motor.z !== 0 || a.z > 0;
         body.setEnabledTranslations(true, airborne, true, true);
-        body.setGravityScale(ballistic ? (pushed ? 1 : (a.gravity ?? 30) / 30) : a.z > 0 && !motor.z ? 1 : 0, true);
+        body.setGravityScale(
+            ballistic ? (pushed ? 1 : (a.gravity ?? GRAVITY) / GRAVITY) : a.z > 0 && !motor.z ? 1 : 0,
+            true,
+        );
         const v = pushed
             ? { x: a.pushX, y: a.pushZ, z: a.pushY }
             : {
@@ -165,9 +272,14 @@ export function createCombatSpace(field, checkpoint) {
                   y: ballistic ? a.vz : motor.z,
                   z: motor.y / SCALE,
               };
-        // During recovery the attacker keeps its post-collision momentum.
-        // Ground friction brakes it rather than snapping back to a scripted path.
-        const coasting = kind !== 'hero' && !pushed && a.state === 'recovery' && !a.reaction;
+        // A hit cancels the action. Preserve the solver's
+        // vertical velocity until another launch or actual ground contact.
+        if (!ballistic && a.z > 0 && !motor.z) {
+            v.y = body.linvel().y;
+        }
+        // Coast after contact only until the action releases movement.
+        // A recovering shadow can steer again before the next attack.
+        const coasting = kind !== 'hero' && !pushed && a.state === 'recovery' && !a.reaction && !motor.x && !motor.y;
         body.setLinearDamping(coasting ? 14 : 0);
         if (pushed && a.reactionTimeMs <= dtMs) {
             const mass = body.mass(),
@@ -179,11 +291,21 @@ export function createCombatSpace(field, checkpoint) {
         } else if (!coasting) {
             body.setLinvel(v, true);
         }
+        row.approach = v;
         row.pushed = pushed;
         row.rushing = kind !== 'hero' && !pushed && a.pattern === 'rush' && a.state === 'active';
-        if (kind === 'boss' || kind === 'shadow') {
-            const mask = kind === 'shadow' ? groups(ENEMY) & ~ENEMY : groups(ENEMY);
-            row.collider.setCollisionGroups(row.rushing && a.variantId === 4 ? mask & ~HERO : mask);
+        // Grounded characters already have their vertical axis locked. A fixed
+        // floor contact would have zero effective inverse mass on that axis.
+        // Retire that constraint on landing, keeping walls and weapons active.
+        let mask = actorGroups(kind);
+        if (row.rushing && a.variantId === 4) {
+            mask &= ~HERO;
+        }
+        if (airborne) {
+            mask |= AIRBORNE << 16;
+        }
+        if (row.collider.collisionGroups() !== mask) {
+            row.collider.setCollisionGroups(mask);
         }
         row.impact = null;
     }
@@ -219,6 +341,7 @@ export function createCombatSpace(field, checkpoint) {
         }
         for (let i = 0; i < SUBSTEPS; i++) {
             for (const row of rows) {
+                continueStep(row, world.timestep);
                 if (row.weapon) {
                     const remaining = ((SUBSTEPS - 1 - i) * dtMs) / SUBSTEPS;
                     weapons.drive(row, remaining, world.timestep);
@@ -239,6 +362,12 @@ export function createCombatSpace(field, checkpoint) {
                     }
                 }
             }
+            for (const row of rows) {
+                if (row.support) {
+                    stepOff(world, row, row.support.lower);
+                    row.support = null;
+                }
+            }
         }
         for (const row of rows) {
             finishContact(row, dt);
@@ -253,6 +382,9 @@ export function createCombatSpace(field, checkpoint) {
             a.z = M.max(0, position.y - half);
             if (a.z <= 0.012 && velocity.y <= 0.005) {
                 a.z = 0;
+                if (a.stepOff) {
+                    a.stepOff = null;
+                }
             }
             if (pushed) {
                 const flying = a.reaction === REACTION.knock && a.z > 0;

@@ -1,6 +1,8 @@
 import { canEquip, createBattle, equip } from './core.js';
 import {
     UNARMED,
+    MATERIALS,
+    materialValue,
     changeGear,
     createGear,
     gearActionValid,
@@ -17,7 +19,8 @@ import { trackCombat } from './shadows.js';
 import { settleLoot } from './shadow-loot.js';
 import { emptyOfferings, validOffer, validOfferings, offerWeapons } from './offerings.js';
 
-const emptyBag = () => ({ fang: 0, shard: 0, heart: 0 });
+const materials = Object.keys(MATERIALS);
+const emptyBag = () => Object.fromEntries(materials.map((key) => [key, 0]));
 export function combatGear(p, slot, tick) {
     return { ...gearStats(p), hp: p.hp, weapon: p.weapon, critSeed: statelessRandom(slot.critSeed, tick) };
 }
@@ -37,9 +40,9 @@ function enter(p, gate, tick, slot) {
     Object.assign(battle.hero, combatGear(p, slot, tick), { x: gate.x, y: gate.y - 100, angle: -Math.PI / 2 });
     Object.assign(p, { place: 'field', battle, input: {}, lastInput: tick, region: gate.region });
 }
-function lose(p, source, emit) {
+function lose(p, source, open, emit) {
     const timeMs = p.battle?.timeMs ?? 0;
-    const value = p.bag.fang + p.bag.shard + 2 * p.bag.heart + gearValue(p);
+    const value = materialValue(p.bag) + gearValue(p);
     Object.assign(p, {
         place: 'dead',
         pending: true,
@@ -54,6 +57,11 @@ function lose(p, source, emit) {
         battle: null,
     });
     emit({ type: 'world-fall', id: p.id, source, value, timeMs });
+    // Hunting has already resolved this tick. Only later kills gain the bonus.
+    if (!open.soul) {
+        open.soul = true;
+        emit({ type: 'world-unlock', id: p.id, option: 'soul' });
+    }
 }
 function choose(p, option, world, emit) {
     if (!p.pending) {
@@ -181,11 +189,14 @@ export const worldRule = {
                     value.solver.handles.length <= ids.length + value.hunt.monsters.length)) &&
             value?.players?.length === ids.length &&
             validOfferings(value.offerings) &&
+            typeof value.open?.soul === 'boolean' &&
             value.players.every(
                 (p, i) =>
                     p.id === ids[i] &&
-                    ['fang', 'shard', 'heart'].every((k) => Number.isSafeInteger(p.bag?.[k]) && p.bag[k] >= 0) &&
+                    Object.keys(p.bag ?? {}).length === materials.length &&
+                    materials.every((k) => Number.isSafeInteger(p.bag?.[k]) && p.bag[k] >= 0) &&
                     validGear(p.gear, p.weapon) &&
+                    (value.open.soul || (!p.bag.soul && p.gear.levels.wolfStone < 0)) &&
                     Number.isSafeInteger(p.hpDebt) &&
                     p.hpDebt >= 0 &&
                     (p.hpDebt === 0 || p.hp === 1) &&
@@ -196,9 +207,11 @@ export const worldRule = {
                     ) &&
                     ((p.place !== 'field' && p.shadowFrom !== 'field') || matchesGear(p, p.battle?.hero)),
             ) &&
-            !!value.open &&
             Array.isArray(value.hunt?.monsters) &&
-            Array.isArray(value.hunt?.drops)
+            Array.isArray(value.hunt?.drops) &&
+            value.hunt.drops.every(
+                (drop) => materials.includes(drop?.item) && (value.open.soul || drop.item !== 'soul'),
+            )
         );
     },
     create(ids) {
@@ -206,7 +219,7 @@ export const worldRule = {
             tick: 0,
             lastLoot: null,
             offerings: emptyOfferings(),
-            open: { shortcut: false, treasure: false, claimed: false, bonus: 0 },
+            open: { soul: false, shortcut: false, treasure: false, claimed: false, bonus: 0 },
             hunt: createHunt(),
             players: ids.map((id) => ({
                 id,
@@ -315,7 +328,7 @@ export const worldRule = {
                 p.input[k] = false;
             }
             if (h.hp <= 0) {
-                lose(p, 'field', emit);
+                lose(p, 'field', open, emit);
                 for (const other of players) {
                     if (other.place === 'castle') {
                         const arena = slots.get(other.id).actor.arena;
@@ -332,7 +345,7 @@ export const worldRule = {
             const { actor } = slots.get(p.id);
             if (actor.state === 'dead') {
                 settleLoot(world, slots, p, actor.arena, emit);
-                lose(p, 'castle', emit);
+                lose(p, 'castle', open, emit);
             }
         }
         for (const p of players) {

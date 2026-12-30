@@ -24,7 +24,7 @@ function holdBoss(game, hp = 7200, id = 'a') {
     game.control(id, {
         type: 'arrange',
         hero: { x: 560, y: 450 },
-        boss: { x: 560, y: 380, hp, state: 'recovery', timerMs: 60000, durationMs: 60000 },
+        boss: { x: 560, y: 360, hp, state: 'recovery', timerMs: 60000, durationMs: 60000 },
     });
 }
 
@@ -157,13 +157,38 @@ function checkReturns() {
         frame(game);
         assert.ok(view(game).arena.shadows.every((s) => !s.spawning));
         const active = game.save();
+        const slam = structuredClone(active);
+        const duel = slam.match.slots[0].actor.battle;
+        Object.assign(duel.hero, { air: 2, z: 0.01, vz: -4 });
+        Object.assign(
+            duel.shadows.find((s) => s.id === 'b'),
+            { hp: 1, x: duel.hero.x, y: duel.hero.y + 65 },
+        );
+        game.load(slam);
+        frame(game);
+        assert.equal(player(game, 'b').shadowResult.reason, 'dead');
+        assert.equal(game.summary().world.open.soul, false, 'a fallen shadow is not a hero death');
+        game.load(active);
         const orphan = structuredClone(active);
         orphan.match.slots[0].actor.battle.shadows.pop();
         assert.equal(game.validate(orphan), false, 'never restore a hidden hero without its shadow');
+        // Two simultaneous heavy presses with the same target must resolve by distance.
+        const nearAndFar = structuredClone(active);
+        const battle = nearAndFar.match.slots[0].actor.battle;
+        for (const [id, gap] of [
+            ['c', 86],
+            ['d', 180],
+        ]) {
+            Object.assign(
+                battle.shadows.find((s) => s.id === id),
+                { x: battle.hero.x, y: battle.hero.y + gap },
+            );
+        }
+        game.load(nearAndFar);
         frame(game, {
             b: control({ attackPressed: true }),
             c: control({ heavyPressed: true }),
-            d: control({ parryPressed: true }),
+            d: control({ heavyPressed: true }),
         });
         const attacks = view(game).arena.shadows;
         for (const [id, pattern] of Object.entries({ b: 'cleave', c: 'smash', d: 'rush' })) {
@@ -176,7 +201,7 @@ function checkReturns() {
         assert.ok(view(game).arena.shadows.find((s) => s.id === 'c').dodgeMs > 0);
         game.load(active);
         frame(game, { b: leave });
-        const ready = game.tick + 1200;
+        const ready = game.tick + 600;
         assert.equal(player(game, 'b').place, 'village');
         assert.equal(player(game, 'b').shadowReadyTick, ready);
         assert.equal(player(game, 'b').shadowResult.reason, 'leave');
@@ -191,7 +216,7 @@ function checkReturns() {
         checkField();
         assert.equal(player(game, 'd').shadowResult.reason, 'timeout');
         assert.equal(player(game, 'b').shadowReadyTick, ready);
-        assert.equal(player(game, 'd').shadowReadyTick, game.tick + 1200);
+        assert.equal(player(game, 'd').shadowReadyTick, game.tick + 600);
         assert.equal(player(game, 'c').place, 'village');
 
         game.load(active);
@@ -212,7 +237,7 @@ function checkReturns() {
             hero: { x: 560, y: 450, hp: 1 },
             boss: {
                 x: 560,
-                y: 380,
+                y: 360,
                 angle: Math.PI / 2,
                 state: 'active',
                 pattern: 'cleave',
@@ -225,7 +250,7 @@ function checkReturns() {
         assert.equal(view(game).state, 'dead');
         assert.equal(view(game).challenge, null);
         checkField();
-        const next = game.tick + 1200;
+        const next = game.tick + 600;
         frame(game, { c: challenge });
         assert.equal(view(game).challenge.id, 2);
         holdBoss(game, 7200, 'c');

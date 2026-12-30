@@ -158,10 +158,42 @@
         <div id="gate">
             <h1>BE A HERO</h1>
             <small id="product"></small>
-            <p>잿빛 마을을 여는 중…</p>
+            <p role="status">잿빛 마을을 여는 중…</p>
             <button type="button" hidden>시작하기</button>
             <div id="network" hidden>
-                <button id="join" type="button">4인 매칭</button>
+                <button id="fill-bots" type="button" hidden></button>
+                <div id="invite-sharing" hidden>
+                    <span></span>
+                    <strong id="invite-code"></strong>
+                </div>
+                <button id="join" type="button">자동 매칭</button>
+                <button id="invite-open" type="button">초대 코드</button>
+                <div id="invite" role="group" aria-label="초대 코드" tabindex="-1" hidden>
+                    <form id="invite-entry">
+                        <label for="invite-input">받은 코드로 참가</label>
+                        <input
+                            id="invite-input"
+                            type="text"
+                            inputmode="numeric"
+                            pattern="[0-9]{4}"
+                            maxlength="4"
+                            autocomplete="off"
+                            placeholder="숫자 4자리"
+                            required
+                        />
+                        <button id="invite-join" type="submit">참가</button>
+                    </form>
+                    <div>
+                        <label for="invite-count">함께할 인원 선택</label>
+                        <select id="invite-count">
+                            <option value="2">사람 2명 · 봇 2명</option>
+                            <option value="3" selected>사람 3명 · 봇 1명</option>
+                            <option value="4">사람 4명</option>
+                        </select>
+                        <button id="invite-host" type="button">코드 만들기</button>
+                    </div>
+                    <button id="invite-back" type="button">돌아가기</button>
+                </div>
                 <details>
                     <summary>매칭 서버 설정</summary>
                     <input

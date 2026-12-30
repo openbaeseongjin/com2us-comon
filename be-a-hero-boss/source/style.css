@@ -1170,6 +1170,18 @@ body.touch #latency {
     top: max(83px, calc(135 * var(--u)));
     font-size: calc(1.35 * var(--weapon-font));
 }
+@media (orientation: landscape) {
+    #hud .cue {
+        left: max(2vw, env(safe-area-inset-left));
+        width: 32vw;
+        text-align: left;
+        text-wrap: balance;
+    }
+    #hud .cue .bar {
+        margin-left: 0;
+        max-width: 100%;
+    }
+}
 .weapon-dock {
     position: absolute;
     left: 50%;
@@ -1359,10 +1371,106 @@ body.online #hud [data-part='pause'] {
 #network {
     text-align: center;
 }
-#gate #join {
+#gate #fill-bots {
+    padding-inline: 18px;
+}
+#gate #fill-bots:disabled {
+    cursor: wait;
+    opacity: 0.65;
+}
+#gate:has(#signaler:disabled) #network {
+    display: grid;
+    justify-items: center;
+    /* Keep cancel below the previous fill button through the countdown. */
+    grid-template-rows: 1fr 1fr;
+    row-gap: clamp(10px, 2.6vh, 24px);
+}
+#gate:has(#signaler:disabled) #join {
+    grid-row: 2;
+}
+#gate p {
+    word-break: keep-all;
+}
+@media (max-height: 450px) {
+    #gate {
+        padding-block: 12px;
+    }
+    #gate button {
+        min-height: 44px;
+        font-size: 17px;
+    }
+    #gate p {
+        font-size: 15px;
+    }
+}
+#gate #join,
+#gate #invite-open,
+#gate #invite-back {
     background: #222e30;
     color: #f4d699;
     border: 1px solid #937a51;
+}
+#gate #invite-open {
+    display: block;
+    margin: clamp(10px, 2.6vh, 24px) auto 0;
+}
+#invite {
+    display: grid;
+    gap: 14px;
+    justify-items: center;
+    width: min(90vw, 350px);
+}
+#invite form,
+#invite > div {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 5px 8px;
+    width: 100%;
+    text-align: left;
+}
+#invite label,
+#invite-sharing span {
+    grid-column: 1 / -1;
+    font-size: 15px;
+}
+#gate #invite button {
+    min-width: 116px;
+    font-size: 16px;
+    min-height: 44px;
+}
+#gate #invite input,
+#invite select {
+    width: 100%;
+    min-width: 0;
+    margin: 0;
+    font-size: 16px;
+    color: var(--ink);
+    border: 1px solid #78684d;
+    background: #141f21;
+    padding: 6px;
+    text-align: center;
+}
+#invite-code {
+    display: block;
+    user-select: text;
+    -webkit-user-select: text;
+    -webkit-touch-callout: default;
+    font:
+        bold 36px ui-monospace,
+        monospace;
+    letter-spacing: 0.16em;
+    color: var(--gold);
+}
+@media (max-height: 360px) {
+    #gate:has(#invite:not([hidden])) h1 {
+        font-size: 32px;
+    }
+    #gate:has(#invite:not([hidden])) #product {
+        display: none;
+    }
+    #invite {
+        gap: 9px;
+    }
 }
 #network details {
     margin-top: 14px;
@@ -1521,6 +1629,8 @@ body[data-mode='battle'] #room {
     --color: #6bba8f;
 }
 #hunt-ui .hunt-bag {
+    flex-wrap: wrap;
+    column-gap: 0.3em;
     border-top: 1px solid #ffffff29;
     padding-top: 0.5em;
     margin-top: 0.56em;
@@ -1787,6 +1897,8 @@ body.touch #hunt-ui .hunt-use kbd {
 }
 #field-fall section {
     max-width: 470px;
+    max-height: 100%;
+    overflow-y: auto;
     padding: 28px;
     background: #141b1df5;
     border: 1px solid #bba678;
@@ -1809,6 +1921,22 @@ body.touch #hunt-ui .hunt-use kbd {
 #field-fall button:hover {
     background: #fff4d1;
 }
+.wolf-soul {
+    color: #ddb4ff;
+}
+#field-fall p {
+    word-break: keep-all;
+}
+@media (max-height: 450px) {
+    #field-fall section {
+        padding: 12px 18px;
+        font-size: 14px;
+    }
+    #field-fall h2,
+    #field-fall p {
+        margin-block: 0.65em;
+    }
+}
 body[data-mode='hunt'] #room {
     top: 7px;
     font-size: 12px;
@@ -1820,7 +1948,6 @@ body[data-mode='hunt'] #room {
 }
 
 /* 분신 소환, 도전자 경보와 분신 조작 */
-#shadow-join,
 #shadow-return {
     color: #fff0c7;
     border: 1px solid #dbac74;
@@ -1836,25 +1963,6 @@ body[data-mode='hunt'] #room {
     cursor: pointer;
     min-height: 38px;
     box-shadow: 0 2px 8px #0007;
-}
-#shadow-join {
-    position: absolute;
-    top: calc(49px + env(safe-area-inset-top));
-    left: 50%;
-    transform: translateX(-50%);
-    z-index: 2;
-    width: max-content;
-}
-#shadow-join small {
-    display: block;
-    color: #e9cdb1;
-    font-size: max(11px, 0.8em);
-    letter-spacing: -0.03em;
-    font-weight: 500;
-    margin-top: 1px;
-}
-#shadow-join:disabled small {
-    color: var(--muted);
 }
 .shadow-contribution {
     margin-top: 0.36em;
@@ -1903,25 +2011,11 @@ body:has(#shadow-loot:not([hidden])) #field-note {
         top: calc(286px + env(safe-area-inset-top));
     }
 }
-#shadow-join:disabled {
-    background: #141719f2;
-    color: #dfd2be;
-    border-color: #9b927caa;
-    cursor: not-allowed;
-}
-#shadow-join:enabled:hover,
 #shadow-return:hover {
     border-color: #fff1be;
     background: #83432f;
 }
-#hunt-ui #shadow-join {
-    top: calc(100% + 6px);
-    left: -3px;
-    width: calc(100% + 4px);
-    transform: none;
-    padding: 5px;
-}
-#shadow-join kbd,
+#raid-watch kbd,
 #shadow-hud kbd {
     border: 1px solid #f3e3b780;
     background: #fff1;
@@ -1930,11 +2024,11 @@ body:has(#shadow-loot:not([hidden])) #field-note {
     border-radius: 3px;
     font: 700 0.92em/1.2 sans-serif;
 }
-body.touch #shadow-join kbd,
+body.touch #raid-watch kbd,
 body.touch #shadow-hud kbd,
-body.touch #shadow-hud footer,
+body.touch #shadow-hud .shadow-keys,
 body[data-mode='shadow'] #touch .jump,
-body:not(.touch) #shadow-hud .shadow-aim {
+body[data-mode='shadow'] #touch .parry {
     display: none;
 }
 .shadow-warning {
@@ -2029,12 +2123,51 @@ body:not(.touch) #shadow-hud .shadow-aim {
 #shadow-hud footer kbd:not(:first-child) {
     margin-left: 0.8em;
 }
-#shadow-hud .shadow-aim {
-    border-color: #e1c49a;
+#shadow-hud .shadow-combo {
+    font-weight: 700;
+    color: var(--muted);
+    line-height: 1.5;
+}
+#shadow-hud .shadow-combo span {
     color: var(--ink);
-    pointer-events: auto;
-    font-weight: bold;
-    font-size: 15px;
+    margin-inline: 0.25em;
+}
+#shadow-hud .shadow-combo:not(.closing) span + span::before {
+    content: '→';
+    margin-right: 0.5em;
+    color: var(--muted);
+}
+#shadow-hud .shadow-combo.closing span:not(:last-child) {
+    display: none;
+}
+#shadow-hud .shadow-combo .linked {
+    color: var(--gold);
+}
+#shadow-hud .shadow-keys {
+    font-size: 0.88em;
+}
+body[data-mode='shadow'] #touch .finish-ready {
+    border-color: var(--gold);
+    color: #ffe5a4;
+    box-shadow:
+        0 0 15px #ffb54770,
+        inset 0 0 15px #ffb54745;
+}
+body[data-mode='shadow'] #touch .on-cooldown {
+    color: #d0c7b9;
+    border-color: #ffffff38;
+    background: #100d0fb8;
+}
+body.touch #shadow-hud footer {
+    max-width: calc(100vw - 350px);
+    font-size: clamp(11px, 1.6vw, 14px);
+    padding: 0.4em;
+}
+@media (orientation: portrait) {
+    body.touch #shadow-hud footer {
+        max-width: 96vw;
+        bottom: calc(206px + env(safe-area-inset-bottom));
+    }
 }
 body[data-mode='shadow'] #touch .pad {
     white-space: pre-line;
@@ -2054,24 +2187,8 @@ body[data-mode='shadow'] #room {
         top: auto;
         bottom: calc(223px + env(safe-area-inset-bottom));
     }
-    #hunt-ui #shadow-join {
-        top: 228px;
-        left: calc(50vw - var(--left) - 3px);
-        transform: translateX(-50%);
-        width: max-content;
-        padding-inline: 14px;
-    }
     body[data-mode='village'] #room {
         top: calc(130 * var(--u) + 42px + env(safe-area-inset-top));
-    }
-    #village #shadow-join {
-        top: calc(130 * var(--u) + 78px + env(safe-area-inset-top));
-    }
-}
-@media (orientation: landscape) and (max-width: 680px) {
-    #village #shadow-join {
-        top: calc(130 * var(--u) + env(safe-area-inset-top));
-        left: max(50%, calc(352px + env(safe-area-inset-left)));
     }
 }
 body.online #shadow-hud footer {
@@ -2220,7 +2337,9 @@ body.online #shadow-hud footer {
     line-height: 1;
 }
 .gear-bag {
-    gap: 1.25em;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.25em 1.25em;
     color: #dfdbc9;
     font-size: 0.93em;
 }
@@ -2235,11 +2354,14 @@ body.online #shadow-hud footer {
     width: 1.35em;
     height: 1.35em;
 }
-.gear-bag span:nth-child(2) svg {
+.gear-bag [data-material='shard'] svg {
     color: #a9d0d0;
 }
-.gear-bag span:nth-child(3) svg {
+.gear-bag [data-material='heart'] svg {
     color: #f1875b;
+}
+.gear-box [data-material='soul'] svg {
+    color: #ddb4ff;
 }
 .gear-box nav {
     grid-area: slots;
@@ -2557,10 +2679,6 @@ body.online #shadow-hud footer {
     .gear-box {
         grid-template: 'header header' auto 'slots slots' auto 'list detail' minmax(0, 1fr) / 40fr 60fr;
     }
-    .gear-bag {
-        flex-wrap: wrap;
-        justify-content: center;
-    }
     .gear-box nav,
     .gear-loadout {
         grid-auto-flow: row;
@@ -2589,5 +2707,147 @@ body.online #shadow-hud footer {
     }
     .gear-cost svg {
         display: none;
+    }
+}
+
+/* 관전과 분신 개입은 같은 버튼을 사용한다. */
+#raid-watch {
+    position: fixed;
+    bottom: calc(14px + env(safe-area-inset-bottom));
+    right: calc(14px + env(safe-area-inset-right));
+    z-index: 29;
+    width: clamp(162px, 20vw, 284px);
+    border: 1px solid #cfa76d;
+    background: #1a1715;
+    border-radius: 4px;
+    overflow: hidden;
+    box-shadow: 0 2px 9px #0008;
+    display: block;
+    margin: 0;
+    padding: 0;
+    text-align: left;
+    cursor: pointer;
+    touch-action: manipulation;
+    pointer-events: auto;
+    user-select: none;
+    font-size: clamp(11px, 1.1vw, 14px);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.3;
+}
+#raid-watch:enabled:is(:hover, :focus-visible) {
+    border-color: #ffdfa4;
+    outline: 2px solid #ffe3a7;
+    outline-offset: 1px;
+}
+#raid-watch:enabled:active .watch-action {
+    background: #fff1cb;
+}
+#raid-watch:disabled {
+    opacity: 1;
+    cursor: not-allowed;
+}
+#raid-watch .watch-gear {
+    position: absolute;
+    top: 0;
+    left: 0;
+    max-width: 100%;
+    padding: 2px 5px;
+    font-size: max(10px, 0.9em);
+    color: #fff4d8;
+    background: #151009ce;
+    border-bottom-right-radius: 4px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+#raid-watch .watch-action {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 2.1em;
+    font-size: 1.08em;
+    color: #2a1908;
+    background: linear-gradient(#ffe09b, #eab860);
+}
+#raid-watch kbd {
+    border-color: #6d441f90;
+    color: inherit;
+}
+#raid-watch:disabled .watch-action {
+    background: #302b29;
+    color: #f1ddbc;
+    border-top: 1px solid #ffffff24;
+}
+#raid-watch:disabled kbd,
+.gear-panel #raid-watch kbd {
+    display: none;
+}
+#raid-watch canvas {
+    display: block;
+    width: 100%;
+    aspect-ratio: 16/9;
+}
+#raid-watch .watch-health {
+    display: flex;
+    gap: 6px;
+    padding: 3px 6px 5px;
+    background: #161916;
+}
+#raid-watch .watch-health > span {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 2px;
+    flex: 1;
+    color: #f8efdc;
+    white-space: nowrap;
+}
+#raid-watch .watch-health i {
+    grid-column: 1/-1;
+    display: block;
+    height: 4px;
+    background: #97d6bc;
+    transform-origin: left;
+}
+#raid-watch .watch-health > span + span i {
+    background: #ff7862;
+}
+#raid-watch.danger {
+    border-color: #ff7150;
+    box-shadow: 0 0 10px #ff531c9e;
+}
+#raid-watch.danger .watch-health > span + span {
+    color: #ff9276;
+}
+body:not(.touch)[data-mode='hunt'] > #raid-watch {
+    right: auto;
+    left: max(16px, 2vw);
+    bottom: calc(74px + env(safe-area-inset-bottom));
+}
+body.touch[data-mode='hunt'] > #raid-watch {
+    right: auto;
+    left: calc(160px + env(safe-area-inset-left));
+    bottom: calc(8px + env(safe-area-inset-bottom));
+}
+.gear-panel #raid-watch {
+    position: relative;
+    min-height: 0;
+    inset: auto;
+    align-self: center;
+    flex-shrink: 0;
+    margin-top: auto;
+    width: min(100%, 34vh, 220px);
+}
+@media (max-height: 470px) {
+    .gear-panel #raid-watch {
+        width: min(100%, 33vh, 142px);
+        font-size: 10px;
+    }
+}
+@media (orientation: portrait) {
+    body.touch[data-mode='hunt'] > #raid-watch {
+        left: calc(8px + env(safe-area-inset-left));
+        bottom: calc(192px + env(safe-area-inset-bottom));
     }
 }

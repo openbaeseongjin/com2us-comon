@@ -186,6 +186,19 @@ function heroClips(source, refs) {
     return clips;
 }
 
+// Rotate the hip path, leaving the facing torso, both hands and sword
+// untouched. Reversing the foot cycle produces the diagonal retreat.
+function directionalWalk(source, walk, yaw, reverse) {
+    const hip = 1 + source.joints.findIndex((j) => j.name === 'Hips');
+    const turn = q().setFromAxisAngle(v(0, 1, 0), (-yaw * Math.PI) / 180);
+    const frames = walk.frames.map((frame) => {
+        const result = structuredClone(frame);
+        result[hip] = q().fromArray(frame[hip]).premultiply(turn).normalize().toArray();
+        return result;
+    });
+    return { seconds: walk.seconds, frames: reverse ? frames.reverse() : frames };
+}
+
 export function combatClips(source, boss, refs) {
     if (!boss) {
         return heroClips(source, refs);
@@ -198,6 +211,10 @@ export function combatClips(source, boss, refs) {
         idle: record(source, true, 2000, '2H_Melee_Idle', cycle),
         run: record(source, true, 1200, 'Walking_B', cycle),
     };
+    result.stepRight = directionalWalk(source, result.run, 65, false);
+    result.stepLeft = directionalWalk(source, result.run, -65, false);
+    result.backRight = directionalWalk(source, result.run, -42, true);
+    result.backLeft = directionalWalk(source, result.run, 42, true);
     // 검을 빼기 시작하는 지점과 타격 종료 지점을 세 구간이 공유한다.
     function attack(pattern, name, windup, active, recovery) {
         const spec = BOSS_ATTACKS[pattern];

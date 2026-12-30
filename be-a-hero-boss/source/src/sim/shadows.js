@@ -1,7 +1,7 @@
 import { STEP_MS } from './frame.js';
-import { createShadow } from './shadow-combat.js';
+import { createShadow, SHADOW_BUFFER_MS, SHADOW_BUTTONS } from './shadow-combat.js';
 
-const cooldown = 60000 / STEP_MS;
+export const SHADOW_REJOIN_TICKS = 30000 / STEP_MS;
 const disengage = 5000 / STEP_MS;
 const remaining = (ticks) => Math.ceil((ticks * STEP_MS) / 1000);
 
@@ -18,8 +18,14 @@ export function trackCombat(world, p) {
 
 // Evaluate after the hunting tick, so a hit or acquisition on the request tick wins.
 export function shadowBlock(world, p, tick = world.tick) {
-    if (!p || p.pending || !p.hp || !['village', 'field'].includes(p.place)) {
-        return '개입 불가';
+    if (p?.pending) {
+        return '유산 선택 중';
+    }
+    if (p?.place === 'dead' || p?.hp === 0) {
+        return '재시작 대기 중';
+    }
+    if (!p || !['village', 'field'].includes(p.place)) {
+        return '이동 중';
     }
     if (tick < p.shadowReadyTick) {
         return `재소환 ${remaining(p.shadowReadyTick - tick)}초`;
@@ -29,7 +35,7 @@ export function shadowBlock(world, p, tick = world.tick) {
         if (targeted(world, p) || h.hurtMs || h.reaction || h.attack || h.charging) {
             return '전투 중';
         }
-        if (h.air || h.dodgeMs || h.parryMs || h.recoveryMs || h.landingMs) {
+        if (h.z > 0 || h.air || h.dodgeMs || h.parryMs || h.recoveryMs || h.landingMs) {
             return '동작 중';
         }
     }
@@ -78,20 +84,25 @@ export function returnShadow(world, slot, arena, tick) {
     slot.actor.neutral();
     p.place = p.shadowFrom;
     p.shadowFrom = null;
-    p.shadowReadyTick = tick + cooldown;
+    p.shadowReadyTick = tick + SHADOW_REJOIN_TICKS;
     p.input = {};
     p.lastInput = tick;
 }
 
 export function shadowInput(s, value, tick) {
-    if (s.spawning) {
-        return;
-    }
     const old = s.input;
     s.input = { ...value };
-    for (const key of ['attackPressed', 'heavyPressed', 'parryPressed', 'dodge']) {
-        if (old[key]) {
-            s.input[key] = true;
+    // Held direction is immediately usable on arrival. Only a recent
+    // action edge should survive the summon cue, and only one per tick.
+    if (s.spawning && (s.spawnUntil - tick) * STEP_MS > SHADOW_BUFFER_MS) {
+        for (const key of SHADOW_BUTTONS) {
+            s.input[key] = false;
+        }
+    } else if (!SHADOW_BUTTONS.some((key) => value[key])) {
+        for (const key of SHADOW_BUTTONS) {
+            if (old[key]) {
+                s.input[key] = true;
+            }
         }
     }
     s.lastInput = tick;

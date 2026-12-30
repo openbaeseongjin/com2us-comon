@@ -36,6 +36,7 @@ const seats = soloSeats('A');
 const ids = seats.map((seat) => seat.id);
 const [attacker] = ids;
 
+let swung = false;
 function intent(frame, seat) {
     if (seat !== 0) {
         return { type: 'move', x: seat === 1 ? 1 : 0, y: seat === 2 ? -1 : 0 };
@@ -43,10 +44,24 @@ function intent(frame, seat) {
     if (frame === 4) {
         return { type: 'challenge' };
     }
-    return {
-        type: 'input',
-        value: { aimBoss: true, moveX: 0, moveY: frame > 4 && frame <= 21 ? -1 : 0, attackPressed: frame === 23 },
-    };
+    // Follow the visible boss instead of assuming the opening walk is due south.
+    // One punch only. The same confirmed commands are replayed in the solo run.
+    const view = peers.get(attacker).view();
+    const value = { aimBoss: true, moveX: 0, moveY: 0 };
+    if (view.state === 'playing' && !swung) {
+        const { hero, boss } = view.battle;
+        const dx = boss.x - hero.x,
+            dy = boss.y - hero.y,
+            distance = Math.hypot(dx, dy);
+        if (distance <= hero.radius + boss.radius + 4) {
+            value.attackPressed = true;
+            swung = true;
+        } else {
+            value.moveX = dx / distance;
+            value.moveY = dy / distance;
+        }
+    }
+    return { type: 'input', value };
 }
 
 let frame = 0;
@@ -100,6 +115,7 @@ function peer(id) {
     });
     return {
         sync,
+        view: () => world.snapshot(id),
         history,
         events,
         get confirmed() {
@@ -127,7 +143,7 @@ function run() {
             peers.get(packet.to).sync.receive(packet.from, packet.bytes);
         }
         ids.forEach((id, seat) => peers.get(id).sync.advance(1000 + frame * STEP_MS, [intent(frame, seat)]));
-        if ([...peers.values()].every((p) => p.confirmed >= 35)) {
+        if ([...peers.values()].every((p) => p.confirmed >= 57)) {
             break;
         }
     }

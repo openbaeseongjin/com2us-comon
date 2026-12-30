@@ -40,7 +40,7 @@ function simulate(seats) {
                     hero: { x: 560, y: 450, hp: tick === 1 ? 20 : 100 },
                     boss: {
                         x: 560,
-                        y: 380,
+                        y: 360,
                         angle: Math.PI / 2,
                         state: tick === 1 ? 'active' : 'recovery',
                         pattern: 'cleave',
@@ -178,7 +178,7 @@ try {
         hero: { x: 560, y: 450, hp: 20 },
         boss: {
             x: 560,
-            y: 380,
+            y: 360,
             angle: Math.PI / 2,
             state: 'active',
             pattern: 'cleave',

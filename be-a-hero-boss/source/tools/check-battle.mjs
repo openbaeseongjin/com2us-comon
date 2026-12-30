@@ -1,8 +1,7 @@
 // 녹화한 입력을 재생하고 기록된 시점의 전투 상태를 비교합니다.
 import { createReadStream } from 'node:fs';
 import { createInterface } from 'node:readline';
-import { PATTERNS } from '../src/sim/core.js';
-import { FRAME_BYTES, TICK_TIME, createView, readFrame } from '../src/sim/frame.js';
+import { PATTERNS, FRAME_BYTES, TICK_TIME, createView, readFrame } from '../src/sim/frame.js';
 import { createSimulationRuntime } from '../src/sim/runtime.js';
 
 const [PARITY_PATH] = process.argv.slice(2);

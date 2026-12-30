@@ -20,7 +20,7 @@ const COLORS = { yellow: 'var(--yellow)', red: 'var(--red)', open: 'rgb(168 255 
 function cueOf({ boss, hero }) {
     if (boss.state === 'windup' || boss.state === 'active') {
         const { parryable: PARRYABLE } = BOSS_ATTACKS[boss.pattern];
-        const NEXT = boss.state === 'windup' && boss.combo > 0 ? ` · 후속 ${boss.combo}회` : '';
+        const NEXT = boss.state === 'windup' && boss.combo > 0 ? ` · 후속 최대 ${boss.combo}회` : '';
         return {
             text: `${PARRYABLE ? (hero.weapon === 1 && hero.charging && boss.pattern === 'cleave' ? 'F 버티기' : hero.weapon === UNARMED ? '순간 가드' : hero.weapon ? '구르기' : '패링 가능') : boss.pattern === 'smash' ? '착지 지점 이탈' : '점프로 넘기'} · ${attackLabel(boss) || PATTERN_NAMES[boss.pattern]}${NEXT}`,
             color: PARRYABLE ? COLORS.yellow : COLORS.red,

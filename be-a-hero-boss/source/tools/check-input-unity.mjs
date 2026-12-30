@@ -10,12 +10,14 @@ const inputDelayTicks = 2;
 const matchId = 'input-unity';
 const codec = createValueCodec({ omitUndefined: true });
 const digest = (state) => hashBytes(codec.encode(state));
-const limit = 36;
+// Allow the challenger to cross the larger arena before the delayed swing.
+const attackTick = 41;
+const limit = attackTick + 13;
 
 // Index decisions by source tick, not wall time. B is an AI challenger in
 // local mode and a real GameKit sender in mesh mode. C is the local human.
 function decide(tick, i) {
-    if (tick < 5 || tick >= 30) {
+    if (tick < 5 || tick >= attackTick + 7) {
         return null;
     }
     if (i === 1) {
@@ -24,7 +26,12 @@ function decide(tick, i) {
         }
         return {
             type: 'input',
-            value: { moveX: 0, moveY: tick < 22 ? -1 : 0, aimBoss: true, attackPressed: tick === 23 },
+            value: {
+                moveX: 0,
+                moveY: tick < attackTick - 1 ? -1 : 0,
+                aimBoss: true,
+                attackPressed: tick === attackTick,
+            },
         };
     }
     if (![5, 8, 12].includes(tick)) {

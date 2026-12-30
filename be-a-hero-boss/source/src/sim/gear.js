@@ -2,7 +2,8 @@ export const SLOTS = { weapon: '무기', head: '머리', armor: '갑옷', feet: 
 export const MATERIALS = {
     fang: { name: '잿빛 송곳니', source: '잿빛 늑대' },
     shard: { name: '부서진 검 조각', source: '이름 잃은 도전자' },
-    heart: { name: '잉걸 심장', source: '잉걸 바위' },
+    heart: { name: '잉걸 심장', source: '잉걸 바위', value: 2 },
+    soul: { name: '늑대의 혼', source: '첫 사망 후 · 잿빛 늑대', value: 2 },
 };
 
 // Weapon order matches combat asset indices. Bare hands have no inventory entry.
@@ -35,6 +36,7 @@ export const ITEMS = [
     accessory('seal', '수호의 인장', 'charm', 'guard', [4, 7, 10], { shard: 2, fang: 2 }),
     accessory('eye', '매의 눈', 'charm', 'crit', [4, 7, 10], { fang: 4, shard: 2 }),
     accessory('stone', '잉걸 영혼석', 'soul', 'crit', [6, 10, 14], { heart: 1 }),
+    accessory('wolfStone', '늑대 영혼석', 'soul', 'guard', [3, 5, 7], { fang: 2, soul: 1 }),
 ];
 const catalog = new Map(ITEMS.map((item) => [item.id, item]));
 const slots = Object.keys(SLOTS).filter((slot) => slot !== 'weapon');
@@ -82,6 +84,9 @@ export function gearStats(p) {
     stats.crit = Math.min(100, stats.crit);
     return stats;
 }
+export function materialValue(bag) {
+    return Object.entries(bag).reduce((total, [key, amount]) => total + amount * (MATERIALS[key].value ?? 1), 0);
+}
 // Preserve the value of materials already spent for the death reward.
 export function itemValue(item, level) {
     if (level < 0) {
@@ -89,7 +94,7 @@ export function itemValue(item, level) {
     }
     let total = 0;
     for (const cost of [item.craft, ...item.costs.slice(0, level)]) {
-        total += (cost.fang ?? 0) + (cost.shard ?? 0) + 2 * (cost.heart ?? 0);
+        total += materialValue(cost);
     }
     return total;
 }

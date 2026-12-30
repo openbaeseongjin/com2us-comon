@@ -8,29 +8,42 @@ export class ShadowMode {
         this.game = game;
         this.scene = game.battle.scene;
     }
+    // Use the same eligibility check for the live view, G and a click.
+    get joinReason() {
+        const { current, modes, battle, altar, gear } = this.game;
+        const world = battle.match?.world;
+        if (!world) {
+            return '경기 준비 중';
+        }
+        const blocked = shadowBlock(world, modes.hunt.self);
+        if (blocked) {
+            return blocked;
+        }
+        if (current === modes.hunt && current.fighting) {
+            return '';
+        }
+        if (current === modes.village) {
+            if (altar.hold || altar.pending) {
+                return '헌납 중';
+            }
+            if (modes.village.ui.busy) {
+                return '마을 창을 닫아 주세요';
+            }
+            if (current.walking || gear.active || altar.active) {
+                return '';
+            }
+        }
+        return '화면 전환 중';
+    }
     toggle() {
-        const { current, modes, battle, online, gear, latency } = this.game;
+        const { current, battle, online, latency } = this.game;
         const m = battle.match;
-        if (
-            !m?.challenge ||
-            m.winner ||
-            online?.finished ||
-            latency ||
-            gear.active ||
-            m.localId === m.challenge.playerId
-        ) {
+        if (!m?.challenge || m.winner || online?.finished || latency || m.localId === m.challenge.playerId) {
             return;
         }
         const leaving = current === this;
-        if (!leaving) {
-            if (!((current === modes.hunt && current.fighting) || (current === modes.village && current.walking))) {
-                return;
-            }
-            const reason = shadowBlock(m.world, modes.hunt.self);
-            if (reason) {
-                modes.hunt.say(reason);
-                return;
-            }
+        if (!leaving && this.joinReason) {
+            return;
         }
         this.game.submit({ type: 'shadow', intent: leaving ? 'leave' : 'join', challengeId: m.challenge.id });
     }
@@ -99,11 +112,21 @@ export class ShadowMode {
     send(input) {
         const m = this.game.battle.match;
         if (m?.challenge && !m.winner && !this.game.online?.finished) {
+            const { moveX, moveY, attackPressed, heavyPressed, dodge } = this.scene.relative(input);
             this.game.submit({
                 type: 'shadow',
                 intent: 'control',
                 challengeId: m.challenge.id,
-                value: this.scene.relative(input),
+                // Walk relative to the camera. Only a new strike locks onto
+                // the challenger; its warning cannot follow a later dodge.
+                value: {
+                    moveX,
+                    moveY,
+                    aimBoss: true,
+                    ...(attackPressed && { attackPressed }),
+                    ...(heavyPressed && { heavyPressed }),
+                    ...(dodge && { dodge }),
+                },
             });
         }
     }
