@@ -3,7 +3,8 @@ import argparse
 from collections import Counter
 from pathlib import Path
 
-from league import play, read, write
+from league import play, read, write, rules
+from encounter_evidence import Evidence
 from policy_training.checkpoint import GenerationStore
 from policy_training.evaluation import PairedRotation
 
@@ -20,6 +21,7 @@ def transfer(base, study):
     plan = PairedRotation([910203741, 910203742, 910203743, 910203744], [[None]*3])
     directory = study / "transfer"
     directory.mkdir(exist_ok=True)
+    cache = Evidence(directory / "complete", {str(p):store.digest(p) for p in models.values()}, rules())
     totals = {name: Counter() for name in models}
     checks = []
     for seed, _, seat, panel in plan.pairs():
@@ -30,7 +32,7 @@ def transfer(base, study):
             request = dict(matchId=f"transfer-{seed}", seed=seed,
                            models=plan.lineup(str(path), panel, seat), learn=[],
                            ticks=5200, output=str(output))
-            game = play(request)
+            game = cache.run(output.stem, request, play)
             if (game["episodes"] or game["startTick"] or game["matchId"] != request["matchId"]
                     or any(m["illegal"] for m in game["metrics"])
                     or (game["winner"] is None and game["ticks"] != request["ticks"])):

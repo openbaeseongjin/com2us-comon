@@ -11,6 +11,7 @@ from pathlib import Path
 
 from league import init, inference, play, rules, warm_start, write
 from league_data import trajectories
+from encounter_evidence import Evidence
 from policy_training.checkpoint import GenerationStore
 from policy_training.ppo import RecurrentPPO
 
@@ -28,7 +29,7 @@ def describe(rows):
     return dict(counts)
 
 
-def trial(scratch, label, model, opponent, seed, seat, index, training):
+def trial(scratch, label, model, opponent, seed, seat, index, training, evidence=None):
     output = scratch / f"{label}.json"
     models = [str(opponent)] * 4
     models[seat] = str(model)
@@ -37,7 +38,9 @@ def trial(scratch, label, model, opponent, seed, seat, index, training):
              curriculum="encounter", captureIndex=index, captureTicks=280,
              focusOnly=True, stream=True, shaping=training, ticks=160, gamma=1,
              output=str(output))
-    game = play(q)
+    if training and evidence is not None:
+        raise ValueError("Training cannot replay saved diagnostics")
+    game = play(q) if training else evidence.run(label, q, play)
     if game.get("unavailable"):
         return None, None
     if game["curriculumSeat"] != seat or any(m["illegal"] for m in game["metrics"]):
@@ -95,13 +98,14 @@ def run(base, out, rounds, device):
 def evaluate(base, store, n, history):
     sides = {"prior": base, "options": store.policy(0), "trained": store.policy(n)}
     results = {side: [] for side in sides}
+    evidence = Evidence(store.root / f"probes-{n}", {str(p):store.digest(p) for p in sides.values()}, rules())
     known = {r["start"]["positionHash"] for g in history[1:] for r in g["episodes"]}
     tests = set()
     for i in range(12):
         seed, seat = 170003103+i, i % 4
         with tempfile.TemporaryDirectory() as tmp:
             for side, model in sides.items():
-                row, _ = trial(Path(tmp), side, model, base, seed, seat, 4 + i//4, False)
+                row, _ = trial(Path(tmp), f"{i}-{side}", model, base, seed, seat, 4 + i//4, False, evidence)
                 if row is None:
                     raise ValueError("Missing comparison")
                 if side == "prior":
