@@ -41,6 +41,7 @@ function race() {
     const pickedUp = new Set();
     const armed = new Set();
     const attempts = [];
+    const opening = new Map(rivals.map((id) => [id, { entry: 0, hit: 0, pickup: 0, forge: 0 }]));
     let beforeGate, entry, recent, previous;
     while (!game.ended && game.tick < 7200) {
         if (game.tick % 60 === 0) {
@@ -48,7 +49,23 @@ function race() {
             recent = game.save();
         }
         advance();
+        if (game.tick === 1) {
+            const { players } = game.summary();
+            for (const id of rivals) {
+                assert.ok(players.find((p) => p.id === id)?.walk > 0, id + ' must start walking on the first tick');
+            }
+        }
         for (const event of events) {
+            const first = opening.get(event.id);
+            if (first) {
+                if (event.type === 'world-enter') {
+                    first.entry ||= game.tick;
+                } else if (event.type === 'hunt-hit') {
+                    first.hit ||= game.tick;
+                } else if (event.type === 'hunt-pickup') {
+                    first.pickup ||= game.tick;
+                }
+            }
             if (event.type === 'world-fall') {
                 pickedUp.delete(event.id);
                 armed.delete(event.id);
@@ -63,6 +80,9 @@ function race() {
             ) {
                 assert.ok(pickedUp.has(event.id), 'weapon crafted before gathering materials');
                 armed.add(event.id);
+                if (first) {
+                    first.forge ||= game.tick;
+                }
             }
             if (event.type === 'world-boss') {
                 assert.ok(rivals.includes(event.id));
@@ -81,6 +101,15 @@ function race() {
         }
     }
     assert.ok(game.ended, 'No AI winner after six minutes');
+    // Real inputs, no granted gear: even two rivals sharing the ruins gate must
+    // get through, damage a monster, collect material and forge independently.
+    for (const [id, first] of opening) {
+        assert.ok(first.entry > 0 && first.entry <= 60, id + ' must enter hunting within 3 seconds');
+        assert.ok(first.hit >= first.entry && first.hit <= 400, id + ' must hunt within 20 seconds');
+        assert.ok(first.pickup >= first.entry && first.pickup <= 400, id + ' must collect within 20 seconds');
+        assert.ok(first.forge > first.pickup, id + ' must forge from gathered resources');
+    }
+    console.log('Competition: immediate opening (ticks)', Object.fromEntries(opening));
     const { winner } = state();
     assert.equal(winner.playerId, attempts.at(-1)[1]);
     assert.equal(view(winner.playerId).battle.boss.hp, 0);

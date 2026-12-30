@@ -24,7 +24,7 @@ export function fieldDecision(tick, seat, view) {
         }
     }
     if (p.place === 'village' && view.walk) {
-        return tick < seat * 100 ? null : villageDecision(tick, seat, view, p);
+        return villageDecision(tick, seat, view, p);
     }
     if (p.place !== 'field') {
         return null;

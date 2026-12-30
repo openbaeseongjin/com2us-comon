@@ -1,6 +1,6 @@
 # BE A HERO 개발 인계
 
-**v0.9.0은 장비창 무기 슬롯에서 장착한 무기를 계속 사용하고 마왕전 교체를 금지한다.** v0.8.0은 북동 제단부터 마왕전까지 장비 헌납 한 판을 연결한다. [조작법](be-a-hero-boss/README.md#마왕의-제단), [세 자리의 공격 변화](docs/prd/shadows.md#내가-바친-장비를-나중에-내가-상대한다), [18조합 비교](be-a-hero-boss/source/docs/offering-balance.md)를 참고한다.
+**v0.9.1은 세 AI 용사가 첫 시뮬레이션 틱부터 사냥터로 출발한다.** v0.9.0은 장비창 무기 슬롯에서 장착한 무기를 계속 사용하고 마왕전 교체를 금지한다. v0.8.0은 북동 제단부터 마왕전까지 장비 헌납 한 판을 연결한다. [조작법](be-a-hero-boss/README.md#마왕의-제단), [세 자리의 공격 변화](docs/prd/shadows.md#내가-바친-장비를-나중에-내가-상대한다), [18조합 비교](be-a-hero-boss/source/docs/offering-balance.md)를 참고한다.
 
 ## 다음 대화에서 이어갈 일
 
