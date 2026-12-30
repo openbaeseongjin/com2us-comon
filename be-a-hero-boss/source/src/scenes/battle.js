@@ -195,17 +195,10 @@ export class BattleScene {
             VIEW.updateProjectionMatrix();
         }
         if (this.motion.boss) {
-            const actor = controlled(view);
-            const ray = placeInto(this.#ray, actor.x, actor.y, 1 + (actor.z ?? 0)).sub(VIEW.position);
-            const boss = placeInto(this.#warden, view.boss.x, view.boss.y, view.boss.z ?? 0).sub(VIEW.position);
-            const t = (boss.x * ray.x + boss.z * ray.z) / Math.max(0.001, ray.x ** 2 + ray.z ** 2);
-            const height = ray.y * t - boss.y;
+            placeInto(this.#warden, view.boss.x, view.boss.y, view.boss.z ?? 0).sub(VIEW.position);
             const blocked =
-                t > 0 &&
-                t < 1 &&
-                height >= 0 &&
-                height < 2 * WARDEN_HALF_HEIGHT &&
-                Math.hypot(boss.x - t * ray.x, boss.z - t * ray.z) < 2.5;
+                this.#occluded(VIEW, view.hero, !!view.shadowId) ||
+                (view.shadowId && this.#occluded(VIEW, controlled(view), true));
             this.#opacity = blocked ? 0.18 : Math.min(1, this.#opacity + dt * 5);
             BOSS.setOpacity(this.#opacity);
         }
@@ -214,6 +207,22 @@ export class BattleScene {
             this.#showDirection(view, VIEW);
         }
         EFFECTS.tick(view, actionDt, aim, VIEW, actionDt, HERO.rig.joints.weapon.matrixWorld);
+    }
+
+    #occluded(camera, actor, shadowView) {
+        const ray = placeInto(this.#ray, actor.x, actor.y, 1 + (actor.z ?? 0)).sub(camera.position);
+        const boss = this.#warden;
+        const along = (boss.x * ray.x + boss.z * ray.z) / Math.max(0.001, ray.x ** 2 + ray.z ** 2);
+        // The cape can extend over either fighter even when its pivot has
+        // crossed the fighter. In the hero view keep the opponent visible.
+        if (!shadowView && (along <= 0 || along >= 1)) {
+            return false;
+        }
+        const t = THREE.MathUtils.clamp(along, 0, 1);
+        const height = ray.y * t - boss.y;
+        return (
+            height >= 0 && height < 2 * WARDEN_HALF_HEIGHT && Math.hypot(boss.x - t * ray.x, boss.z - t * ray.z) < 2.5
+        );
     }
 
     #showDirection(view, camera) {
