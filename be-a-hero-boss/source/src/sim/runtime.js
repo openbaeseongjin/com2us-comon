@@ -4,6 +4,7 @@ import { soloSeats } from '../session/roster.js';
 import { createWalkRuntime } from './navigation.js';
 import { STEP_MS, TICK_TIME } from './frame.js';
 import { WaitingPracticeRuntime } from './practice-runtime.js';
+import { ResearchFork } from '../research/research-fork.js';
 
 export const RESULT_DELAY_MS = { dead: 1100, won: 2200 };
 const epochNow = () => performance.timeOrigin + performance.now();
@@ -22,6 +23,7 @@ export function createSimulationRuntime(
         humanDemo = false,
         demoPace = 1,
         demoRoundOffset = 0,
+        demoFork = null,
     } = {},
 ) {
     if (practice) {
@@ -29,7 +31,11 @@ export function createSimulationRuntime(
     }
     const research = humanDemo && !peer && !manual && !latency;
     const pace = research && Number.isSafeInteger(demoPace) && demoPace >= 1 && demoPace <= 40 ? demoPace : 1;
-    let demoPaused = false;
+    if (demoFork && !research) {
+        throw new Error('Fork is local research only');
+    }
+    let pendingFork = demoFork ? ResearchFork.validate(demoFork) : null;
+    let demoPaused = !!pendingFork;
     let round =
             research && Number.isSafeInteger(demoRoundOffset) && demoRoundOffset >= 0 && demoRoundOffset <= 1000000
                 ? demoRoundOffset
@@ -128,6 +134,12 @@ export function createSimulationRuntime(
             }
         }
         driver.command(m);
+        if (pendingFork && m.type === 'walk' && m.scene === 'village') {
+            const proof = pendingFork;
+            pendingFork = null;
+            clockMs = driver.replayResearchPrefix(proof, clockMs, epochNow());
+            io.emit({ type: 'research-human-demo-clock', paused: true });
+        }
     }
     driver.paint(clockMs);
     if (!manual) {

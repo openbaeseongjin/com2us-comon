@@ -1,5 +1,8 @@
 import { createPeerSync } from '../net/rollback.js';
 import { createReplicaWorld } from './replica.js';
+import { createValueCodec, hashBytes } from '../../vendor/gamekit/deterministic.js';
+import { STEP_MS } from '../sim/frame.js';
+import { ResearchFork } from '../research/research-fork.js';
 
 // Worker boundary: collect local controls, forward opaque packets, and publish
 // predicted poses. Only the confirmed timeline may produce persistent results.
@@ -184,6 +187,9 @@ export function createSessionDriver(io, peer) {
             }
         }
         const status = sync.advance(now, actions.splice(0));
+        publishStatus(status, presentationMs);
+    }
+    function publishStatus(status, presentationMs) {
         if (invalid) {
             return;
         }
@@ -220,9 +226,36 @@ export function createSessionDriver(io, peer) {
             net: local ? null : { ...status, message: lastStatus },
         });
     }
+    function replayResearchPrefix(proof, now, presentationMs = now) {
+        ResearchFork.validate(proof);
+        if (!local || !peer.humanDemo || manual || peer.latency || actions.length || move || sync.status().tick !== 0) {
+            throw new Error('Research replay requires a fresh local recorded round');
+        }
+        world.setResearchPrefix(proof);
+        let status;
+        for (const [i, frame] of proof.prefixInputs.entries()) {
+            // Replay exact accepted assistant input and allow the same default
+            // rivals to make their own decisions. Never enqueue a future action.
+            status = sync.advance(now + (i + 1) * STEP_MS, frame);
+            if (status.tick !== i + 1 || world.ended || invalid) {
+                throw new Error('Research replay diverged at tick ' + (i + 1));
+            }
+        }
+        const pre = JSON.parse(JSON.stringify(world.snapshot(id)));
+        const actual = hashBytes(createValueCodec({ omitUndefined: true }).encode(pre));
+        if (actual !== proof.nextPreStateHash) {
+            throw new Error('Research fork boundary hash mismatch');
+        }
+        previousHold = '';
+        age = 0;
+        publishStatus(status, presentationMs);
+        io.emit({ type: 'research-human-demo-fork', restored: true, tick: proof.cutTick, hash: actual });
+        return now + proof.cutTick * STEP_MS;
+    }
     return {
         command,
         run,
+        replayResearchPrefix,
         get ended() {
             return world.ended;
         },

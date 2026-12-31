@@ -129,6 +129,25 @@ export function createReplicaWorld({
     }
     return {
         step,
+        setResearchPrefix(proof) {
+            if (!recording || tick !== 0 || committed !== 0 || pending.size || identity.replayPrefix) {
+                throw new Error('Research prefix requires a fresh local recorder');
+            }
+            if (
+                proof.matchId !== identity.matchId ||
+                proof.localId !== id ||
+                proof.seed !== identity.seed ||
+                JSON.stringify(proof.ids) !== JSON.stringify(ids)
+            ) {
+                throw new Error('Research prefix identity mismatch');
+            }
+            identity.replayPrefix = {
+                sourceRawSha256: proof.sourceRawSha256,
+                cutTick: proof.cutTick,
+                nextPreStateHash: proof.nextPreStateHash,
+                nextPreStateSha256: proof.nextPreStateSha256,
+            };
+        },
         control(message) {
             painting = true;
             try {

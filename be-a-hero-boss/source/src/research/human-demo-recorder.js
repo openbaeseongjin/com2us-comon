@@ -1,9 +1,13 @@
+import { ResearchFork } from './research-fork.js';
+
 /** Local-only training evidence. Never supplies simulation input. */
 export class HumanDemoRecorder {
     #episodes = new Map();
     #runId = crypto.randomUUID();
     #panel = null;
     #paused = false;
+    #fork = null;
+    #restored = null;
 
     constructor(product) {
         this.product = Object.freeze({ ...product });
@@ -54,6 +58,36 @@ export class HumanDemoRecorder {
         });
         const LABEL = document.createElement('span');
         LABEL.textContent = 'Research · ' + this.product.pace + '× slower · awaiting game';
+        const FORK = document.createElement('input');
+        FORK.type = 'file';
+        FORK.accept = 'application/json,.json';
+        FORK.setAttribute('aria-label', 'Load verified replay prefix');
+        const FORK_LABEL = document.createElement('span');
+        FORK_LABEL.textContent = 'Optional fork prefix (before starting)';
+        FORK.onchange = async () => {
+            try {
+                if (this.#episodes.size || this.#restored) {
+                    throw new Error('Start a fresh local round before importing a prefix');
+                }
+                const proof = ResearchFork.validate(JSON.parse(await FORK.files[0].text()));
+                for (const key of ['version', 'sourceBase', 'gameKit', 'pace']) {
+                    if (proof.product[key] !== this.product[key]) {
+                        throw new Error('Replay prefix product mismatch: ' + key);
+                    }
+                }
+                const matchId = 'local-' + (HumanDemoRecorder.roundOffset(location) + 1);
+                if (proof.matchId !== matchId) {
+                    throw new Error('Replay prefix requires match ' + proof.matchId);
+                }
+                this.#fork = proof;
+                FORK_LABEL.textContent = 'Ready to replay ' + proof.cutTick + ' ticks; suffix is direct play';
+                FORK.disabled = true;
+            } catch (error) {
+                this.#fork = null;
+                FORK_LABEL.textContent = error.message;
+            }
+            releaseFocus();
+        };
         const SELECT = document.createElement('select');
         SELECT.setAttribute('aria-label', 'Recorded episode');
         const DOWNLOAD = document.createElement('button');
@@ -89,9 +123,20 @@ export class HumanDemoRecorder {
             },
             true,
         );
-        PANEL.append(LABEL, SELECT, DOWNLOAD, PAUSE, STEP);
+        PANEL.append(LABEL, SELECT, DOWNLOAD, PAUSE, STEP, FORK_LABEL, FORK);
         document.body.append(PANEL);
-        this.#panel = { LABEL, SELECT, DOWNLOAD, PAUSE, STEP };
+        this.#panel = { LABEL, SELECT, DOWNLOAD, PAUSE, STEP, FORK_LABEL, FORK };
+    }
+
+    get fork() {
+        return this.#fork;
+    }
+
+    restored(event) {
+        this.#restored = event;
+        this.#fork = null;
+        this.#panel.FORK_LABEL.textContent = 'Verified fork at ' + event.tick + ' ticks; resume for direct play';
+        this.#panel.FORK.disabled = true;
     }
 
     clock(paused) {
