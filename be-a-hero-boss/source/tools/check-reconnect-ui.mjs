@@ -4,6 +4,8 @@ const { chromium } = require(process.env.COMON_PLAYWRIGHT_MODULE || 'playwright'
 const { WebSocketServer } = require('ws');
 const assert = require('assert').strict;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const reloadRole = process.env.COMON_RELOAD_ROLE ?? 'host';
+assert(['host', 'guest'].includes(reloadRole));
 const relay = new WebSocketServer({ port: 5200, host: '127.0.0.1' });
 const seen = new Set();
 relay.on('connection', (ws) =>
@@ -97,14 +99,17 @@ relay.on('connection', (ws) =>
         });
         console.log('UI loaded', version);
         await game.locator('#invite-open').click();
-        await game.locator('#invite-count').selectOption('3');
-        await game.locator('#invite-host').click();
-        await game.locator('#invite-code').waitFor({ state: 'visible' });
-        const room = (await game.locator('#invite-code').textContent()).trim();
-        console.log('invite created');
+        let room = '7801';
+        if (reloadRole === 'host') {
+            await game.locator('#invite-count').selectOption('3');
+            await game.locator('#invite-host').click();
+            await game.locator('#invite-code').waitFor({ state: 'visible' });
+            room = (await game.locator('#invite-code').textContent()).trim();
+        }
+        console.log('invite created', reloadRole);
         for (let i = 1; i < 3; i++) {
             await pages[i].evaluate(
-                ({ version, index, room }) => {
+                ({ version, index, room, role }) => {
                     globalThis.fixture = { index, waiting: null, match: null, error: null };
                     void (async () => {
                         const [{ connectMesh }, { MatchResume }, { createSimulationHost }, { FRAME_BYTES }] =
@@ -119,7 +124,7 @@ relay.on('connection', (ws) =>
                         const pending = [];
                         const deliver = (packet) => (host ? host.send(packet) : pending.push(packet));
                         const link = await connectMesh({
-                            invite: { role: 'join', room, playerCount: 3 },
+                            invite: { role, room, playerCount: 3 },
                             version,
                             resumeStore: store,
                             onWaiting: (party) => {
@@ -169,8 +174,12 @@ relay.on('connection', (ws) =>
                                 String(e) + ' cause:' + String(e.cause) + ' stack:' + String(e.stack).slice(0, 300)),
                     );
                 },
-                { version, index: i, room },
+                { version, index: i, room, role: reloadRole === 'guest' && i === 1 ? 'host' : 'join' },
             );
+        }
+        if (reloadRole === 'guest') {
+            await game.locator('#invite-input').fill(room);
+            await game.locator('#invite-join').click();
         }
         console.log('joining direct invite');
         const status = async () =>
@@ -188,6 +197,7 @@ relay.on('connection', (ws) =>
                     confirmed: m?.net?.confirmedTick,
                     state: m?.net?.status,
                     epoch: m?.net?.epoch,
+                    active: m?.net?.activeIds?.length,
                     id: m?.localId,
                     seat: m?.seat,
                     matchId: m?.matchId,
@@ -237,6 +247,8 @@ relay.on('connection', (ws) =>
         await game.keyboard.up('w');
         await wait(400);
         const before = await status();
+        assert.equal(before.active, 3);
+        assert.equal(before.seat === 1, reloadRole === 'host');
         console.log('before', { seat: before.seat, confirmed: before.confirmed, mode: before.mode });
         await game.reload();
         for (let i = 0; i < 45; i++) {
@@ -270,7 +282,14 @@ relay.on('connection', (ws) =>
             if (s.end) {
                 throw Error('terminal restore: ' + s.end);
             }
-            if (s.hidden && s.id === before.id && s.confirmed > before.confirmed && s.state === 'running') {
+            if (
+                s.hidden &&
+                s.id === before.id &&
+                s.confirmed > before.confirmed &&
+                s.state === 'running' &&
+                s.active === 3 &&
+                peers.every((p) => p.active === 3 && p.epoch === s.epoch && !p.error)
+            ) {
                 break;
             }
             if (i === 44) {
@@ -290,6 +309,7 @@ relay.on('connection', (ws) =>
         console.log(
             JSON.stringify({
                 passed: true,
+                reloadRole,
                 before: {
                     seat: before.seat,
                     confirmed: before.confirmed,
@@ -301,6 +321,7 @@ relay.on('connection', (ws) =>
                     confirmed: after.confirmed,
                     mode: after.mode,
                     epoch: after.epoch,
+                    active: after.active,
                     xy: [after.me.x, after.me.y],
                 },
                 moved: { confirmed: moved.confirmed, xy: [moved.me.x, moved.me.y] },
