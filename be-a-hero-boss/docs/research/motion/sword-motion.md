@@ -4,7 +4,7 @@
 
 ## 외부 동작 자료
 
-[Quaternius](https://quaternius.com/packs/universalanimationlibrary.html)의 동작을 KinemIQ가 정리한 [Free Game Animations v1.0](https://github.com/Kinemiq/free-game-animations/releases/tag/v1.0)에서 검 베기, 방어, 대기, 구르기, 점프 도약·체공·착지를 골랐습니다. [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)으로 제공된 GLB 압축 파일에서 뼈대와 애니메이션 7개를 [tools/motion](../tools/motion/)에 그대로 보관합니다.
+[Quaternius](https://quaternius.com/packs/universalanimationlibrary.html)의 동작을 KinemIQ가 정리한 [Free Game Animations v1.0](https://github.com/Kinemiq/free-game-animations/releases/tag/v1.0)에서 검 베기, 방어, 대기, 구르기, 점프 도약·체공·착지를 골랐습니다. [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)으로 제공된 GLB 압축 파일에서 뼈대와 애니메이션 7개를 [tools/motion](../../../source/tools/motion)에 그대로 보관합니다.
 
 외부 동작은 `references[].samples`, 본편은 `clips[].frames[].landmarks`에서 읽습니다. 둘 다 첫 자세의 골반을 원점으로 삼고 오른쪽 +X, 위 +Y, 전방 −Z 방향으로 맞췄습니다. 표본마다 `channels` 순서로 12개 지점의 좌표 36개가 들어갑니다. 단위는 미터입니다. 외부 동작은 원래 길이를 유지하면서 60Hz로 다시 표본화합니다.
 
@@ -12,7 +12,7 @@
 
 ## 실행
 
-[개발 환경](../README.md#개발-서버-실행)을 준비한 뒤 `be-a-hero-boss/source/`에서 `npm run motion:reference`를 실행하세요. 서버는 켜지 않아도 됩니다. 이전 결과와 비교하려면 실행 전에 `artifacts/sword-motion.json`을 다른 이름으로 복사하세요. 실행할 때마다 이 파일을 새로 씁니다.
+[개발 환경](../../../source/README.md#개발-서버-실행)을 준비한 뒤 `be-a-hero-boss/source/`에서 `npm run motion:reference`를 실행하세요. 서버는 켜지 않아도 됩니다. 이전 결과와 비교하려면 실행 전에 `artifacts/sword-motion.json`을 다른 이름으로 복사하세요. 실행할 때마다 이 파일을 새로 씁니다.
 
 파수꾼은 공격하지 않지만 맞으면 밀려납니다. 용사는 2m와 9m 거리에서 각각 평타 4연격, 스매시 8개 조합, 공중기 3종을 시도합니다. `L`은 평타, `R`은 스매시, `J`는 점프입니다. 예를 들어 `LRR-9m`은 9m 앞에서 평타, 찌르기, 관통 베기를 차례로 시도한 기록입니다.
 

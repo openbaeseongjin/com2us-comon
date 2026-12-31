@@ -1,5 +1,7 @@
 # BE A HERO · 개발 안내
 
+[게임 문서 전체](../docs/README.md)
+
 이 폴더에서 HTML 게임을 개발합니다. 화면은 [three.js](https://github.com/mrdoob/three.js)로 그리고 전투 실행, 입력, 소리, 저장, 성능 측정에는 [BLOOM GameKit](https://github.com/byh-playground/bloom-gamekit)을 사용합니다.
 
 ## 개발 서버 실행
@@ -42,7 +44,7 @@ npm start
 
 ### 세션을 수정할 때
 
-[단일 시뮬레이션 원칙](../../docs/prd/simulation.md)을 먼저 확인합니다. [매칭](src/session/roster.js)이 네 자리를 정하면 [입력 어댑터](src/session/inputs.js)는 자리별로 명령을 받습니다. [한 판](src/sim/match.js)은 명령의 출처를 모르며, [참가자](src/sim/participant.js)의 이동과 전투를 같은 시계로 갱신합니다.
+[단일 시뮬레이션 원칙](../docs/architecture/simulation.md)을 먼저 확인합니다. [매칭](src/session/roster.js)이 네 자리를 정하면 [입력 어댑터](src/session/inputs.js)는 자리별로 명령을 받습니다. [한 판](src/sim/match.js)은 명령의 출처를 모르며, [참가자](src/sim/participant.js)의 이동과 전투를 같은 시계로 갱신합니다.
 
 싱글과 4인 매칭 모두 같은 월드를 실행합니다. [콘텐츠 추가와 롤백 검증](tools/fixtures/README.md)에서 새 입력과 상태를 추가하는 방법을 확인하세요.
 
@@ -52,23 +54,23 @@ npm start
 
 [공개 페이지](https://openbaeseongjin.github.io/com2us-comon/)의 자동 매칭은 `wss://bloom-matchmaking.byh-playground.workers.dev/matchmaking/group`을 사용합니다. 로컬 개발에서는 `npm start`와 같은 폴더에서 별도 터미널로 `npm run signal`을 실행하세요. localhost, 127.0.0.1과 내려받은 HTML의 기본 매칭 주소는 `ws://127.0.0.1:5190`입니다. 별도 테스트 주소는 **매칭 서버 설정**이나 URL의 `?signal=`로 지정합니다.
 
-- [개발용 서버](tools/signaling.mjs)와 [공용 Worker](https://github.com/byh-playground/rally-frontier/tree/main/server/matchmaking)는 GameKit의 `createGroupMatchmaker`를 사용합니다. 게임 코드 `comon`, 모드 `default`, 같은 제품 버전과 빌드끼리 [대기 순서](../../docs/prd/matchmaking.md)에 따라 모읍니다. 서버는 초대를 나눈 뒤 소켓을 닫습니다.
+- [개발용 서버](tools/signaling.mjs)와 [공용 Worker](https://github.com/byh-playground/rally-frontier/tree/main/server/matchmaking)는 GameKit의 `createGroupMatchmaker`를 사용합니다. 게임 코드 `comon`, 모드 `default`, 같은 제품 버전과 빌드끼리 [대기 순서](../docs/product/matchmaking.md)에 따라 모읍니다. 서버는 초대를 나눈 뒤 소켓을 닫습니다.
 - [직접 초대](../README.md)는 매칭 서버 없이 테스트할 수 있습니다. 네 자리 숫자로 참가자 수를 전달합니다. 같은 빌드에서 호스트와 참가자가 같은 코드를 사용해야 합니다. 코드는 공개 연결 정보이며 본인 인증 수단으로 쓰지 않습니다.
 - 두 방식 모두 [같은 연결 코드](src/net/mesh.js)에서 GameKit의 `createNostrGroupRoom`을 사용합니다. 공개 Nostr 릴레이로 참가자를 찾고 SDP와 ICE를 교환합니다. 경기 입력은 WebRTC로 보냅니다. 사람이 1·2·3·4명일 때 브라우저 간 연결은 각각 0·1·3·6개입니다. TURN은 구성하지 않았습니다.
 - [혼합 매칭 검사](tools/check-mixed-peers.mjs)는 같은 입력을 넣은 로컬 경기와 매 틱 상태를 비교합니다. 로컬 완주 입력을 사람 세 자리로 재생하려면 `node tools/check-mixed-peers.mjs --finish`를 실행하세요.
-- `bearoStatus().match.net`에서 현재 틱과 확정 틱, 호스트, 롤백 횟수를 봅니다. [출발 당시 기기 과반](../../docs/prd/peer-sync.md)을 잃으면 멈춥니다. 기본 시험값은 응답 감지 1.5초, 정지 후 무효 처리 15초입니다. 페이지를 새로 열어 기존 판에 복귀하는 기능은 아직 없습니다.
+- `bearoStatus().match.net`에서 현재 틱과 확정 틱, 호스트, 롤백 횟수를 봅니다. [출발 당시 기기 과반](../docs/architecture/peer-sync.md)을 잃으면 멈춥니다. 기본 시험값은 응답 감지 1.5초, 정지 후 무효 처리 15초입니다. 페이지를 새로 열어 기존 판에 복귀하는 기능은 아직 없습니다.
 
 전투 시간은 밀리초로 관리합니다. [전투 틱 설정](src/sim/frame.js)의 `TICK_RATE`는 20Hz이고, 한 틱 안에서 Rapier 3D가 1/60초씩 세 번 움직임을 계산합니다. `bearoStatus().view.timeMs`는 전투 경과 시간, `sampleTimeMs`는 화면 보간용 표본 시각입니다.
 
 ### AI가 경쟁하는 한 판 확인하기
 
-[성장 경로와 분신 개입 비교](docs/match-balance.md)는 v0.9.1에서 기존 AI 용사와 실험용 학습 AI 용사를 상대로 측정한 기록입니다. 저장된 경기만 집계하려면 `node tools/growth/summary.mjs docs/growth-races.jsonl`을 실행하세요.
+[성장 경로와 분신 개입 비교](../docs/validation/match-balance.md)는 v0.9.1에서 기존 AI 용사와 실험용 학습 AI 용사를 상대로 측정한 기록입니다. 저장된 경기만 집계하려면 `node tools/growth/summary.mjs ../docs/validation/growth-races.jsonl`을 실행하세요.
 
 `node tools/check-competition.mjs`를 실행하면 실제 사냥과 제작을 거쳐 북문에 들어간 AI와 승리한 틱을 확인할 수 있습니다. 이어서 입장 직전과 승리 직전을 다시 재생하고, 플레이어가 먼저 들어가 사망하거나 떠났을 때 다음 도전자가 나오는지 검사합니다.
 
 AI 세 명은 첫 시뮬레이션 틱부터 사냥터로 움직입니다. [도전 시점](src/sim/village-ai.js)은 첫 출발부터 지난 시간과 무기 보유 여부로 정하며 출발 시점과는 별개입니다. [도전자 AI](src/sim/boss-ai.js)는 용사와 파수꾼의 상태를 보고 공격하고, 분신이 공격을 예고하면 회피를 시도합니다. 전투 중 AI가 조작을 넘겨받아도 같은 규칙을 씁니다.
 
-[파수꾼의 학습](docs/boss-training.md)에서 상황별 이동과 공격 조합을 검증합니다. [방향별 보행 학습](tools/motion/README.md)은 화면에 그릴 골격 자세를 다룹니다.
+[파수꾼의 학습](../docs/research/boss-ai/boss-training.md)에서 상황별 이동과 공격 조합을 검증합니다. [방향별 보행 학습](tools/motion/README.md)은 화면에 그릴 골격 자세를 다룹니다.
 
 ### 마왕전 카메라와 관전창을 수정할 때
 
@@ -82,15 +84,15 @@ AI 세 명은 첫 시뮬레이션 틱부터 사냥터로 움직입니다. [도�
 
 [분신 화면](src/modes/shadow-mode.js)은 도전자가 싸우는 전투를 분신의 시점에서 보여 줍니다. [공통 세션](src/sim/match.js)은 소환, 조작, 복귀 입력의 `challengeId`를 현재 도전과 대조합니다. [개입 조건](src/sim/shadows.js)은 사냥터를 한 틱 진행한 뒤 다시 검사합니다. 같은 틱에 몬스터가 용사를 추적하기 시작하면 소환을 막기 위해서입니다.
 
-[분신 전투](src/sim/shadow-combat.js)에서 소환 위치와 활동 시간, 기술별 예고와 판정을 정합니다. [분신 AI](src/sim/shadow-ai.js)는 다른 용사가 이미 개입했다면 도전자와 파수꾼의 남은 체력을 보고 추가 개입을 결정합니다. [같은 전투에 최대 세 명까지](../../docs/prd/shadows.md) 개입할 수 있습니다. [화면 안내](src/ui/shadow-ui.js)는 공통 월드의 소환 가능 여부와 남은 시간을 표시합니다.
+[분신 전투](src/sim/shadow-combat.js)에서 소환 위치와 활동 시간, 기술별 예고와 판정을 정합니다. [분신 AI](src/sim/shadow-ai.js)는 다른 용사가 이미 개입했다면 도전자와 파수꾼의 남은 체력을 보고 추가 개입을 결정합니다. [같은 전투에 최대 세 명까지](../docs/product/shadows.md) 개입할 수 있습니다. [화면 안내](src/ui/shadow-ui.js)는 공통 월드의 소환 가능 여부와 남은 시간을 표시합니다.
 
 변경한 부분에 따라 [소환과 복귀](tools/check-shadows.mjs), [공격과 회피](tools/check-shadow-combat.mjs), [AI 개입](tools/check-shadow-ai.mjs) 검사를 확인하세요.
 
-[분신 기여도와 전리품](src/sim/shadow-loot.js)은 도전별 전투 상태에 피해를 누적합니다. 도전자 사망 틱에 사냥터 사망까지 처리한 뒤 착용 장비를 분배하고 도전자 장비를 초기화합니다. [정산 검사](tools/check-shadow-loot.mjs)는 `npm run check:session`에 포함됩니다. 파밍과 개입을 비교하려면 [전리품 실험](docs/loot-balance.md)대로 `npm run check:loot-race`를 실행하세요.
+[분신 기여도와 전리품](src/sim/shadow-loot.js)은 도전별 전투 상태에 피해를 누적합니다. 도전자 사망 틱에 사냥터 사망까지 처리한 뒤 착용 장비를 분배하고 도전자 장비를 초기화합니다. [정산 검사](tools/check-shadow-loot.mjs)는 `npm run check:session`에 포함됩니다. 파밍과 개입을 비교하려면 [전리품 실험](../docs/validation/loot-balance.md)대로 `npm run check:loot-race`를 실행하세요.
 
 ### 전투에서 무엇을 물리로 계산하나
 
-마을 출발부터 파수꾼 처치까지는 `npm run check:match`로 비교합니다. [무기별 완주 시간과 실험 조건](docs/match-balance.md)에 사냥, 제작, 방어 실수를 어떻게 계산하는지 정리했습니다.
+마을 출발부터 파수꾼 처치까지는 `npm run check:match`로 비교합니다. [무기별 완주 시간과 실험 조건](../docs/validation/match-balance.md)에 사냥, 제작, 방어 실수를 어떻게 계산하는지 정리했습니다.
 
 [공통 물리 월드](src/sim/physics.js)는 용사와 적의 이동, 착지와 충돌을 60Hz로 계산합니다. 늑대는 앞뒤로 긴 캡슐, 사람은 세운 원통을 씁니다. 두 용사는 서로의 진로를 막지 않습니다. [접촉 기록](src/sim/contacts.js)에 힘이 작용한 지점과 충격량을 남겨 몸의 기울기와 밀려나는 방향을 계산합니다.
 
@@ -136,7 +138,7 @@ AI 세 명은 첫 시뮬레이션 틱부터 사냥터로 움직입니다. [도�
 
 전투 녹화 파일이 있다면 `npm run check -- <녹화 파일 경로>`로 기록한 상태와 현재 실행 결과를 비교할 수 있습니다.
 
-모션을 바꾸기 전에는 `npm run motion:reference`로 [검술 기준 동작](docs/sword-motion.md)을 기록할 수 있습니다.
+모션을 바꾸기 전에는 `npm run motion:reference`로 [검술 기준 동작](../docs/research/motion/sword-motion.md)을 기록할 수 있습니다.
 
 ## 제품 버전
 
