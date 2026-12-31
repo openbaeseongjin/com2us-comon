@@ -9,6 +9,6 @@
 | [research](research/)            | [용사 강화학습 연구 현황](research/hero-ai/README.md), [파수꾼 AI 실험](research/boss-ai/boss-training.md), [검술 모션](research/motion/sword-motion.md)                |
 | [validation](validation/)        | [성장·경기 밸런스](validation/match-balance.md), [전리품](validation/loot-balance.md), [제물](validation/offering-balance.md), [입력 지연](validation/latency.md)       |
 | [proposals](proposals/README.md) | 팀 결정이 필요한 내용                                                                                                                                                   |
-| [management](management/)        | [개발 인계](management/handoff.md), [남은 작업](management/todo.md)                                                                                                     |
+| [management](management/)        | [개발 인계](management/handoff.md), [남은 작업](management/todo.md), [팀 역할과 책임](management/team-roles.md)                                                         |
 
 [게임 조작법](../README.md) · [소스 개발 안내](../source/README.md) · [팀 저장소](../../README.md).
