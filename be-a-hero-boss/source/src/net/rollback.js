@@ -129,19 +129,35 @@ export function createPeerSync({
     version = '1',
     silenceMs = 1500,
     splitTimeoutMs = 15000,
+    resumedRoom = null,
 }) {
     const humans = humanSeats({ id, ids, local: offline, humanCount });
     const peers = humans.filter((p) => p !== id);
     const local = peers.length === 0;
     const quorum = Math.floor(humans.length / 2) + 1;
+    if (
+        resumedRoom &&
+        (local ||
+            resumedRoom.localPlayerId !== id ||
+            resumedRoom.sessionId !== String(matchId) ||
+            !Number.isInteger(resumedRoom.epoch) ||
+            resumedRoom.epoch < 0 ||
+            !humans.includes(resumedRoom.coordinatorId) ||
+            !Array.isArray(resumedRoom.players) ||
+            resumedRoom.players.length !== humans.length ||
+            !humans.every((peer) => resumedRoom.players.includes(peer)))
+    ) {
+        throw new Error('Resume must belong to the existing match and original roster');
+    }
     const links = new Map(peers.map((p) => [p, wire(p, send)]));
     const last = new Map();
     const room = {
         localPlayerId: id,
         sessionId: String(matchId),
         players: [...humans],
-        coordinatorId: humans[0],
-        epoch: 0,
+        coordinatorId: resumedRoom?.coordinatorId ?? humans[0],
+        epoch: resumedRoom?.epoch ?? 0,
+        resumed: !!resumedRoom,
         transports: links,
         subscribe() {
             return () => {};
@@ -268,6 +284,7 @@ export function createPeerSync({
         links.get(from).deliver(bytes);
     }
     const pending = [];
+    let recovering = !!resumedRoom;
     function advance(timestamp, actions = []) {
         if (closed || invalid) {
             return status();
@@ -305,7 +322,11 @@ export function createPeerSync({
                   ? Math.max(now - pauseAt, session.availability.resumeGapMs + 1)
                   : STEP_MS;
         pauseAt = null;
-        if (actions.length) {
+        if (recovering && session.ready) {
+            recovering = false;
+        }
+        // Commands generated against the discarded page are not replayed into a restored seat.
+        if (!recovering && actions.length) {
             pending.push(...actions);
         }
         if (pending.length > 64) {
@@ -316,7 +337,14 @@ export function createPeerSync({
             // Otherwise advance() can admit a peer and consume tick zero with
             // no command while its first movement is still pending here.
             if (!session.ready && session.tick === 0) {
-                session.poll();
+                if (room.resumed) {
+                    session.advance(quiet);
+                    if (!session.failure) {
+                        return status();
+                    }
+                } else {
+                    session.poll();
+                }
                 if (!session.ready && !session.failure) {
                     report('참가자 동기화 중');
                     return status();
