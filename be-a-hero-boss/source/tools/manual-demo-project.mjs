@@ -33,12 +33,36 @@ export class StrategicGoals {
     static horizon = 400;
     phase = null;
     anchor = null;
+    expired = false;
     labels = [];
     missed = [];
 
-    observe(tick, phase, observation, rows) {
-        if (phase !== this.phase || !this.anchor || tick - this.anchor.tick >= StrategicGoals.horizon) {
+    static activity(actions) {
+        return actions.some((action) => {
+            if (action.type === 'move') {
+                return Boolean(action.x || action.y);
+            }
+            if (action.type === 'input' || (action.type === 'shadow' && action.intent === 'control')) {
+                return Boolean(
+                    action.value.moveX ||
+                    action.value.moveY ||
+                    BUTTONS.filter((name) => name !== 'aimBoss').some((name) => action.value[name]),
+                );
+            }
+            return true;
+        });
+    }
+
+    observe(tick, phase, observation, rows, actions) {
+        if (phase !== this.phase) {
             this.phase = phase;
+            this.anchor = null;
+            this.expired = false;
+        } else if (this.anchor && tick - this.anchor.tick >= StrategicGoals.horizon) {
+            this.anchor = null;
+            this.expired = true;
+        }
+        if (!this.anchor && !this.expired && StrategicGoals.activity(actions)) {
             const col = ContentSpace.featureIds.indexOf('spatial:visible');
             const visible = new Set(
                 observation.keys.filter((_, i) => observation.tokens[i * ContentSpace.tokenWidth + col] === 1),
@@ -91,12 +115,17 @@ export class StrategicGoals {
                     outcomeTick: tick,
                     event: event.type,
                     goal,
-                    reason: selected ? 'not-visible-at-boundary' : 'not-legal-at-boundary',
+                    reason: this.expired
+                        ? 'segment-horizon-expired'
+                        : selected
+                          ? 'not-visible-at-boundary'
+                          : 'not-legal-at-boundary',
                 });
             }
         }
         if (outcomes.length || own.some((e) => ['world-fall', 'world-return'].includes(e.type))) {
             this.anchor = null;
+            this.expired = false;
         }
     }
 }
@@ -313,7 +342,7 @@ export class ManualProjection {
                 assert.ok(Array.isArray(actions));
                 const { result, rows, phase } = this.observe(row.observation, memory, manifest, cache);
                 const projection = this.classify(actions, rows);
-                goals.observe(tick, phase, result.observation, rows);
+                goals.observe(tick, phase, result.observation, rows, actions);
                 goals.commit(tick, row.rawEvents, header.localId);
                 const milestones = this.milestones(row.rawEvents, header.localId);
                 milestones.forEach((v, i) => {

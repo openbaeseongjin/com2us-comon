@@ -86,9 +86,16 @@ def read_episode(path, model_hash, mode="full"):
             raise ValueError("Invalid strategic goal support")
     selected = set(range(1, len(rows)+1)) if mode == "full" and won else set()
     if mode == "segment":
-        for event in goals["labels"] + goals["missed"]:
+        # Only legal, visible goal-labelled actual successful spans. A missed
+        # label remains an observed outcome, not evidence for positive actions.
+        for event in goals["labels"]:
             if event["startTick"] is not None:
                 selected.update(range(event["startTick"], event["outcomeTick"] + 1))
+    goal_events = sorted(goals["labels"] + goals["missed"], key=lambda e: e["outcomeTick"])
+    kill_ticks = [e["outcomeTick"] for e in goal_events if e["event"] == "hunt-kill"]
+    pickup_ticks = [e["outcomeTick"] for e in goal_events if e["event"] == "hunt-pickup"]
+    forge_ticks = [e["outcomeTick"] for e in goal_events if e["event"] == "world-gear" and e["goal"][0] == 6]
+    chain = any(k <= p <= f for k in kill_ticks for p in pickup_ticks for f in forge_ticks)
     for r in rows:
         r["selectedSuccess"] = r["tick"] in selected
     selected_heads = [
@@ -117,6 +124,7 @@ def read_episode(path, model_hash, mode="full"):
         "selectedSuccessTicks": len(selected),
         "strategicGoals": goals,
         "milestones": milestones,
+        "ownKillPickupForgeChain": chain,
         "forgeLabels": sum(r["selectedSuccess"] and r["labelMask"][0] and r["factors"][0] == 6 for r in rows),
     }
     return rows, info
@@ -131,7 +139,7 @@ def gate(train, validation, mode="full"):
             continue
         if mode == "full" and not any(x["won"] and all(x["milestones"]) for x in group):
             failures.append(f"{name}: no complete human win with all four observed milestones")
-        if mode == "segment" and not any(all(x["milestones"][:3]) for x in group):
+        if mode == "segment" and not any(x["ownKillPickupForgeChain"] for x in group):
             failures.append(f"{name}: no observed own kill, pickup and forge chain")
         if sum(x["forgeLabels"] for x in group) < 1:
             failures.append(f"{name}: no exact forge labels")
@@ -212,8 +220,10 @@ def evaluate(model, aux, episodes, *, torch, optimizer=None, window=16, aux_weig
                     )
                     if valid.any():
                         # Match JS's relative-logit floor. Invalid choices remain -inf.
-                        bounded = scores.maximum(scores.detach().amax(1, keepdim=True) - 80)
-                        bounded = bounded.masked_fill(~scores.isfinite(), -torch.inf)
+                        finite = scores.isfinite()
+                        safe = scores.masked_fill(~finite, 0)
+                        bounded = safe + (scores.detach().amax(1, keepdim=True) - 80 - safe.detach()).clamp_min(0)
+                        bounded = bounded.masked_fill(~finite, -torch.inf)
                         losses = F.cross_entropy(bounded[valid], selected[valid], reduction="sum")
                         count = int(valid.sum())
                         n_labels[k] += count

@@ -9,7 +9,7 @@ class PreflightTest(unittest.TestCase):
             "matchId": "local-1", "ticks": 42, "winner": None, "truncated": True,
             "product": {"version": "1", "build": "build", "sourceBase": "revision",
                         "gameKit": "kit", "pace": 10},
-            "won": False, "milestones": [1, 1, 1, 0], "forgeLabels": 1,
+            "won": False, "ownKillPickupForgeChain": True, "milestones": [1, 1, 1, 0], "forgeLabels": 1,
             "useful": {"field": 30}, "selectedSuccessHeads": [30, 30, 30, 30, 0, 0],
         }
 
@@ -18,7 +18,7 @@ class PreflightTest(unittest.TestCase):
         self.assertEqual(gate([a], [b], "segment"), [])
         self.assertTrue(any("human win" in x for x in gate([a], [b], "full")))
         self.assertTrue(any("Duplicate seed" in x for x in gate([a], [a], "segment")))
-        a["milestones"][2] = 0
+        a["ownKillPickupForgeChain"] = False
         self.assertTrue(any("forge chain" in x for x in gate([a], [b], "segment")))
 
     def test_censored_auxiliary(self):

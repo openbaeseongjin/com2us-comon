@@ -57,21 +57,27 @@ assert.deepEqual(
 );
 const goals = new StrategicGoals();
 const observation = { keys: [], tokens: [] };
-goals.observe(1, 'village', observation, travel);
+goals.observe(1, 'village', observation, travel, []);
+assert.equal(goals.anchor, null);
+goals.observe(2, 'village', observation, travel, [move]);
 goals.commit(10, [{ type: 'world-enter', id: 'other', region: 'forest' }], 'self');
 assert.equal(goals.labels.length, 0);
 goals.commit(11, [{ type: 'world-enter', id: 'self', region: 'forest' }], 'self');
 assert.deepEqual(goals.labels[0].goal, [1, 'village:forest']);
-assert.equal(goals.labels[0].startTick, 1);
+assert.equal(goals.labels[0].startTick, 2);
 const hunt = [row(2, 'monster:spawn-1', 0, 1, input)];
 const tokens = Array(ContentSpace.tokenWidth).fill(0);
-goals.observe(12, 'field', { keys: ['monster:spawn-1'], tokens }, hunt);
+goals.observe(12, 'field', { keys: ['monster:spawn-1'], tokens }, hunt, [input]);
 goals.commit(20, [{ type: 'hunt-kill', id: 'self', monster: 'spawn-1' }], 'self');
 assert.equal(goals.missed.at(-1).reason, 'not-visible-at-boundary');
 tokens[ContentSpace.featureIds.indexOf('spatial:visible')] = 1;
-goals.observe(21, 'field', { keys: ['monster:spawn-1'], tokens }, hunt);
+goals.observe(21, 'field', { keys: ['monster:spawn-1'], tokens }, hunt, [input]);
 goals.commit(25, [{ type: 'hunt-kill', id: 'self', monster: 'spawn-1' }], 'self');
 assert.deepEqual(goals.labels.at(-1).goal, [2, 'monster:spawn-1']);
+goals.observe(30, 'field', { keys: ['monster:spawn-1'], tokens }, hunt, [input]);
+goals.observe(430, 'field', { keys: ['monster:spawn-1'], tokens }, hunt, [input]);
+goals.commit(431, [{ type: 'hunt-kill', id: 'self', monster: 'spawn-1' }], 'self');
+assert.equal(goals.missed.at(-1).reason, 'segment-horizon-expired');
 console.log(
     'Manual projection: exact/equivalent/lossy/unsupported, no fake idle, actor masks, own-visible strategic labels PASS.',
 );
