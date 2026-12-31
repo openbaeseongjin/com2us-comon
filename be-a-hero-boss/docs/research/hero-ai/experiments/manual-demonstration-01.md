@@ -56,3 +56,14 @@
 - CPU smoke 산출 ZIP SHA256 `cacdf4f72422157aecdf0380ad1d15f7f5c032ec5b36683dfb5c557382c89f82`, 로컬 다운로드 CRC 및 각 체크포인트 해시 일치. 실전 승리 모델로 승격하지 않는다.
 
 현 단계의 데이터는 독립적인 성공 경로 1개와 실패 경로 1개이다. 성공 경로 데이터의 추가 수집 및 raw control action 표현의 훈련 가능성 검증이 우선이다. 실제 승리/held-out 평가 전에는 BC 또는 모델 승격을 진행하지 않는다.
+
+### 실패 후 회복 전략까지 실제 시연
+
+local-2의 동일 경기를 804틱까지 계속 직접 조작했다. 76틱 보스 입장, 256틱 사망, 460틱 지름길 유산 선택, 534틱 숲, 571~598틱 own hit 9회(총 115 피해), 598틱 own kill(늑대 spawn-0), 605틱 송곳니 2개, 677틱 귀환, 786틱 실제 무기 제작/자동 장착. 804/804틱 replay exact. SHA256 `87a635fedc5841fc50c41af234d47e979ff2df1cdc2bd45ec42e8991af38ff60`. 동일 게임/속도이며, 서로 다른 기록기 빌드의 두 원본은 모두 동일한 커밋 `1b929fea5b748531bb005c0bf9be477153a3a593` 검증기로 정확히 재생했다.
+
+| 독립 경기 | 검증 틱 | own kill까지 field span | single-input 후보 | 실제 버튼 edge 포함 | exact forge |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| local-1 (성장 시작) | 1328 | 577 | 204 | 41 | 1 |
+| local-2 (사망 후 재성장) | 804 | 64 | 31 | 11 | 1 |
+
+실패한 맨손 보스 입장은 segment 긍정 label에서 제외했다. field 후보는 동일 field excursion에서 실제 own kill까지만 뽑으며 개별 행동 최적성은 보장하지 않는다. 출처와 독립 seed가 다른 두 파일의 gate에서 모두 own kill→pickup→forge와 replay 통과하지만, exact field macro/ability label은 여전히 미달하여 기존 macro BC는 실행하지 않는다. 원시 입력 후보는 별도 low-level head 검증 대상으로 남긴다.

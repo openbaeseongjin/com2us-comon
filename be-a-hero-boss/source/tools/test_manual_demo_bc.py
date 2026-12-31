@@ -1,5 +1,5 @@
 import unittest
-from manual_demo_bc import gate, targets, verify_replay, select_success_ticks
+from manual_demo_bc import gate, targets, verify_replay, select_success_ticks, field_success_ticks
 
 
 class PreflightTest(unittest.TestCase):
@@ -29,6 +29,27 @@ class PreflightTest(unittest.TestCase):
         self.assertEqual(select_success_ticks([{**row, "status": "lossy"}], goals, "segment", False), set())
         self.assertEqual(select_success_ticks([{**row, "milestones": [False] * 4}], goals, "segment", False), set())
         self.assertEqual(select_success_ticks([row], goals, "full", False), set())
+
+    def test_failed_boss_not_positive_and_successful_field_bounded(self):
+        rows = [{"tick": i + 1, "phase": phase, "milestones": [kill, False, False, False]}
+                for i, (phase, kill) in enumerate([
+                    ("village", False), ("castle", False), ("dead", False),
+                    ("field", False), ("field", False), ("village", False),
+                    ("field", False), ("field", True), ("field", False)])]
+        self.assertEqual(field_success_ticks(rows), {7, 8})
+        for row in rows:
+            row.update(status="lossy", labelMask=[False] * 6, factors=[0] * 6)
+        goals = {"labels": [{"event": "world-boss", "startTick": 1, "outcomeTick": 2}], "missed": []}
+        self.assertEqual(select_success_ticks(rows, goals, "segment", False), set())
+
+    def test_mixed_recorder_requires_common_exact_verifier(self):
+        a, b = self.sample(), self.sample(2)
+        b["product"]["build"] = "new-recorder"
+        self.assertTrue(any("Mixed engine" in x for x in gate([a], [b], "segment")))
+        a["verifiedCommit"] = b["verifiedCommit"] = "same-verified-code"
+        self.assertEqual(gate([a], [b], "segment"), [])
+        b["product"]["sourceBase"] = "different-game"
+        self.assertTrue(any("Mixed engine" in x for x in gate([a], [b], "segment")))
 
     def test_censored_auxiliary(self):
         rows = [{"milestones": [False, True, False, False]}]

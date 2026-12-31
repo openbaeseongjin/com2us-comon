@@ -86,6 +86,14 @@ def read_episode(path, model_hash, mode="full"):
             raise ValueError("Invalid strategic goal support")
     selected = select_success_ticks(rows, goals, mode, won)
     goal_events = sorted(goals["labels"] + goals["missed"], key=lambda e: e["outcomeTick"])
+    # A successful field span is bounded by entry/exit (including death), not
+    # merely by a future boss entry. This is candidate demonstration data,
+    # not proof that every individual packet was optimal.
+    raw_ticks = field_success_ticks(rows)
+    raw_count = sum(r["tick"] in raw_ticks and r.get("controls", {}).get("singleInput") is not None for r in rows)
+    raw_edges = sum(r["tick"] in raw_ticks and r.get("controls", {}).get("singleInput") is not None
+                    and any(r["controls"]["singleInput"]["buttons"][k] for k in (0, 1, 3, 4, 5))
+                    for r in rows)
     kill_ticks = [e["outcomeTick"] for e in goal_events if e["event"] == "hunt-kill"]
     pickup_ticks = [e["outcomeTick"] for e in goal_events if e["event"] == "hunt-pickup"]
     forge_ticks = [e["outcomeTick"] for e in goal_events if e["event"] == "world-gear" and e["goal"][0] == 6]
@@ -116,6 +124,9 @@ def read_episode(path, model_hash, mode="full"):
         "heads": heads,
         "selectedSuccessHeads": selected_heads,
         "selectedSuccessTicks": len(selected),
+        "successfulFieldRawTicks": len(raw_ticks),
+        "successfulFieldSingleInputs": raw_count,
+        "successfulFieldActiveEdges": raw_edges,
         "strategicGoals": goals,
         "milestones": milestones,
         "ownKillPickupForgeChain": chain,
@@ -124,11 +135,34 @@ def read_episode(path, model_hash, mode="full"):
     return rows, info
 
 
+def field_success_ticks(rows):
+    """Only field-phase spans ending in a committed own kill.
+
+    Earlier failed castle challenges and unrelated field excursions are
+    excluded. Multiple events within one successful excursion may extend the
+    span; no activity is inferred in ticks after the last confirmed kill.
+    """
+    selected, start = set(), None
+    for row in rows:
+        if row.get("phase") != "field":
+            start = None
+            continue
+        if start is None:
+            start = row["tick"]
+        if row["milestones"][0]:
+            selected.update(range(start, row["tick"] + 1))
+    return selected
+
+
 def select_success_ticks(rows, goals, mode, won):
     selected = set(range(1, len(rows) + 1)) if mode == "full" and won else set()
     if mode == "segment":
         # Retrospective goal labels cover only legal, visible successful spans.
         for event in goals["labels"]:
+            # Boss entry is not a positive result. A failed direct rush must
+            # never be imitated solely because the gate was reached.
+            if event.get("event") == "world-boss":
+                continue
             if event["startTick"] is not None:
                 selected.update(range(event["startTick"], event["outcomeTick"] + 1))
         # An actual exact forge packet and same-tick self forge event is already
@@ -163,8 +197,16 @@ def gate(train, validation, mode="full"):
     for id_key in ("seed", "runId", "rawSha256"):
         if len({x[id_key] for x in all_rows}) != len(all_rows):
             failures.append(f"Duplicate {id_key}: split whole independent matches")
-    if len({json.dumps(x["product"], sort_keys=True) for x in all_rows}) > 1:
-        failures.append("Mixed engine/product identities")
+    products = {json.dumps(x["product"], sort_keys=True) for x in all_rows}
+    if len(products) > 1:
+        # A recorder-only build change is acceptable only where an identical
+        # committed replay verifier reproduced all states and inputs of each
+        # archive, with the same game source, version, GameKit and pace.
+        identities = {json.dumps({k: v for k, v in x["product"].items() if k != "build"}, sort_keys=True)
+                      for x in all_rows}
+        verifiers = {x.get("verifiedCommit") for x in all_rows}
+        if len(identities) != 1 or len(verifiers) != 1 or None in verifiers:
+            failures.append("Mixed engine/product identities without common exact replay verifier")
     return failures
 
 
@@ -293,13 +335,16 @@ def main():
     train = [read_episode(path, model_hash, args.mode) for path in args.train]
     valid = [read_episode(path, model_hash, args.mode) for path in args.validation]
     ti, vi = [x[1] for x in train], [x[1] for x in valid]
-    failures = gate(ti, vi, args.mode)
+    replay_failures = []
     certificates = [json.loads(path.read_bytes()) for path in args.replay]
     for info in ti + vi:
         matched = [cert for cert in certificates if verify_replay(info, cert)]
         info["replayVerified"] = len(matched) == 1
-        if len(matched) != 1:
-            failures.append(f"{info['runId']}: missing or ambiguous exact replay verification")
+        if len(matched) == 1:
+            info["verifiedCommit"] = matched[0]["verifierCommit"]
+        else:
+            replay_failures.append(f"{info['runId']}: missing or ambiguous exact replay verification")
+    failures = gate(ti, vi, args.mode) + replay_failures
     report = {"mode": args.mode, "modelSha256": model_hash, "train": ti, "validation": vi, "gateFailures": failures,
               "trainingStarted": False, "promotionEligible": False}
     if args.candidate and not failures:
