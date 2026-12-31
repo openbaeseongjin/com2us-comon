@@ -449,6 +449,7 @@ export function createPeerSync({
             }
             session.advance(quiet);
             if (session.failure) {
+                console.warn('RoomSession failure', session.failure.type, session.failure.reason);
                 fail('동기화 실패: ' + session.failure.type);
                 return status();
             }

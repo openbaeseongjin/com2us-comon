@@ -18,6 +18,8 @@ GameKit 0.87.2의 고정 그룹 입장 barrier를 사용한다. 개인 PC Chromi
 
 실제 게임 화면 1개+Worker-only 피어2개의 로컬 직접 초대 및 초기 게임 진입은 확인했다. 원래 호스트 페이지 reload 최종 검증은 미완료: 수정 전 tick0 복구 대기 실패가 있었고, 새 PeerWire 교정 후 별도 호스트 회귀는 통과했으나 실제 UI 재시험 중 PC 연결이 중단되었다. 기록된 마지막 시점은 seat1 확정 tick217에서 새로고침, 생존 두 Worker가 확정243으로 진행 중이다. `node tools/check-reconnect-ui.mjs`는 이 시험을 재현한다(별도 Playwright 설치 또는 `COMON_PLAYWRIGHT_MODULE`로 설치 경로 지정, 로컬 서버 5189, 격리된 테스트 relay 5200).
 
+실제 UI 재검수(12월 31일): 공식 GameKit 0.87.2로 처음 3인+봇1 경기가 진행되나, 원래 호스트 seat1이 확정 tick222에서 페이지를 새로고침하면 남은 두 참가자는 epoch2 확정 tick685까지 전진하고 복귀 Worker는 tick0에서 `membership-failed`로 종료했다. 추가 진단에서도 상황을 재현했고 GameKit `RoomSession`의 이유는 `room peer unavailable`이었다. Availability probe 수신 시 일부 피어 edge가 아직 붙지 않은 상황에서 참가자 전원에게 vote를 보내려는 경쟁 상태가 원인 후보이며, GameKit 별도 회귀로 검증한다. 실제 UI 검수가 통과할 때까지 배포하지 않는다.
+
 실물 기기/다른 인터넷 망에서의 연결 확률과 복귀 시간·모바일 멀티터치는 미검증이다. 봇이 인간을 대신해 조작하는 동안 경기 권한 정족수를 줄이거나 승리를 생성하지 않는다. 기존 분리 무효 타임아웃을 유지하되 제품의 영구 이탈/최종 복귀 유예 수치 결정은 실제 기기 검증 전까지 남긴다.
 
 [기술 구조](../architecture/peer-sync.md) · [남은 검증](../management/todo.md).

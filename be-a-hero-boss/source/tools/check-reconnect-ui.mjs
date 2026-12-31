@@ -62,6 +62,11 @@ relay.on('connection', (ws) =>
                 };
             });
             const p = await ctx.newPage();
+            p.on('console', (msg) => {
+                if (msg.text().includes('RoomSession failure')) {
+                    console.log('SDK diagnostic', i, msg.text());
+                }
+            });
             p.on('pageerror', (e) => {
                 errors.push(String(e));
                 console.log('error', i, String(e));
@@ -303,6 +308,8 @@ relay.on('connection', (ws) =>
             }),
         );
         assert.equal(errors.length, 0);
+        assert(moved.confirmed > after.confirmed);
+        assert(Math.hypot(moved.me.x - after.me.x, moved.me.y - after.me.y) > 0);
     } finally {
         await browser.close();
         for (const ws of relay.clients) {
