@@ -20,11 +20,15 @@ export function createSimulationRuntime(
         inputDelayTicks,
         practice = false,
         humanDemo = false,
+        demoPace = 1,
     } = {},
 ) {
     if (practice) {
         return new WaitingPracticeRuntime(io, { manual });
     }
+    const research = humanDemo && !peer && !manual && !latency;
+    const pace = research && Number.isSafeInteger(demoPace) && demoPace >= 1 && demoPace <= 40 ? demoPace : 1;
+    let demoPaused = false;
     let round = 0,
         clockMs = epochNow(),
         active = manual || !!peer,
@@ -40,7 +44,7 @@ export function createSimulationRuntime(
             latency,
             reportMatch,
             inputDelayTicks,
-            humanDemo: humanDemo && !peer && !manual && !latency,
+            humanDemo: research,
         });
     }
     let driver = open();
@@ -49,7 +53,7 @@ export function createSimulationRuntime(
             return;
         }
         const now = epochNow();
-        if (!manual && Math.abs(now - clockMs - due * STEP_MS) > 2 * STEP_MS) {
+        if (!manual && !research && Math.abs(now - clockMs - due * STEP_MS) > 2 * STEP_MS) {
             clockMs = now - due * STEP_MS;
         }
         for (let i = 0; i < due; i++) {
@@ -57,18 +61,31 @@ export function createSimulationRuntime(
             if (ending) {
                 aisle.tick(STEP_MS);
             } else {
-                driver.run(clockMs);
+                driver.run(clockMs, research ? now : clockMs);
             }
         }
     }
     const clock = createDeadlineScheduler({
-        getIntervalMs: () => STEP_MS,
+        getIntervalMs: () => STEP_MS * pace,
         maxBacklogTicks: TICK_TIME.ceilTicks(100),
         pulse(_timestamp, { due }) {
-            run(due);
+            if (!demoPaused) {
+                run(research ? 1 : due);
+            }
         },
     });
     function command(m) {
+        if (research && m.type === 'research-human-demo-clock') {
+            if (m.intent === 'pause') {
+                demoPaused = true;
+            } else if (m.intent === 'resume') {
+                demoPaused = false;
+            } else if (m.intent === 'step' && demoPaused) {
+                run(1);
+            }
+            io.emit({ type: 'research-human-demo-clock', paused: demoPaused });
+            return;
+        }
         if (manual && m.type === 'advance') {
             run(m.ticks);
             return;
@@ -100,6 +117,10 @@ export function createSimulationRuntime(
             if (driver.ended && !peer) {
                 driver.close();
                 driver = open();
+                demoPaused = false;
+                if (research) {
+                    io.emit({ type: 'research-human-demo-clock', paused: false });
+                }
             }
         }
         driver.command(m);

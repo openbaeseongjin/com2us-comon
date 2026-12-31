@@ -228,8 +228,15 @@ async function play() {
             build: PRODUCT.build,
             sourceBase: '07715f57d570bce14b4cea21f9ed6e752eca7d80',
             gameKit: '0.87.5',
+            pace: HumanDemoRecorder.pace(location),
+            clock: 'fixed-logical-tick-paced-wall',
         });
         GAME.demoRecorder.expose();
+        GAME.demoRecorder.mount((intent) => {
+            if (!GAME.practice && !GAME.online && !GAME.latency) {
+                GAME.battle.host?.send({ type: 'research-human-demo-clock', intent });
+            }
+        });
     }
 
     await STAGE.warmUp();

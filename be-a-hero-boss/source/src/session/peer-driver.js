@@ -167,7 +167,7 @@ export function createSessionDriver(io, peer) {
                 break;
         }
     }
-    function run(now) {
+    function run(now, presentationMs = now) {
         if (invalid) {
             return;
         }
@@ -190,7 +190,7 @@ export function createSessionDriver(io, peer) {
         if (status.paused) {
             previousHold = '';
         } else {
-            world.present(now);
+            world.present(presentationMs);
         }
         if (!reportMatch) {
             return;

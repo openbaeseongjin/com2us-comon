@@ -2,6 +2,8 @@
 export class HumanDemoRecorder {
     #episodes = new Map();
     #runId = crypto.randomUUID();
+    #panel = null;
+    #paused = false;
 
     constructor(product) {
         this.product = Object.freeze({ ...product });
@@ -12,6 +14,85 @@ export class HumanDemoRecorder {
             ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) &&
             new URLSearchParams(location.search).get('humanDemo') === '1'
         );
+    }
+
+    static pace(location) {
+        if (!HumanDemoRecorder.enabled(location)) {
+            return 1;
+        }
+        const PACE = Number(new URLSearchParams(location.search).get('demoPace') ?? 1);
+        return Number.isSafeInteger(PACE) && PACE >= 1 && PACE <= 40 ? PACE : 1;
+    }
+
+    mount(sendClock) {
+        const PANEL = document.createElement('aside');
+        PANEL.setAttribute('aria-label', 'Local research recorder');
+        Object.assign(PANEL.style, {
+            position: 'fixed',
+            top: '8px',
+            left: '8px',
+            zIndex: '2147483647',
+            background: '#111e',
+            color: '#fff',
+            border: '1px solid #888',
+            padding: '8px',
+            borderRadius: '6px',
+            font: '12px system-ui',
+            display: 'flex',
+            gap: '6px',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            maxWidth: 'calc(100vw - 16px)',
+        });
+        const LABEL = document.createElement('span');
+        LABEL.textContent = 'Research · ' + this.product.pace + '× slower · awaiting game';
+        const SELECT = document.createElement('select');
+        SELECT.setAttribute('aria-label', 'Recorded episode');
+        const DOWNLOAD = document.createElement('button');
+        DOWNLOAD.textContent = 'Download JSONL';
+        DOWNLOAD.disabled = true;
+        DOWNLOAD.onclick = () => this.download(SELECT.value);
+        const PAUSE = document.createElement('button');
+        PAUSE.textContent = 'Pause clock';
+        PAUSE.disabled = true;
+        PAUSE.onclick = () => sendClock(this.#paused ? 'resume' : 'pause');
+        const STEP = document.createElement('button');
+        STEP.textContent = 'Step 1 tick';
+        STEP.disabled = true;
+        STEP.onclick = () => sendClock('step');
+        PANEL.append(LABEL, SELECT, DOWNLOAD, PAUSE, STEP);
+        document.body.append(PANEL);
+        this.#panel = { LABEL, SELECT, DOWNLOAD, PAUSE, STEP };
+    }
+
+    clock(paused) {
+        this.#paused = paused;
+        this.#updatePanel();
+    }
+
+    #updatePanel() {
+        if (!this.#panel) {
+            return;
+        }
+        const { LABEL, SELECT, DOWNLOAD, PAUSE, STEP } = this.#panel;
+        const STATUS = this.status();
+        for (const episode of STATUS) {
+            let option = [...SELECT.options].find((item) => item.value === episode.matchId);
+            if (!option) {
+                option = document.createElement('option');
+                option.value = episode.matchId;
+                SELECT.append(option);
+                SELECT.value = episode.matchId;
+            }
+            option.textContent =
+                episode.matchId + ' · ' + episode.ticks + ' ticks' + (episode.winner ? ' · finished' : '');
+        }
+        const LATEST = STATUS.at(-1);
+        LABEL.textContent = 'Research · ' + this.product.pace + '× slower · ' + (this.#paused ? 'paused' : 'running');
+        DOWNLOAD.disabled = !LATEST;
+        PAUSE.disabled = !LATEST || !!LATEST.winner;
+        PAUSE.textContent = this.#paused ? 'Resume clock' : 'Pause clock';
+        STEP.disabled = !LATEST || !this.#paused || !!LATEST.winner;
     }
 
     receive(row) {
@@ -29,6 +110,7 @@ export class HumanDemoRecorder {
         episode.lastTick = row.tick;
         episode.winner = row.winner;
         episode.lines.push(JSON.stringify(row) + '\n');
+        this.#updatePanel();
     }
 
     status() {

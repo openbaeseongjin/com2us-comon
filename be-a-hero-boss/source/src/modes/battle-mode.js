@@ -55,9 +55,14 @@ export class BattleMode {
                 peer: this.game.online?.init ?? null,
                 latency: Boolean(this.game.latency),
                 reportMatch: true,
+                demoPace: this.game.demoRecorder?.product.pace ?? 1,
                 humanDemo: !!this.game.demoRecorder && !this.game.practice && !this.game.online && !this.game.latency,
             },
             onEvent: (event) => {
+                if (event.type === 'research-human-demo-clock') {
+                    this.game.demoRecorder?.clock(event.paused);
+                    return;
+                }
                 if (event.type === 'research-human-demo') {
                     this.game.demoRecorder?.receive(event.row);
                     return;
