@@ -40,7 +40,7 @@
 기준 public main 73e3c5e, v0.9.1. 연구 브랜치는 main에 머지/Pages 반영하지 않았음.
 기존 장착 슬롯/헌납/전투/즉시 AI 출발 등 보존. 다른 팀원 변경 건드리지 말 것.
 
-인수인계자는 먼저 repo AGENTS.md, HANDOFF.md/TODO.md/PRD/team workflow, 최신 BLOOM Reference
+인수인계자는 먼저 [AGENTS.md](../../../../AGENTS.md), [게임 인계](../../management/handoff.md), [작업 큐](../../management/todo.md), [제품 PRD](../../product/), [팀 작업 흐름](../../../../.agents/skills/project-workflow/SKILL.md), 최신 BLOOM Reference
 (class-first, quality, CI, worker) 및 GameKit lock 확인. 이 문서가 사용자 의도/실험 결론 SSOT;
 상세 구현 문서의 각 버전은 섞지 말 것.
 
