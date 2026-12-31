@@ -180,3 +180,14 @@ local-4 seed 1326882385, 실제 UI 독립 경기 1107틱, SHA256 `3ac6be14f7be77
 실제 자연 encounter에서 같은 초기 네트워크·seed의 첫 선택 exact 일치, 동일 목표 및 span 35 tick 지속하면서 하위 조작 26종 선택, 유효 후보/target disappearance 재선택, mid-span save/restore 36tick byte-exact, 기존 전체 tuple 반복 test35tick도 통과. 이는 동작 표현과 결정적 재생 검증이지 숙련도 개선이 아니다. 실제 800틱 같은 seed17405 ordinary smoke에서 초기 해시 동일, illegal0, baseline/prefix own hit·kill·pickup·forge·boss damage 전부0이고 피해0→20, prefix reactive444틱; NO-GO. 별도 4 seed/seat matched full race를 이어 검사한다.
 4 independent ordinary full races per variant (seed17406–17409, seats0–3, same initial hash per pair, 3 fixed production bots, max5200 ticks, no practice, no training). Baseline→prefix: wins0/4→0/4, own kill0→0, hunt hit58→51/damage1403→1371, pickup9→4, forge0→0, boss damage272→321 (서로 다른 경기에서 발생), falls2→3, illegal0→0. Natural race ticks 10,422→8,490 (종료 길이 다름), prefix reactive4,482 ticks. 실제 숙련도/성장/승리 개선이 없으므로 **NO-GO**. 현 네트워크에 매 tick 하위 선택을 허용하기만 해서는 좋은 장기 목표나 전투 타이밍을 배우지 못한다. 연구 flag와 검증 도구만 남기고 실제 학습이나 runtime 승격을 금한다. 다음은 자연적으로 도달한 동일 전략 분기에서 분신 개입과 장비 성장 선택의 실제 결과 차이를 직접 시연하는 것이 유용하다. 시연의 공통 prefix를 똑같이 재생 또는 검증된 checkpoint restore로 복구할 수 있어야 하고, 두 continuation은 하나의 독립 경기 family로 묶어야 한다. 전체 race 승리 판정은 그대로 유지한다.
 동일 분기 proof manual-fork-proof.mjs로 local-4 실제 800틱을 원래 accepted input과 모든 좌석 입력/상태가 일치하도록 재생했다. tick800 pre-state SHA256 885bad030b80806840363c1ce1f03514f25bcd7fbbdcd568523a750a63e3167c, engine checkpoint hash2628703075, player village HP75·shard2, opponent challenge1. 실제 다음 입력은 shadow join; 당시 legal intent support [0,1,10]에 travel도 있다. 별도 compact prefix comon-manual-fork-local4-t800-v1.json은 800틱 replay setup이고 새로운 직접 시연이 아니다. UI restore·대안 실제 조작은 아직 검증하지 않았으며 독립 경기 수는 4 그대로이다.
+
+### 동일 상태 전략 분기: 분신 개입 vs 성장 (22:19 KST)
+
+Research recorder `385f1ee4b5717d8402b968f06b6f4fef00530b06`의 로컬 전용 fork 기능으로 원본 local-4의 800틱 prefix를 실제 runtime에 재생했다. 동일 seed 1326882385, 동일 seat, 동일 801틱 직전 관측. 관측/accepted 전체 좌석 입력/rawEvents 각각 800/800 exact, 원본 2,119/2,119 및 분기 2,118/2,118 pre-state와 accepted 전체 입력 replay 검증 완료. 분기 이후 직접 UI만 조작했다. 원본 SHA256 `9ae47611903f17643c6e90c8fa0a30403ec3b08f7d8d57251fd7c736d9e2caa0`, 분기 SHA256 `3afeb04505d84f13dba2c6793ea9e2e67b3d5c4a196aa68272750dd57e238bed`.
+
+| 전략 | 양손검 제작/착용 | 종료 체력 | 분신 피해 | 마왕 도전 | 최종 |
+| --- | ---: | ---: | ---: | ---: | --- |
+| 분신 개입 후 성장 | 2102틱 (105.1초) | 72 | 24 | 0 | 패배 2119틱 |
+| 성장 지속 (분신 없음) | 2057틱 (102.85초) | 49 | 0 | 0 | 패배 2118틱 |
+
+두 전략 모두 자기 처치로 얻은 검 조각 2개와 상대 처치 전리품 2개로 제작했다. 분기에서는 1299틱 상대 송곳니, 1829틱 상대 검 조각 2개를 획득했다. 분기는 직접 조작 1,318틱 추가이며 복원한 800틱은 새로운 시연으로 세지 않는다. 독립 경기 family 4개, 직접 관측/입력 총 7,262틱. 상대 마왕 처치로 두 경기 모두 종료되었으므로 단순 성장 선택을 선호 label이나 성공 label로 만들 근거는 없다. 두 분기는 반드시 같은 train/holdout family에 속해야 한다. 제작이 45틱 앞당겨졌으나 생존 체력이 감소했고, 보스 도전과 승리 개선이 없으므로 **NO-GO**. 
