@@ -1,4 +1,5 @@
 import { createRequire } from 'node:module';
+import { groupInvite } from '../vendor/gamekit/transport.js';
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.COMON_PLAYWRIGHT_MODULE || 'playwright');
 const { WebSocketServer } = require('ws');
@@ -99,7 +100,7 @@ relay.on('connection', (ws) =>
         });
         console.log('UI loaded', version);
         await game.locator('#invite-open').click();
-        let room = '7801';
+        let room = groupInvite({ capacity: 4, playerCount: 3 }).room;
         if (reloadRole === 'host') {
             await game.locator('#invite-count').selectOption('3');
             await game.locator('#invite-host').click();
