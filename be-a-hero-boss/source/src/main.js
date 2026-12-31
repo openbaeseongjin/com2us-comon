@@ -223,6 +223,7 @@ async function play() {
 
     if (HumanDemoRecorder.enabled(location)) {
         const PRODUCT = document.querySelector('#product').dataset;
+        GAME.demoRoundOffset = HumanDemoRecorder.roundOffset(location);
         GAME.demoRecorder = new HumanDemoRecorder({
             version: PRODUCT.version,
             build: PRODUCT.build,

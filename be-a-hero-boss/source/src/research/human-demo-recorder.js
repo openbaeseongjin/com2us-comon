@@ -24,6 +24,14 @@ export class HumanDemoRecorder {
         return Number.isSafeInteger(PACE) && PACE >= 1 && PACE <= 40 ? PACE : 1;
     }
 
+    static roundOffset(location) {
+        if (!HumanDemoRecorder.enabled(location)) {
+            return 0;
+        }
+        const offset = Number(new URLSearchParams(location.search).get('demoRoundOffset') ?? 0);
+        return Number.isSafeInteger(offset) && offset >= 0 && offset <= 1000000 ? offset : 0;
+    }
+
     mount(sendClock) {
         const PANEL = document.createElement('aside');
         PANEL.setAttribute('aria-label', 'Local research recorder');

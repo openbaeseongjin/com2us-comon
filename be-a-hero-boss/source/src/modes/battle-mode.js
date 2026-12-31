@@ -56,6 +56,7 @@ export class BattleMode {
                 latency: Boolean(this.game.latency),
                 reportMatch: true,
                 demoPace: this.game.demoRecorder?.product.pace ?? 1,
+                demoRoundOffset: this.game.demoRoundOffset ?? 0,
                 humanDemo: !!this.game.demoRecorder && !this.game.practice && !this.game.online && !this.game.latency,
             },
             onEvent: (event) => {

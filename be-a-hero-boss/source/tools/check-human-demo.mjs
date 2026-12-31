@@ -24,6 +24,10 @@ try {
     assert.equal(HumanDemoRecorder.pace(new URL('http://localhost:5190/?humanDemo=1&demoPace=10')), 10);
     assert.equal(HumanDemoRecorder.pace(new URL('http://localhost:5190/?demoPace=10')), 1);
     assert.equal(HumanDemoRecorder.pace(new URL('http://localhost:5190/?humanDemo=1&demoPace=100')), 1);
+    assert.equal(HumanDemoRecorder.roundOffset(new URL('http://localhost/?humanDemo=1&demoRoundOffset=1')), 1);
+    assert.equal(HumanDemoRecorder.roundOffset(new URL('https://example.org/?humanDemo=1&demoRoundOffset=1')), 0);
+    assert.equal(HumanDemoRecorder.roundOffset(new URL('http://localhost/?demoRoundOffset=1')), 0);
+    assert.equal(HumanDemoRecorder.roundOffset(new URL('http://localhost/?humanDemo=1&demoRoundOffset=-1')), 0);
     const MOVE = { type: 'move', x: 1, y: 0 };
     for (let tick = 1; tick <= 2; tick++) {
         const FRAME = tick === 1 ? new Map([[IDS[0], [MOVE]]]) : new Map();
@@ -104,4 +108,31 @@ try {
 } finally {
     BASE.close();
     STUDY.close();
+}
+
+const OFFSET_EVENTS = [];
+const OFFSET = createSimulationRuntime(IO(OFFSET_EVENTS), {
+    humanDemo: true,
+    demoPace: 40,
+    demoRoundOffset: 1,
+    reportMatch: true,
+});
+try {
+    OFFSET.command({ type: 'research-human-demo-clock', intent: 'pause' });
+    OFFSET.command({ type: 'walk', scene: 'village', id: 1 });
+    OFFSET.command({ type: 'research-human-demo-clock', intent: 'step' });
+    const row = OFFSET_EVENTS.find((e) => e.type === 'research-human-demo').row;
+    assert.equal(row.matchId, 'local-2');
+    assert.equal(row.tick, 1);
+    const ordinary = createReplicaWorld({ id: IDS[0], ids: IDS, matchId: 'local-2', local: true });
+    try {
+        ordinary.step(new Map(), 1);
+        ordinary.confirm(1);
+        assert.notEqual(row.identity.seed, 1377215242);
+    } finally {
+        ordinary.close();
+    }
+    console.log('Independent research initial match ID local-2, normal tick zero seed contract PASS');
+} finally {
+    OFFSET.close();
 }

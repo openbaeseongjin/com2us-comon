@@ -21,6 +21,7 @@ export function createSimulationRuntime(
         practice = false,
         humanDemo = false,
         demoPace = 1,
+        demoRoundOffset = 0,
     } = {},
 ) {
     if (practice) {
@@ -29,7 +30,10 @@ export function createSimulationRuntime(
     const research = humanDemo && !peer && !manual && !latency;
     const pace = research && Number.isSafeInteger(demoPace) && demoPace >= 1 && demoPace <= 40 ? demoPace : 1;
     let demoPaused = false;
-    let round = 0,
+    let round =
+            research && Number.isSafeInteger(demoRoundOffset) && demoRoundOffset >= 0 && demoRoundOffset <= 1000000
+                ? demoRoundOffset
+                : 0,
         clockMs = epochNow(),
         active = manual || !!peer,
         ending = false;
