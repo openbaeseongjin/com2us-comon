@@ -21,8 +21,18 @@ class Network {
         return this.groups.some((group) => group.includes(a) && group.includes(b));
     }
     open(id) {
-        const world = createReplicaWorld({ id, ids: this.ids, humanCount: this.humans.length, matchId: 'quorum' });
+        const thisHumanCount = this.humans.length;
         const hashes = new Map();
+        const confirmed = [];
+        const events = [];
+        const world = createReplicaWorld({
+            id,
+            ids: this.ids,
+            humanCount: this.humans.length,
+            matchId: 'quorum',
+            onConfirm: (tick, summary) => confirmed.push({ tick, winner: summary.winner }),
+            onEvent: (event) => events.push(event),
+        });
         const sync = createPeerSync({
             id,
             ids: this.ids,
@@ -54,6 +64,10 @@ class Network {
             world: {
                 ...world,
                 step(actions, tick, active) {
+                    assert(
+                        active.length >= Math.floor(thisHumanCount / 2) + 1,
+                        'subquorum simulation step is forbidden',
+                    );
                     world.step(actions, tick, active);
                     hashes.set(tick, world.hash());
                 },
@@ -65,7 +79,7 @@ class Network {
             },
             onInvalid: (reason) => this.failures.push({ id, reason }),
         });
-        this.peers.set(id, { world, sync, hashes });
+        this.peers.set(id, { world, sync, hashes, confirmed, events });
     }
     split(groups) {
         const before = this.groups;
@@ -109,17 +123,30 @@ const four = new Network(4);
 try {
     await four.pump(100);
     const before = four.humans.map((id) => four.status(id).confirmedTick);
+    const tickBefore = four.humans.map((id) => four.status(id).tick);
+    const eventsBefore = four.humans.map((id) => four.peers.get(id).events.length);
     assert(before.every((t) => t > 40));
     four.split([
         ['A', 'B'],
         ['C', 'D'],
     ]);
     await four.pump(40);
-    assert(four.humans.every((id, i) => four.status(id).paused && four.status(id).confirmedTick === before[i]));
+    assert(
+        four.humans.every(
+            (id, i) =>
+                four.status(id).paused &&
+                four.status(id).confirmedTick === before[i] &&
+                four.status(id).tick === tickBefore[i] &&
+                four.peers.get(id).events.length === eventsBefore[i],
+        ),
+    );
     four.split([['A', 'B', 'C'], ['D']]);
     await four.pump(140);
     const majority = ['A', 'B', 'C'].map((id) => four.status(id));
-    assert(majority.every((s) => !s.invalid && !s.paused && s.confirmedTick > Math.max(...before)));
+    assert(
+        majority.every((s) => !s.invalid && !s.paused && s.confirmedTick > Math.max(...before)),
+        JSON.stringify({ before, majority, failures: four.failures }),
+    );
     const through = Math.min(...majority.map((s) => s.confirmedTick));
     const hashes = ['A', 'B', 'C'].map((id) => four.peers.get(id).hashes.get(through));
     assert(hashes[0] !== undefined && hashes.every((h) => h === hashes[0]));
@@ -133,14 +160,30 @@ const two = new Network(2);
 try {
     await two.pump(100);
     const before = two.status('A').confirmedTick;
+    const tickBefore = two.humans.map((id) => two.status(id).tick);
+    const eventsBefore = two.humans.map((id) => two.peers.get(id).events.length);
+    const confirmedBefore = two.humans.map((id) => two.peers.get(id).confirmed.length);
     assert(before > 40);
     two.split([['A'], ['B']]);
     await two.pump(100);
     assert(two.status('A').paused && two.status('A').confirmedTick === before);
     assert(two.status('A').activeIds.length === 2);
     assert.deepEqual(two.failures, []);
+    await two.pump(200);
+    assert.deepEqual(two.failures, [], 'no premature void before existing 15s timeout');
+    await two.pump(1);
+    assert.equal(two.failures.length, 2, 'both original devices void exactly after the existing timeout');
+    assert(
+        two.humans.every(
+            (id, i) =>
+                two.status(id).invalid &&
+                two.status(id).tick === tickBefore[i] &&
+                two.peers.get(id).events.length === eventsBefore[i] &&
+                two.peers.get(id).confirmed.length === confirmedBefore[i],
+        ),
+    );
     console.log(
-        'Original 2-human quorum: two bots do not restore authority; no solo progress or terminal result during test.',
+        'Original 2-human quorum: bots never count; no solo progress, new confirmed events or rewards; both void only after 15s.',
     );
 } finally {
     two.close();

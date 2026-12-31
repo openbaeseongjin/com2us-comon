@@ -28,4 +28,8 @@ Comon의 0.87.3 후보(rollback.js sha256 `ca716c7f87bc7ee422c469bbdbb506331541a
 
 공식 GameKit v0.87.3은 [main CI 및 dist 배포](https://github.com/byh-playground/bloom-gamekit/actions/runs/52927247832)에서 통과했으며, 실제 태그의 rollback 번들이 위 후보와 byte-exact 일치한다. Comon은 16개 모듈의 공식 manifest SHA를 검증한 pin과 `build`, `build:single`, `check:release`를 통과한 0.16.0·12c8ec1a3de2 배포물을 생성했다. 공식 pin의 실제 UI 재검수는 사용자 PC가 한가할 때 수행한다.
 
+공식 0.87.3의 Comon 검수에서 추가 회귀를 확인했다. 4인 2+2 분리 후 3명이 다시 합류할 때 SDK의 임시 active2/active1 branch를 게임이 곧바로 무효로 판정했다. 이 단계에서 단순 `poll()`은 input grace 후 회복 참여 자격이 만료되고, `advance()`는 미확정 branch를 실행할 수 있으므로 GameKit [#437](https://github.com/byh-playground/bloom-gamekit/pull/437)의 `pumpControl()` 및 `advance(input,{minimumActivePlayers,commands})` 계약으로 분리했다. 기존 과반수와 15초 분리 무효 경계는 유지한다. 물리 과반 재연결 후에는 control만 수행하고 기존 확정 경계 이상의 원 과반 hash가 맞을 때만 다시 게임을 진행한다. 명령 예약은 SDK membership poll 이후 실제 과반일 때 명시 receipt로 한 번만 처리하며, 이전 링크의 표와 미승인 입력은 제거한다.
+
+0.87.4 후보 rollback SHA `e4decb799c74a05be01ce2c1b9347c2ab597729738e640d5ee5754878f2e728a` 검수: 4인 2+2 양쪽 실제 sim tick·confirmed·event 동결, 3인 재연결 확정157 동일 hash; 2인+봇2 영구 분리는 기존 15초 이전 무효 없음, 이후 양쪽 무효·tick/event/confirmed 변화0. D가 없고 B가 새 replica로 한 연결부터 돌아오는 4인중 3인 복귀는 확정405/epoch4/동일 hash, 이전 입력0. 기존 host/guest replica 복귀, 지연 패킷·호스트 이전·stale host 회귀, 로컬 100배치 명령 보존도 통과. 후보 SDK real RoomSession 테스트에서 4→2 commit 경쟁의 새 명령 거부와 회복 후 정상 명령 exact-once를 재현했다. 공식 pin 및 최종 UI 확인 전 개발 브랜치에만 보존한다.
+
 [기술 구조](../architecture/peer-sync.md) · [남은 검증](../management/todo.md).

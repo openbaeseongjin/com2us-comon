@@ -83,18 +83,39 @@ function checkpoints(session, peers, quorum) {
     }
     update();
     function newerMajority(live) {
-        if (!peers.every(live)) {
-            return false;
+        // The returning seat is not a donor vote. An original physical
+        // majority minus that recipient can identify the newer common branch,
+        // even when another original participant is still disconnected.
+        const roster = peers
+            .filter(live)
+            .map((peer) => remote.get(peer))
+            .filter((v) => v && v.epoch > epoch);
+        for (const vote of roster) {
+            for (let i = vote.hashes.length - 1; i >= 0; i--) {
+                const tick = vote.first + i;
+                const value = vote.hashes[i];
+                if (
+                    roster.filter((v) => v.epoch === vote.epoch && v.hashes[tick - v.first] === value).length >=
+                    quorum - 1
+                ) {
+                    return true;
+                }
+            }
         }
-        const roster = peers.map((peer) => remote.get(peer));
-        if (!roster.every((v) => v && v.epoch > epoch && v.epoch === roster[0].epoch)) {
-            return false;
-        }
-        const t = Math.min(...roster.map((v) => v.first + v.hashes.length - 1));
-        const value = roster[0].hashes[t - roster[0].first];
-        return value !== undefined && roster.every((v) => v.hashes[t - v.first] === value);
+        return false;
     }
-    return { packet, read, update, agreement, newerMajority };
+    function observedMajority(live) {
+        return 1 + peers.filter((peer) => live(peer) && remote.has(peer)).length >= quorum;
+    }
+    return {
+        packet,
+        read,
+        update,
+        agreement,
+        newerMajority,
+        observedMajority,
+        invalidate: (peer) => remote.delete(peer),
+    };
 }
 
 class PeerWire {
@@ -257,6 +278,7 @@ export function createPeerSync({
     let elapsed = 0,
         previous = null,
         pauseAt = null,
+        quorumRecovery = false,
         invalid = false,
         closed = false,
         reported = '',
@@ -342,7 +364,7 @@ export function createPeerSync({
             rollbacks,
             paused: pauseAt !== null,
             invalid,
-            ready: session.ready && !recovering,
+            ready: session.ready && !recovering && pauseAt === null,
             status: invalid ? 'invalid' : pauseAt !== null ? 'paused' : session.status,
         };
     }
@@ -362,6 +384,12 @@ export function createPeerSync({
         if (closed || invalid || !links.has(from) || !(bytes instanceof Uint8Array)) {
             return;
         }
+        if (roomMeta && !links.get(from).connected) {
+            return;
+        }
+        if (previous !== null && previous - (last.get(from) ?? previous) >= silenceMs) {
+            votes.invalidate(from);
+        }
         last.set(from, previous);
         if (votes.read(from, bytes)) {
             return;
@@ -370,6 +398,19 @@ export function createPeerSync({
     }
     const pending = [];
     let recovering = room.resumed;
+    function waitForQuorum(now, continueControl = false) {
+        if (pauseAt === null) {
+            pauseAt = now;
+            session.releaseInput();
+        }
+        quorumRecovery = continueControl;
+        pending.length = 0;
+        report('연결 복구 대기 중');
+        if (now - pauseAt >= splitTimeoutMs) {
+            fail('참가자 과반수가 다시 연결되지 못해 경기가 무효가 됐습니다.');
+        }
+        return status();
+    }
     function advance(timestamp, actions = []) {
         if (closed || invalid) {
             return status();
@@ -383,35 +424,41 @@ export function createPeerSync({
             }
             send(peer, votes.packet());
         }
-        // The library permits isolated branches. Freeze the room clock before
-        // the availability vote can remove half the original roster.
-        const live = (p) => now - last.get(p) < silenceMs;
+        // Without the original device majority, pause simulation and confirmation.
+        // Once a physical majority returns, run only recovery control until a
+        // shared boundary and an active majority have both been restored.
+        const live = (p) => (!roomMeta || links.get(p).connected) && now - last.get(p) < silenceMs;
         if (
-            (!local && 1 + peers.filter(live).length < quorum) ||
-            (pauseAt !== null && votes.agreement(live) < confirmedTick && !votes.newerMajority(live))
+            !local &&
+            (1 + peers.filter(live).length < quorum ||
+                (pauseAt !== null &&
+                    (now - pauseAt >= splitTimeoutMs || (!quorumRecovery && !votes.observedMajority(live)))))
         ) {
-            pauseAt ??= now;
-            pending.length = 0;
-            report('연결 복구 대기 중');
-            if (now - pauseAt >= splitTimeoutMs) {
-                fail('참가자 과반수와 다시 연결하지 못해 경기가 무효가 됐습니다.');
-            }
-            return status();
+            return waitForQuorum(now);
         }
         // A lone returning peer must be a recovery recipient, never a donor of
         // its pre-partition state. Trigger GameKit's documented clock-gap recovery.
         elapsed +=
-            pauseAt === null
+            pauseAt === null || quorumRecovery
                 ? dt
                 : votes.newerMajority(live)
                   ? Math.max(now - pauseAt, session.availability.resumeGapMs + 1)
                   : STEP_MS;
-        pauseAt = null;
-        if (recovering && session.ready) {
+        quorumRecovery = pauseAt !== null;
+        if (recovering && session.ready && (local || session.activePlayers.length >= quorum)) {
             recovering = false;
         }
+        if (!local && session.activePlayers.length < quorum) {
+            waitForQuorum(now, true);
+            if (invalid) {
+                return status();
+            }
+        }
         // Commands generated against the discarded page are not replayed into a restored seat.
-        if (!recovering && actions.length) {
+        const accepting = !recovering && !quorumRecovery && (session.ready || (!room.resumed && session.tick === 0));
+        if (!accepting) {
+            pending.length = 0;
+        } else if (actions.length) {
             pending.push(...actions);
         }
         if (pending.length > 64) {
@@ -423,7 +470,7 @@ export function createPeerSync({
             // no command while its first movement is still pending here.
             if (!session.ready && session.tick === 0) {
                 if (room.resumed) {
-                    session.advance(quiet);
+                    session.pumpControl();
                     if (!session.failure) {
                         return status();
                     }
@@ -435,33 +482,49 @@ export function createPeerSync({
                     return status();
                 }
             }
-            if (
-                session.ready &&
-                pending.length &&
-                (lastQueuedTick !== session.tick || lastQueuedEpoch !== session.epoch)
-            ) {
-                // One-shot commands are never repeated by the core's prediction.
-                // Held input survives in the restored game state until release or timeout.
-                session.queueCommand(messages.encode(pending));
-                pending.length = 0;
-                lastQueuedTick = session.tick;
-                lastQueuedEpoch = session.epoch;
+            if (quorumRecovery || recovering) {
+                // Keep recovery eligible without capturing input or simulating
+                // a provisional subquorum branch.
+                session.pumpControl();
+            } else {
+                // The SDK admits the batch only after its internal membership
+                // poll and active-player guard. A rejected one-shot must not be
+                // transferred into the recovering branch.
+                const commands =
+                    session.ready &&
+                    pending.length &&
+                    (lastQueuedTick !== session.tick || lastQueuedEpoch !== session.epoch)
+                        ? [messages.encode(pending)]
+                        : undefined;
+                const result = session.advance(quiet, { minimumActivePlayers: quorum, commands });
+                if (commands && result.commandSubmission?.commandSequences.length === commands.length) {
+                    pending.length = 0;
+                    lastQueuedTick = result.commandSubmission.tick;
+                    lastQueuedEpoch = session.epoch;
+                } else if (commands && (!session.ready || result.status === 'held')) {
+                    pending.length = 0;
+                }
             }
-            session.advance(quiet);
             if (session.failure) {
                 console.warn('RoomSession failure', session.failure.type, session.failure.reason);
                 fail('동기화 실패: ' + session.failure.type);
                 return status();
             }
             if (!local && session.activePlayers.length < quorum) {
-                fail('참가자 과반수에 도달하지 못했습니다.');
-                return status();
+                return waitForQuorum(now, true);
             }
             if (session.ready && session.tick < confirmedTick) {
                 fail('확정한 진행 상태보다 이전 시점으로 돌아갈 수 없습니다.');
                 return status();
             }
             votes?.update();
+            if (quorumRecovery) {
+                if (!session.ready || votes.agreement(live) < confirmedTick) {
+                    return waitForQuorum(now, true);
+                }
+                quorumRecovery = false;
+                pauseAt = null;
+            }
             // GameKit confirms the same completed boundary in both modes. Online
             // publication must additionally wait for a matching device quorum.
             const boundary = session.confirmedTick + 1;
@@ -483,14 +546,16 @@ export function createPeerSync({
         status,
         receive,
         roomEvent(event) {
-            if (event.type === 'peer-disconnected' && links.has(event.peerId)) {
+            if (['peer-connected', 'peer-disconnected'].includes(event.type) && links.has(event.peerId)) {
                 last.set(event.peerId, -Infinity);
+                votes?.invalidate(event.peerId);
             }
             room.receive(event);
         },
         disconnect(peer) {
             if (links.has(peer)) {
                 last.set(peer, -Infinity);
+                votes?.invalidate(peer);
             }
         },
         close() {

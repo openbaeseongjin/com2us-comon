@@ -26,6 +26,7 @@ export function createSessionDriver(io, peer) {
         invalid = false,
         confirmed = null;
     let finished = false,
+        lastPlayableSummary = null,
         joining = false,
         previous = null;
     const emit = (type, value) => io.emit({ type, value });
@@ -188,16 +189,22 @@ export function createSessionDriver(io, peer) {
         }
         if (status.paused) {
             previousHold = '';
+        } else {
+            world.present(now);
         }
-        world.present(now);
         if (!reportMatch) {
             return;
         }
-        const summary = world.summary();
+        // Recovery may load a candidate checkpoint before the original devices
+        // agree. Publish only the last playable projection until the gate reopens.
+        if (!status.paused || !lastPlayableSummary) {
+            lastPlayableSummary = world.summary();
+        }
+        const summary = lastPlayableSummary;
         const players = [];
         for (const peer of summary.players) {
             if (peer.id === id) {
-                if (walkId !== null) {
+                if (walkId !== null && !status.paused) {
                     io.emit({ type: 'walk', id: walkId, value: peer });
                 }
             } else {

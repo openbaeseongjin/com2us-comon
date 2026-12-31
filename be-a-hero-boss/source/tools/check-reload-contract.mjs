@@ -5,6 +5,8 @@ import { STEP_MS } from '../src/sim/frame.js';
 
 const reloading = process.argv[2] ?? 'B';
 const humanCount = Number(process.argv[3] ?? 4);
+const partial = process.argv[4] === 'partial';
+assert(!partial || (humanCount === 4 && reloading !== 'D'));
 const humans = ['A', 'B', 'C', 'D'].slice(0, humanCount);
 const ids = [...humans, ...Array.from({ length: 4 - humanCount }, (_, i) => 'bot/' + (humanCount + i))];
 const matchId = 'fresh-session-reload-test';
@@ -14,6 +16,9 @@ const peers = new Map();
 const failures = [];
 let now = 0;
 let packets = [];
+const blocked = new Set();
+const edge = (a, b) => [a, b].sort().join('/');
+const connected = (a, b) => peers.has(b) && !blocked.has(edge(a, b));
 
 function open(id, resumedRoom = null) {
     const world = createReplicaWorld({ id, ids, matchId, humanCount });
@@ -33,7 +38,7 @@ function open(id, resumedRoom = null) {
             sessionId: sdkSessionId,
             epoch: resumedRoom?.epoch ?? 1,
             players: humans,
-            connectedPlayers: humans.filter((peer) => peer !== id),
+            connectedPlayers: humans.filter((peer) => peer !== id && (!resumedRoom || connected(id, peer))),
             coordinatorId: resumedRoom?.coordinatorId ?? ids[0],
             resumed: !!resumedRoom,
         },
@@ -52,6 +57,7 @@ function open(id, resumedRoom = null) {
                 hashes.set(state.tick, world.hash());
             },
             step(actions, tick, active) {
+                assert(active.length >= Math.floor(humanCount / 2) + 1, 'subquorum simulation step is forbidden');
                 firstStepped ??= tick;
                 if (actions.get(reloading)?.some((action) => action.x === 0.1234)) {
                     staleControls++;
@@ -61,7 +67,7 @@ function open(id, resumedRoom = null) {
             },
         },
         send(to, bytes) {
-            if (peers.has(to)) {
+            if (connected(id, to)) {
                 packets.push({ from: id, to, bytes: bytes.slice() });
             }
         },
@@ -113,13 +119,22 @@ for (const id of humans) {
 }
 try {
     await pump(120);
+    if (partial) {
+        close('D');
+        await pump(140);
+    }
     const before = peers.get(reloading).sync.status();
     assert.ok(before.confirmedTick > 40);
     close(reloading);
-    await pump(140);
+    await pump(partial ? 40 : 140);
     const live = peers.get(humans.find((id) => id !== reloading)).sync.status();
-    assert.ok(live.confirmedTick > before.confirmedTick);
-    assert.equal(live.activeIds.includes(reloading), false);
+    if (partial) {
+        assert(live.paused && live.confirmedTick >= before.confirmedTick - 2);
+        assert.equal(live.activeIds.includes('D'), false);
+    } else {
+        assert.ok(live.confirmedTick > before.confirmedTick);
+        assert.equal(live.activeIds.includes(reloading), false);
+    }
     const resumedRoom = {
         localPlayerId: reloading,
         sessionId: matchId,
@@ -127,13 +142,25 @@ try {
         players: humans,
         coordinatorId: before.coordinatorId,
     };
+    const latePeer = partial ? humans.find((id) => id !== reloading && id !== 'D' && id !== live.coordinatorId) : null;
+    if (latePeer) {
+        blocked.add(edge(reloading, latePeer));
+    }
     open(reloading, resumedRoom);
     for (const [id, { sync }] of peers) {
-        if (id !== reloading) {
+        if (id !== reloading && id !== latePeer) {
             sync.roomEvent({ type: 'peer-connected', peerId: reloading });
         }
     }
     assert.equal(peers.get(reloading).sync.status().tick, 0);
+    if (latePeer) {
+        await pump(20);
+        assert.equal(peers.get(reloading).sync.status().tick, 0);
+        assert(peers.get(reloading).sync.status().paused);
+        blocked.delete(edge(reloading, latePeer));
+        peers.get(reloading).sync.roomEvent({ type: 'peer-connected', peerId: latePeer });
+        peers.get(latePeer).sync.roomEvent({ type: 'peer-connected', peerId: reloading });
+    }
     await pump(240);
     const record = [...peers].map(([id, p]) => ({ id, ...p.sync.status(), loaded: p.loaded() }));
     console.log(JSON.stringify(record), failures);
@@ -149,6 +176,9 @@ try {
     assert(roomCommands.some(({ value }) => value.op === 'roster' && value.value.epoch > 0));
     assert.ok(after.confirmedTick > live.confirmedTick);
     assert.ok(after.activeIds.includes(reloading));
+    if (partial) {
+        assert.equal(after.activeIds.length, 3);
+    }
     const boundary = Math.min(...record.map((s) => s.confirmedTick));
     const hashes = record.map(({ id }) => peers.get(id).hashes.get(boundary));
     assert.ok(
