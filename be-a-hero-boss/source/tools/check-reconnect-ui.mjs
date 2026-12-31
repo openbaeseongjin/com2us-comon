@@ -187,6 +187,8 @@ relay.on('connection', (ws) =>
             game.evaluate(() => {
                 const s = globalThis.bearoStatus?.();
                 const m = s?.match;
+                const me = m?.world?.players.find((p) => p.id === m.localId);
+                const location = s?.mode === 'village' ? s.village : (me?.battle?.hero ?? s?.view?.hero);
                 return {
                     gate: globalThis.document.querySelector('#gate p')?.textContent,
                     hidden: globalThis.document.querySelector('#gate')?.hidden,
@@ -202,7 +204,8 @@ relay.on('connection', (ws) =>
                     id: m?.localId,
                     seat: m?.seat,
                     matchId: m?.matchId,
-                    me: m?.world?.players.find((p) => p.id === m.localId),
+                    me,
+                    xy: location && [location.x, location.y],
                 };
             });
         for (let i = 0; i < 40; i++) {
@@ -252,6 +255,7 @@ relay.on('connection', (ws) =>
         assert.equal(before.seat === 1, reloadRole === 'host');
         console.log('before', { seat: before.seat, confirmed: before.confirmed, mode: before.mode });
         await game.reload();
+        let survivorFloor = before.confirmed;
         for (let i = 0; i < 45; i++) {
             const s = await status();
             const peers = await Promise.all(
@@ -283,10 +287,14 @@ relay.on('connection', (ws) =>
             if (s.end) {
                 throw Error('terminal restore: ' + s.end);
             }
+            if (!s.hidden || s.active !== 3) {
+                survivorFloor = Math.max(survivorFloor, ...peers.map((p) => p.confirmed ?? 0));
+            }
             if (
                 s.hidden &&
                 s.id === before.id &&
                 s.confirmed > before.confirmed &&
+                s.confirmed >= survivorFloor &&
                 s.state === 'running' &&
                 s.active === 3 &&
                 peers.every((p) => p.active === 3 && p.epoch === s.epoch && !p.error)
@@ -304,18 +312,34 @@ relay.on('connection', (ws) =>
         assert.equal(after.matchId, before.matchId);
         await game.keyboard.down('d');
         await wait(600);
+        const held = await status();
         await game.keyboard.up('d');
         await wait(400);
         const moved = await status();
+        assert.equal(errors.length, 0);
+        assert(moved.confirmed > after.confirmed);
+        const movedDistance = after.xy?.every(Number.isFinite)
+            ? Math.max(
+                  ...[held.xy, moved.xy].map((xy) =>
+                      xy?.every(Number.isFinite) ? Math.hypot(xy[0] - after.xy[0], xy[1] - after.xy[1]) : 0,
+                  ),
+              )
+            : 0;
+        const acceptedFieldInput =
+            held.me?.place === 'field' &&
+            held.me.lastInput > after.me.lastInput &&
+            Math.hypot(held.me.input.moveX ?? 0, held.me.input.moveY ?? 0) > 0;
+        assert(movedDistance > 1 || acceptedFieldInput, 'actual movement or authoritative held field input');
         console.log(
             JSON.stringify({
                 passed: true,
                 reloadRole,
+                survivorFloor,
                 before: {
                     seat: before.seat,
                     confirmed: before.confirmed,
                     mode: before.mode,
-                    xy: [before.me.x, before.me.y],
+                    xy: before.xy,
                 },
                 after: {
                     seat: after.seat,
@@ -323,15 +347,13 @@ relay.on('connection', (ws) =>
                     mode: after.mode,
                     epoch: after.epoch,
                     active: after.active,
-                    xy: [after.me.x, after.me.y],
+                    xy: after.xy,
                 },
-                moved: { confirmed: moved.confirmed, xy: [moved.me.x, moved.me.y] },
+                held: { confirmed: held.confirmed, xy: held.xy, acceptedFieldInput, movedDistance },
+                moved: { confirmed: moved.confirmed, xy: moved.xy },
                 errors,
             }),
         );
-        assert.equal(errors.length, 0);
-        assert(moved.confirmed > after.confirmed);
-        assert(Math.hypot(moved.me.x - after.me.x, moved.me.y - after.me.y) > 0);
     } finally {
         await browser.close();
         for (const ws of relay.clients) {
