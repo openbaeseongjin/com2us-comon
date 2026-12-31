@@ -34,4 +34,6 @@ Comon의 0.87.3 후보(rollback.js sha256 `ca716c7f87bc7ee422c469bbdbb506331541a
 
 공식 GameKit v0.87.4 [main 및 dist](https://github.com/byh-playground/bloom-gamekit/actions/runs/52930071499)는 모두 통과했다. 공식 16개 파일을 다시 고정한 결과 0.87.3과 달라진 파일은 rollback.js 하나뿐이며, 위 검수 후보 SHA와 동일하다. `build`, `build:single`, `check:release`를 통과한 Comon 0.16.0·7c6dd85cc1c9를 PR #55에 고정한다. 새 build의 실제 UI 재접속 검수는 개인 PC 사용량이 낮을 때 수행한다.
 
+12월 31일 18:32 이후 개인 PC의 공식 v0.87.4 build7c6dd85cc1c9 실제 UI: 원래 호스트 동일 seat1·signer·match, 확정208→복귀681(남은 참가자 확정672 이상), epoch3 원래 3명 active, 이동174.32 world units 및 field input 인정, 확정696, 오류0. 그러나 일반 참가자 seat2는 구 epoch로 복귀하면서 `availability decision certificate`로 종료했다. GameKit [#438](https://github.com/byh-playground/bloom-gamekit/pull/438)에서 동일한 실제 RoomSession 회차의 참가자 투표를 가지고도 로컬 anchor가 달라 서로 다른 donor 및 인증 증거를 선택하는 결함을 재현하고 수정한다. 격리된 실제 UI 진단 후보에서 일반 참가자 확정198→659(다른 참가자 확정651 이상), epoch3 3명, D 입력 인정 및 이동150.38, 확정684, 오류0. 별도 공식 0.87.4 진단 실행에서는 epoch3 이후 계속 재동기화되어 tick597에서 증가하지 않고 epoch31까지 반복한 사례도 기록되었으므로, 후보의 한 번 통과만으로 최종 성공을 선언하지 않는다.
+
 [기술 구조](../architecture/peer-sync.md) · [남은 검증](../management/todo.md).
