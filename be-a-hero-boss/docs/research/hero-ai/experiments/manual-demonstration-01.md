@@ -67,3 +67,9 @@ local-2의 동일 경기를 804틱까지 계속 직접 조작했다. 76틱 보�
 | local-2 (사망 후 재성장) | 804 | 64 | 31 | 11 | 1 |
 
 실패한 맨손 보스 입장은 segment 긍정 label에서 제외했다. field 후보는 동일 field excursion에서 실제 own kill까지만 뽑으며 개별 행동 최적성은 보장하지 않는다. 출처와 독립 seed가 다른 두 파일의 gate에서 모두 own kill→pickup→forge와 replay 통과하지만, exact field macro/ability label은 여전히 미달하여 기존 macro BC는 실행하지 않는다. 원시 입력 후보는 별도 low-level head 검증 대상으로 남긴다.
+
+### 무장 재도전: 실제 보스 대응 일부 성공
+
+local-2 동일 경기의 1,279틱 연장 기록. 995틱 무장 보스 재입장, 1046틱 첫 피해 17, 돌진/낙인에 40씩 피격, 1174틱 십자 베기 release 이후 추가 체력 피해 없이 생존, 1223틱 피해 53, 1239틱 피해 98, 1247틱 실제 parry 이벤트, 강인도 붕괴 후 연계. 7회 boss hit 총 263, 보스 HP 96.3%, 자기 HP 20/100. **보스 승리 아님**. 성공한 점프/패링/다운 공격 구간 후보와 실패 패턴을 분리해야 한다. 정상 속도 exact replay 1,279/1,279, 458 직접 입력 패킷, SHA256 `bcbe4cf451cea34c6297f80d45985ed490afd30a7c9b6944e52c33f25fce6707`.
+
+Raw field 입력 후보 구성: local-1 204개 중 이동 21개, 공격 edge 31, guard edge 10 (heavyHeld 10); local-2 31개 중 이동 5개, 공격 edge 11. 두 경기에는 field dodge/jump/heavyPressed positive label이 없다. 전체 버튼을 일괄 BC하면 대부분 false가 되므로 label support별 gate와 단순 class prior 비교가 필요하다. 직접 보스 대응 데이터는 별도 phase이며 field 성공 label과 합치지 않는다.
