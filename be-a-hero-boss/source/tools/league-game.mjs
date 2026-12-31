@@ -22,7 +22,10 @@ assert.ok(Array.isArray(models) && models.length === 4);
 assert.ok(Array.isArray(learn) && new Set(learn).size === learn.length);
 assert.ok(learn.every((i) => Number.isInteger(i) && typeof models[i] === 'string'));
 assert.ok(!shaping || learn.length, 'No shaping in evaluation');
-const { longHorizon = false } = request;
+const { longHorizon = false, growthObjective = 'weapon-v1' } = request;
+assert.ok(
+    ['weapon-v1', 'equipped-gear-v2'].includes(growthObjective) && (longHorizon || growthObjective === 'weapon-v1'),
+);
 assert.ok(
     typeof longHorizon === 'boolean' && (!longHorizon || (!curriculum && !shaping && learn.length)),
     'Long-horizon outcomes require an ordinary training race',
@@ -238,7 +241,7 @@ function potential(m) {
 function recorder(seat) {
     const episode = new PolicyEpisode({ seat, startTick: start.tick, gamma });
     const info = { steps: [] };
-    const strategy = longHorizon ? new LongHorizonOutcomes() : null;
+    const strategy = longHorizon ? new LongHorizonOutcomes(growthObjective) : null;
     const buffer = [];
     if (request.stream) {
         info.file = resolve(output + '.' + seat + '.jsonl.gz');
@@ -397,6 +400,7 @@ try {
             Object.assign(trace.info, trace.episode.finish({ tick: game.tick, bootstrap }));
             if (trace.strategy) {
                 trace.info.auxiliaryChannels = LongHorizonOutcomes.channels;
+                trace.info.growthObjective = trace.strategy.growthMode;
                 trace.info.auxiliaryTotals = trace.strategy.totals();
                 trace.info.auxiliaryBootstrapHidden = final ? [...final.nextHidden] : null;
             }

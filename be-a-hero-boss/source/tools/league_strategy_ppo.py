@@ -18,10 +18,13 @@ class LongHorizonPPO(RecurrentPPO):
         torch.nn.init.zeros_(model.strategy_values.weight)
         torch.nn.init.zeros_(model.strategy_values.bias)
 
-    def __init__(self, model, optimizer, *, auxiliary_weights=(0.10, 0.10), auxiliary_value_weight=0.25, **kwargs):
+    def __init__(self, model, optimizer, *, auxiliary_weights=(0.10, 0.10), auxiliary_value_weight=0.25, growth_objective='weapon-v1', **kwargs):
         super().__init__(model, optimizer, **kwargs)
         if not hasattr(model, "strategy_values") or len(auxiliary_weights) != 2 or any(not 0 <= w <= 0.15 for w in auxiliary_weights) or not 0 <= auxiliary_value_weight <= 0.5:
             raise ValueError("Invalid auxiliary critic settings")
+        if growth_objective not in ("weapon-v1", "equipped-gear-v2"):
+            raise ValueError("Unsupported growth objective")
+        self.growth_objective = growth_objective
         self.auxiliary_weights = auxiliary_weights
         self.auxiliary_value_weight = auxiliary_value_weight
 
@@ -30,6 +33,8 @@ class LongHorizonPPO(RecurrentPPO):
         lookup = {}
         with torch.no_grad():
             for ep in episodes:
+                if ep.get("growthObjective", "weapon-v1") != self.growth_objective:
+                    raise ValueError("Mixed growth objective")
                 steps = ep["steps"]
                 old = []
                 for start in range(0, len(steps), 128):

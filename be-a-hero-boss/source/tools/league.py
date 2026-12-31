@@ -160,7 +160,8 @@ def train(root, previous, model, optimizer, config, folder):
         recovery = folder / "recovery.bin"
         race = collect("race", models, learn, ticks=config["ticks"],
                        saveRecovery=str(recovery), revisitTicks=96,
-                       **({"longHorizon": True} if config.get("long_horizon") else {}))
+                       **({"longHorizon": True, "growthObjective": config.get("growth_objective", "weapon-v1")}
+                          if config.get("long_horizon") else {}))
         if race.get("recovery"):
             race["recovery"]["file"] = recovery.name
         if config["practice"]:
@@ -179,7 +180,7 @@ def train(root, previous, model, optimizer, config, folder):
             for ep in episodes[len(learn):]:
                 ep["weight"] = ratio * race_ticks / drill_ticks
             record["practiceTickWeight"] = episodes[-1]["weight"]
-        trainer = LongHorizonPPO(model, optimizer) if config.get("long_horizon") else RecurrentPPO(model, optimizer)
+        trainer = LongHorizonPPO(model, optimizer, growth_objective=config.get("growth_objective", "weapon-v1")) if config.get("long_horizon") else RecurrentPPO(model, optimizer)
         record["update"] = trainer.update(episodes, config["epochs"], rng.randrange(2**31))
     print("Update", n, record["update"], flush=True)
     return record
@@ -305,9 +306,12 @@ def main():
     cli.add_argument("--seeds", type=int, default=12)
     cli.add_argument("--practice", action=argparse.BooleanOptionalAction, default=True)
     cli.add_argument("--long-horizon", action="store_true", help="research full-race auxiliary critics")
+    cli.add_argument("--growth-objective", choices=("weapon-v1", "equipped-gear-v2"), default="weapon-v1")
     cli.add_argument("--combat-options", action="store_true", help="same action contract as encounter study")
     cli.add_argument("--warm-model", type=Path, help="explicit compatible initial policy for a new research run")
     args = cli.parse_args()
+    if args.growth_objective != "weapon-v1" and not args.long_horizon:
+        cli.error("Growth objective ablation requires --long-horizon")
     if args.long_horizon and args.practice:
         cli.error("Long-horizon ablation uses ordinary races only; specify --no-practice")
     if args.warm_model and args.auto:

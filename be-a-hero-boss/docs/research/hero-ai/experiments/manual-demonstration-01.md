@@ -106,3 +106,19 @@ local-3 / seed 1343660004, recorder·verifier `1b929fea5b748531bb005c0bf9be47715
 | local-3 external validation | 182 | 4.95° | 60.52° | 14 |
 
 local-3 방향 변경 14개만 따로 보면 현재 각도 유지 46.08°, 모델 82.03°. 따라서 앞선 54.86→11.36°는 단순 train prior 대비 가능성 확인일 뿐 유효한 실제 조준 개선이 아니다. **현 raw head는 NO-GO**. 추후 방향 변경/이동 시작·종료/행동 시점을 직접 label하고, 현재 자세·관측 대상 상대 좌표의 대칭성을 활용한 residual 표현을 검증해야 한다. 그대로 보스/자기대전에 적용하지 않는다. 또한 폐허→영혼석은 실제 성장의 유효 경로지만 현재 auxiliary 성장의 제작 항은 weapon forge만 평가한다. 다양한 장비 성장 경로 자체를 평가에서 배제하지 않는 ablation 후보이며 terminal 승리와 별도 지표는 유지한다.
+
+### 성장 보상 검증: 무기뿐 아니라 실제 장착 장비
+
+3개 인증된 최신 원본의 pre/post 상태를 기존 보상 및 실험적 `equipped-gear-v2`로 다시 평가했다. 기존 기본값 `weapon-v1` 유지, 새 CLI 옵션 `--long-horizon --no-practice --growth-objective equipped-gear-v2`에서만 바뀐다. +0.40은 실제 자신의 제작 이벤트 뒤 해당 장비가 실제 장착되었을 때 경기당 한 번, 장착 반복·사망 후 복구로 추가 지급하지 않는다. 종결 승리 +1/-1/3과 보스 채널, 맨손 경로는 불변. 좋은 장비나 승리 확률의 실제 가치는 별도 검증이 필요하다.
+
+| 인증 경기 | 장비 | 기존 성장 | 대안 성장 | 보스 진행 |
+| --- | --- | ---: | ---: | ---: |
+| local-1 / 1328 | 한손검·방패 | 1.0000 | 1.0000 | 0 |
+| local-2 / 1279 | 한손검·방패 | .88594 | .88594 | .03653 |
+| local-3 / 1218 | 잉걸 영혼석 | .6000 | 1.0000 | 0 |
+
+기존 성장 지표는 경기 단위 누적이며 동일 생애 체인을 보장하지 않는다. 별도 source audit는 사망 경계에서 재고 출처를 지우고 pre-state drop ID/owner/born, 실제 own kill, 실제 bag 소비와 장착을 추적한다. 3경기 모두 동일 생애 자신의 처치로 생성된 재료만 소비한 제작임을 확인: local-1 fang drop12/13 (kill716→forge1089), local-2 사망256·부활445 후 fang drop17/18 (kill598→forge786), local-3 heart drop9 (kill444→forge1194). 정상적인 타인 처치 드롭 회수는 게임에서 유효하며, 출처를 알 수 없는 재료는 감사에서 own로 간주하지 않는다. 경기 단위 보상에는 여전히 생애가 섞일 수 있으므로 이 출처 감사와 혼동하지 않는다.
+
+- 장착된 영혼석/무기, 미장착 제작, 나중 장착, 경쟁자 제작, 중복/재장착, 사망 전 미장착 제작 소실, 사망 후 재제작, 맨손 승리 Node fixture 통과.
+- 실제 같은 seed/동일 frozen g000012 일반 race 800틱, v1/v2 모든 non-auxiliary step 데이터 800/800 및 결과 정확 일치, illegal=0. 해당 두 run은 own hunt hit/kill/pickup/forge 모두 0, 양쪽 보상 [0,0]. 동작 변경 없음만 확인되었고 개선 증거는 아니다.
+- 두 objective의 rollout은 구분하고 learner에서 혼합을 거부하며 기존 checkpoint 호환성은 소스 rules fingerprint로 보호한다. 이전 Colab CPU smoke는 v1 구조 검증이며 이번 variant에 대한 PyTorch 재개 실증은 아직 하지 않았다.

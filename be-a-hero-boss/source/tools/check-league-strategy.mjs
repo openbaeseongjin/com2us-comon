@@ -35,3 +35,60 @@ assert.deepEqual(
     [0, 1],
 );
 console.log('Bounded growth and boss-progress channels; no re-entry/farming reward; barehand route independent.');
+
+const alternate = new LongHorizonOutcomes('equipped-gear-v2');
+const p = { id: 'a', place: 'village', weapon: 5, gear: { levels: {}, worn: {} } };
+const gearView = { id: 'a', challenge: null, content: { world: { players: [p] } }, events: [] };
+const gearMetrics = { bestDamageFraction: 1, kills: 1, pickups: 1, weaponForges: 0, bossDamage: 0, won: false };
+assert.deepEqual(alternate.advance(gearMetrics, gearView), [0.6, 0]);
+// Forged but not yet equipped.
+p.gear.levels.stone = 0;
+gearView.events = [{ id: 'a', type: 'world-gear', intent: 'forge', item: 'stone' }];
+assert.deepEqual(alternate.advance(gearMetrics, gearView), [0, 0]);
+p.gear.worn.soul = 'stone';
+gearView.events = [{ id: 'a', type: 'world-gear', intent: 'equip', item: 'stone' }];
+assert.equal(alternate.advance(gearMetrics, gearView)[0], 0.4);
+assert.deepEqual(alternate.advance(gearMetrics, gearView), [0, 0]);
+// No payout from re-equipping or a post-death rebuild.
+p.place = 'dead';
+p.gear = { levels: {}, worn: {} };
+gearView.events = [{ id: 'a', type: 'world-fall' }];
+assert.deepEqual(alternate.advance(gearMetrics, gearView), [0, 0]);
+p.place = 'village';
+p.gear = { levels: { sword: 0 }, worn: {} };
+p.weapon = 0;
+gearView.events = [{ id: 'a', type: 'world-gear', intent: 'forge', item: 'sword' }];
+assert.deepEqual(alternate.advance(gearMetrics, gearView), [0, 0]);
+// Rival forge or equip by itself must not count.
+const other = new LongHorizonOutcomes('equipped-gear-v2');
+gearView.events = [{ id: 'b', type: 'world-gear', intent: 'forge', item: 'sword' }];
+assert.deepEqual(other.advance(gearMetrics, gearView), [0.6, 0]);
+gearView.events = [{ id: 'a', type: 'world-gear', intent: 'equip', item: 'sword' }];
+assert.deepEqual(other.advance(gearMetrics, gearView), [0, 0]);
+gearView.events = [{ id: 'a', type: 'world-gear', intent: 'forge', item: 'sword' }];
+assert.equal(other.advance(gearMetrics, gearView)[0], 0.4);
+const lost = new LongHorizonOutcomes('equipped-gear-v2');
+p.weapon = 5;
+gearView.events = [{ id: 'a', type: 'world-gear', intent: 'forge', item: 'sword' }];
+assert.deepEqual(lost.advance(gearMetrics, gearView), [0.6, 0]);
+p.place = 'dead';
+p.gear = { levels: {}, worn: {} };
+gearView.events = [{ id: 'a', type: 'world-fall' }];
+assert.deepEqual(lost.advance(gearMetrics, gearView), [0, 0]);
+p.place = 'village';
+p.gear.levels.sword = 0;
+p.weapon = 0;
+gearView.events = [{ id: 'a', type: 'world-gear', intent: 'equip', item: 'sword' }];
+assert.deepEqual(lost.advance(gearMetrics, gearView), [0, 0]);
+const noGear = new LongHorizonOutcomes('equipped-gear-v2');
+gearView.events = [];
+assert.deepEqual(
+    noGear.advance(
+        { bestDamageFraction: 0, kills: 0, pickups: 0, weaponForges: 0, bossDamage: 7200, won: true },
+        { ...gearView, challenge: { playerId: 'a' }, battle: { boss: { maxHp: 7200 } } },
+    ),
+    [0, 1],
+);
+console.log(
+    'Equipped-gear objective is one-shot, own and actual; weapon/soulstone/re-equip/death/barehand checks passed.',
+);
