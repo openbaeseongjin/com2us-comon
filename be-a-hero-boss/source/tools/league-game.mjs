@@ -10,6 +10,7 @@ import { createSessionHost, defaultDecisions } from '../src/session/inputs.js';
 import { ContentPolicyController } from '../src/sim/policy/content-controller.js';
 import { PolicyEpisode } from '../vendor/gamekit/policy-training.js';
 import { recordStep } from './content-record.mjs';
+import { LongHorizonOutcomes, HuntProgress } from './league-strategy.mjs';
 import { collectNaturalCheckpoints, diagnosticLimits, hash, measures, readOutcome } from './evaluate-policy-skills.mjs';
 
 const request = JSON.parse(readFileSync(process.argv[2], 'utf8'));
@@ -21,6 +22,11 @@ assert.ok(Array.isArray(models) && models.length === 4);
 assert.ok(Array.isArray(learn) && new Set(learn).size === learn.length);
 assert.ok(learn.every((i) => Number.isInteger(i) && typeof models[i] === 'string'));
 assert.ok(!shaping || learn.length, 'No shaping in evaluation');
+const { longHorizon = false } = request;
+assert.ok(
+    typeof longHorizon === 'boolean' && (!longHorizon || (!curriculum && !shaping && learn.length)),
+    'Long-horizon outcomes require an ordinary training race',
+);
 assert.ok(!curriculum || learn.length === 4, 'Curriculum must hand all seats to learners');
 const { focusOnly = false, captureIndex = 0 } = request;
 assert.ok(typeof focusOnly === 'boolean' && (!focusOnly || curriculum === 'encounter'), 'Invalid focusOnly');
@@ -232,6 +238,7 @@ function potential(m) {
 function recorder(seat) {
     const episode = new PolicyEpisode({ seat, startTick: start.tick, gamma });
     const info = { steps: [] };
+    const strategy = longHorizon ? new LongHorizonOutcomes() : null;
     const buffer = [];
     if (request.stream) {
         info.file = resolve(output + '.' + seat + '.jsonl.gz');
@@ -254,7 +261,7 @@ function recorder(seat) {
             info.steps.push(step);
         }
     }
-    return { episode, info, flush, add };
+    return { episode, info, flush, add, strategy };
 }
 
 const start = opening();
@@ -301,44 +308,6 @@ function captureFailure(seat, triggerTick, reason) {
     recent.length = 0;
 }
 
-function observeHunt(i, view) {
-    const m = metrics[i];
-    const targets = hits[i];
-    const monsters = view.content.world.hunt.monsters;
-    for (const event of view.events) {
-        if (event.id !== view.id) {
-            continue;
-        }
-        if (event.type === 'hunt-kill') {
-            m.firstKillTick ??= view.tick;
-        }
-        if (event.type !== 'hunt-hit' || !(event.damage > 0)) {
-            continue;
-        }
-        const target = monsters.find((monster) => monster.id === event.monster);
-        assert.ok(target?.maxHp > 0, 'Missing confirmed hunt target');
-        const record = targets.get(target.id) ?? { count: 0, damage: 0, tick: -Infinity };
-        m.firstHitTick ??= view.tick;
-        const elapsed = view.tick - record.tick;
-        if (elapsed > 0 && elapsed <= 80) {
-            m.sameTargetHit = true;
-            m.repeatHits++;
-        }
-        record.tick = view.tick;
-        record.count++;
-        record.damage += event.damage;
-        targets.set(target.id, record);
-        m.maxHitsOnOne = Math.max(m.maxHitsOnOne, record.count);
-        m.bestDamageFraction = Math.max(m.bestDamageFraction, Math.min(1, record.damage / target.maxHp));
-    }
-    // A rival can also finish this target. A respawn reuses the spawn ID.
-    for (const id of targets.keys()) {
-        if (!monsters.some((monster) => monster.id === id && monster.hp > 0)) {
-            targets.delete(id);
-        }
-    }
-}
-
 function observe(i, view) {
     const m = metrics[i];
     if (view.tick === start.tick) {
@@ -348,21 +317,21 @@ function observe(i, view) {
         return;
     }
     readOutcome(view, view.id, m, encounters[i]);
-    observeHunt(i, view);
+    HuntProgress.observe(m, hits[i], view);
     if (traces.has(i)) {
         if (m.falls) {
             captureFailure(i, view.tick, 'fall');
         }
         const trace = traces.get(i);
-        trace.add(
-            trace.episode.advance({
-                seat: i,
-                tick: view.tick,
-                reward: view.winner ? (m.won ? 1 : -1 / 3) : 0,
-                terminal: !!view.winner,
-                potential: shaping ? potential(m) : 0,
-            }),
-        );
+        const step = trace.episode.advance({
+            seat: i,
+            tick: view.tick,
+            reward: view.winner ? (m.won ? 1 : -1 / 3) : 0,
+            terminal: !!view.winner,
+            potential: shaping ? potential(m) : 0,
+        });
+        // Separate auxiliary outcomes leave terminal reward and baseline replay unchanged.
+        trace.add(trace.strategy ? { ...step, auxiliaryRewards: trace.strategy.advance(m, view) } : step);
     }
 }
 
@@ -425,6 +394,10 @@ try {
             trace.flush();
             const bootstrap = game.ended ? 0 : controllers[i].trace(game.tick, view, view.state, memories[i]).ctx.value;
             Object.assign(trace.info, trace.episode.finish({ tick: game.tick, bootstrap }));
+            if (trace.strategy) {
+                trace.info.auxiliaryChannels = LongHorizonOutcomes.channels;
+                trace.info.auxiliaryTotals = trace.strategy.totals();
+            }
             assert.equal(trace.info.count, game.tick - start.tick);
             assert.equal(trace.info.terminal, game.ended);
         }

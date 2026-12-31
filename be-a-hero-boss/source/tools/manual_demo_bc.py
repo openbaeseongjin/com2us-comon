@@ -84,13 +84,7 @@ def read_episode(path, model_hash, mode="full"):
         if "legal" in event and (start is None or
             any(f not in support for f, support in zip(event["goal"], event["legal"], strict=True))):
             raise ValueError("Invalid strategic goal support")
-    selected = set(range(1, len(rows)+1)) if mode == "full" and won else set()
-    if mode == "segment":
-        # Only legal, visible goal-labelled actual successful spans. A missed
-        # label remains an observed outcome, not evidence for positive actions.
-        for event in goals["labels"]:
-            if event["startTick"] is not None:
-                selected.update(range(event["startTick"], event["outcomeTick"] + 1))
+    selected = select_success_ticks(rows, goals, mode, won)
     goal_events = sorted(goals["labels"] + goals["missed"], key=lambda e: e["outcomeTick"])
     kill_ticks = [e["outcomeTick"] for e in goal_events if e["event"] == "hunt-kill"]
     pickup_ticks = [e["outcomeTick"] for e in goal_events if e["event"] == "hunt-pickup"]
@@ -128,6 +122,23 @@ def read_episode(path, model_hash, mode="full"):
         "forgeLabels": sum(r["selectedSuccess"] and r["labelMask"][0] and r["factors"][0] == 6 for r in rows),
     }
     return rows, info
+
+
+def select_success_ticks(rows, goals, mode, won):
+    selected = set(range(1, len(rows) + 1)) if mode == "full" and won else set()
+    if mode == "segment":
+        # Retrospective goal labels cover only legal, visible successful spans.
+        for event in goals["labels"]:
+            if event["startTick"] is not None:
+                selected.update(range(event["startTick"], event["outcomeTick"] + 1))
+        # An actual exact forge packet and same-tick self forge event is already
+        # definitive action evidence, even if the previous travel anchor was not
+        # close enough to offer a forge. It does NOT label earlier travel ticks.
+        for row in rows:
+            if (row["milestones"][2] and row["status"] == "exact"
+                    and row["labelMask"][0] and row["factors"][0] == 6):
+                selected.add(row["tick"])
+    return selected
 
 
 def gate(train, validation, mode="full"):

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { ManualProjection, StrategicGoals } from './manual-demo-project.mjs';
+import { ManualProjection, StrategicGoals, ManualControlTargets } from './manual-demo-project.mjs';
 import { ContentSpace } from '../src/sim/policy/content-space.js';
 
 const row = (intent, targetKey, direction, durationTicks, command, abilityKey = null) => ({
@@ -54,6 +54,21 @@ assert.deepEqual(
         'self',
     ),
     [false, true, false, false],
+);
+const raw = ManualControlTargets.encode([input], 'field');
+assert.deepEqual(raw.exactPackets, [input]);
+assert.deepEqual(raw.singleInput.move, [0, 0]);
+assert.equal(raw.singleInput.heading, 0.25);
+assert.equal(raw.singleInput.headingPresent, true);
+assert.equal(raw.singleInput.buttons[0], true);
+assert.equal(ManualControlTargets.encode([], 'field').singleInput, null);
+assert.equal(ManualControlTargets.encode([input, input], 'field').singleInput, null);
+assert.deepEqual(ManualControlTargets.encode([input, input], 'field').exactPackets, [input, input]);
+assert.equal(ManualControlTargets.encode([input], 'village').singleInput, null);
+assert.equal(
+    ManualControlTargets.encode([{ type: 'input', value: { attackPressed: true } }], 'field').singleInput
+        .headingPresent,
+    false,
 );
 const goals = new StrategicGoals();
 const observation = { keys: [], tokens: [] };

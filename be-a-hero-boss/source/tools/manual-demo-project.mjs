@@ -15,6 +15,35 @@ import { INTENT } from '../src/sim/policy/world-space.js';
 
 const BUTTONS = ['attackPressed', 'heavyPressed', 'heavyHeld', 'parryPressed', 'dodge', 'jump', 'aimBoss'];
 const key = (x) => JSON.stringify(x);
+
+// Raw packet labels are a separate control space, not inferred macro factors.
+// Preserve packet ordering; do not turn no-command ticks into idle or collapse
+// conflicting button edges. A first single-packet control head can train only
+// on eligible rows; the multi-packet rows stay available for future work.
+export class ManualControlTargets {
+    static encode(actions, phase) {
+        const exactPackets = structuredClone(actions);
+        const eligible =
+            (phase === 'field' || phase === 'castle') && actions.length === 1 && actions[0].type === 'input';
+        if (!eligible) {
+            return { exactPackets, singleInput: null };
+        }
+        const value = actions[0].value;
+        assert.ok(value && typeof value === 'object');
+        const headingPresent = Number.isFinite(value.heading);
+        return {
+            exactPackets,
+            singleInput: {
+                move: [value.moveX ?? 0, value.moveY ?? 0],
+                heading: headingPresent ? value.heading : null,
+                headingVector: headingPresent ? [Math.sin(value.heading), Math.cos(value.heading)] : [0, 0],
+                headingPresent,
+                buttons: BUTTONS.map((button) => value[button] === true),
+            },
+        };
+    }
+}
+
 const ordered = (x) =>
     x && typeof x === 'object' && !Array.isArray(x)
         ? Object.fromEntries(
@@ -288,7 +317,8 @@ export class ManualProjection {
         const counts = {},
             phases = {},
             totals = [0, 0, 0, 0],
-            heads = Array(6).fill(0);
+            heads = Array(6).fill(0),
+            rawControl = { field: 0, castle: 0, fieldEdges: 0, castleEdges: 0 };
         let header,
             footer,
             tick = 0,
@@ -342,6 +372,17 @@ export class ManualProjection {
                 assert.ok(Array.isArray(actions));
                 const { result, rows, phase } = this.observe(row.observation, memory, manifest, cache);
                 const projection = this.classify(actions, rows);
+                const controls = ManualControlTargets.encode(actions, phase);
+                if (controls.singleInput) {
+                    rawControl[phase]++;
+                    if (
+                        controls.singleInput.buttons.some(
+                            (value, index) => value && BUTTONS[index] !== 'aimBoss' && BUTTONS[index] !== 'heavyHeld',
+                        )
+                    ) {
+                        rawControl[phase + 'Edges']++;
+                    }
+                }
                 goals.observe(tick, phase, result.observation, rows, actions);
                 goals.commit(tick, row.rawEvents, header.localId);
                 const milestones = this.milestones(row.rawEvents, header.localId);
@@ -358,7 +399,7 @@ export class ManualProjection {
                         heads[i]++;
                     }
                 });
-                await write({ type: 'tick', tick, phase, ...result, ...projection, milestones });
+                await write({ type: 'tick', tick, phase, ...result, ...projection, controls, milestones });
                 // Never infer a macro duration or intent from future ticks.
                 memory.lastFactors = projection.status === 'exact' ? projection.factors : null;
                 winner = row.winner ?? null;
@@ -372,6 +413,7 @@ export class ManualProjection {
                 counts,
                 phases,
                 heads,
+                rawControl,
                 milestones: totals,
                 strategicGoals: { labels: goals.labels, missed: goals.missed },
                 rawSha256: hash.digest('hex'),

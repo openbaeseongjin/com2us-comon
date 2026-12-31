@@ -1,5 +1,5 @@
 import unittest
-from manual_demo_bc import gate, targets, verify_replay
+from manual_demo_bc import gate, targets, verify_replay, select_success_ticks
 
 
 class PreflightTest(unittest.TestCase):
@@ -20,6 +20,15 @@ class PreflightTest(unittest.TestCase):
         self.assertTrue(any("Duplicate seed" in x for x in gate([a], [a], "segment")))
         a["ownKillPickupForgeChain"] = False
         self.assertTrue(any("forge chain" in x for x in gate([a], [b], "segment")))
+
+    def test_exact_forge_event_does_not_label_preceding_travel(self):
+        row = {"tick": 9, "milestones": [False, False, True, False],
+               "status": "exact", "labelMask": [True] * 6, "factors": [6, "item:sword", 0, None, 0, 0]}
+        goals = {"labels": [], "missed": [{"startTick": 1, "outcomeTick": 9}]}
+        self.assertEqual(select_success_ticks([row], goals, "segment", False), {9})
+        self.assertEqual(select_success_ticks([{**row, "status": "lossy"}], goals, "segment", False), set())
+        self.assertEqual(select_success_ticks([{**row, "milestones": [False] * 4}], goals, "segment", False), set())
+        self.assertEqual(select_success_ticks([row], goals, "full", False), set())
 
     def test_censored_auxiliary(self):
         rows = [{"milestones": [False, True, False, False]}]
