@@ -38,4 +38,6 @@ Comon의 0.87.3 후보(rollback.js sha256 `ca716c7f87bc7ee422c469bbdbb506331541a
 
 두 번째 인증 수정 후보의 실 UI 진단에서는 새 참가자의 저장 epoch1과 남은 참가자들의 실제 auto-transfer epoch3이 겹치는 경우도 재현했다. seat3 동일 signer·경기, 확정194→680(다른 참가자 floor670), epoch4 active3, 입력 인정·153.76 이동·확정697, 오류0. 이전 반복 epoch 정체는 두 후보 진단에서 다시 나타나지 않았으며, 그 원인을 인증 수정으로 단정하지 않는다.
 
+GameKit v0.87.5 공식 [main 및 dist](https://github.com/byh-playground/bloom-gamekit/actions/runs/52942189712)가 통과했다. 16개 파일 공식 pin을 검증했고 0.87.4에서 달라진 파일은 rollback.js 하나이며 SHA256 `9bb9c6ddaba173e261050e0e4d312d892e0d627162efe2b7d3fea89b7eb3e894`이다. Comon 0.16.0·a4142ab202ef build 및 단일 HTML 배포물 검수 완료. 실제 최종 UI 재검수 전까지 공개하지 않는다.
+
 [기술 구조](../architecture/peer-sync.md) · [남은 검증](../management/todo.md).
