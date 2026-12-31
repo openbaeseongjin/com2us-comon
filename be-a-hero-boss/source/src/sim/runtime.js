@@ -12,7 +12,15 @@ const epochNow = () => performance.timeOrigin + performance.now();
 // rollback driver and simulation. The ending is a local scene after settlement.
 export function createSimulationRuntime(
     io,
-    { manual = false, latency = false, reportMatch = false, peer = null, inputDelayTicks, practice = false } = {},
+    {
+        manual = false,
+        latency = false,
+        reportMatch = false,
+        peer = null,
+        inputDelayTicks,
+        practice = false,
+        humanDemo = false,
+    } = {},
 ) {
     if (practice) {
         return new WaitingPracticeRuntime(io, { manual });
@@ -25,7 +33,15 @@ export function createSimulationRuntime(
     function open() {
         const seats = soloSeats('player');
         const room = peer ?? { id: seats[0].id, ids: seats.map((s) => s.id), matchId: 'local-' + ++round };
-        return createSessionDriver(io, { ...room, local: !peer, manual, latency, reportMatch, inputDelayTicks });
+        return createSessionDriver(io, {
+            ...room,
+            local: !peer,
+            manual,
+            latency,
+            reportMatch,
+            inputDelayTicks,
+            humanDemo: humanDemo && !peer && !manual && !latency,
+        });
     }
     let driver = open();
     function run(due) {

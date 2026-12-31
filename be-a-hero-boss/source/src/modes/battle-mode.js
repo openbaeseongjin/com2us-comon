@@ -55,8 +55,13 @@ export class BattleMode {
                 peer: this.game.online?.init ?? null,
                 latency: Boolean(this.game.latency),
                 reportMatch: true,
+                humanDemo: !!this.game.demoRecorder && !this.game.practice && !this.game.online && !this.game.latency,
             },
             onEvent: (event) => {
+                if (event.type === 'research-human-demo') {
+                    this.game.demoRecorder?.receive(event.row);
+                    return;
+                }
                 if (this.game.online && (event.type === 'match' || event.type.startsWith('peer-'))) {
                     onlineEvent(this.game, event);
                     if (event.type !== 'match') {

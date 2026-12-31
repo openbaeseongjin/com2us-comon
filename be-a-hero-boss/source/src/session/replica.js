@@ -1,6 +1,7 @@
 import { createValueCodec, hashBytes } from '../../vendor/gamekit/deterministic.js';
 import { humanSeats } from './roster.js';
 import { createSessionHost } from './inputs.js';
+import { TICK_RATE } from '../sim/frame.js';
 
 const codec = createValueCodec({ omitUndefined: true });
 // This bridge knows the seat order, never damage, movement or attack rules.
@@ -13,6 +14,7 @@ export function createReplicaWorld({
     humanCount,
     decide,
     onInputs,
+    humanDemo = false,
     inputDelayTicks,
     latency = false,
     emitFrameBoundary = () => {},
@@ -27,6 +29,17 @@ export function createReplicaWorld({
         active = new Set(humans),
         painting = false;
     const pending = new Map();
+    const recording = humanDemo && local;
+    const identity = recording && {
+        matchId,
+        seed: hashBytes(new TextEncoder().encode(matchId)),
+        localId: id,
+        seat: ids.indexOf(id),
+        ids: [...ids],
+        tickRate: TICK_RATE,
+        source: 'manual-local-ui',
+    };
+    let appliedFrame = null;
     const sink = {
         publish(write) {
             if (painting) {
@@ -53,7 +66,12 @@ export function createReplicaWorld({
         seats: ids.map((key) => ({ id: key, source: active.has(key) ? 'remote' : 'ai' })),
         latency,
         decide,
-        onInputs,
+        onInputs: recording
+            ? (next, applied) => {
+                  appliedFrame = { tick: next, accepted: Object.fromEntries(applied) };
+                  onInputs?.(next, applied);
+              }
+            : onInputs,
         inputDelayTicks,
         output: (key) => (key === id ? sink : null),
     });
@@ -71,10 +89,26 @@ export function createReplicaWorld({
         }
         events = [];
         active = new Set(activeIds);
+        const observation = recording && !match.ended ? snapshot(id) : null;
+        appliedFrame = null;
         match.stepFrame(inputs, activeIds);
         tick = next;
         if (tick > committed) {
-            pending.set(tick, { events, summary: match.summary(false) });
+            const summary = match.summary(false);
+            const row = observation &&
+                appliedFrame && {
+                    type: 'tick',
+                    matchId,
+                    identity,
+                    preTick: observation.tick,
+                    tick: appliedFrame.tick,
+                    observation,
+                    accepted: appliedFrame.accepted,
+                    humanActions: appliedFrame.accepted[id],
+                    rawEvents: events,
+                    winner: summary.winner,
+                };
+            pending.set(tick, { events, summary, row });
         }
     }
     function confirm(through) {
@@ -88,6 +122,9 @@ export function createReplicaWorld({
                 onEvent(event);
             }
             onConfirm(committed, entry.summary);
+            if (entry.row) {
+                onEvent({ type: 'research-human-demo', row: entry.row });
+            }
         }
     }
     return {

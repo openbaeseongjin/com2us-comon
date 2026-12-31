@@ -21,6 +21,7 @@ import { fitScreen } from './ui/fit.js';
 import { loadAssets } from './view/assets.js';
 import { Stage } from './view/stage.js';
 import { UNARMED } from './sim/gear.js';
+import { HumanDemoRecorder } from './research/human-demo-recorder.js';
 
 const TARGET_FPS = 60;
 const FRAME_MS = 1000 / TARGET_FPS;
@@ -219,6 +220,17 @@ async function play() {
     const STAGE = new Stage(canvas, ASSETS, { seed: Math.floor(Math.random() * 2 ** 32) });
     fitScreen(STAGE);
     const GAME = new Game({ stage: STAGE, records: RECORDS, sound: SOUND });
+
+    if (HumanDemoRecorder.enabled(location)) {
+        const PRODUCT = document.querySelector('#product').dataset;
+        GAME.demoRecorder = new HumanDemoRecorder({
+            version: PRODUCT.version,
+            build: PRODUCT.build,
+            sourceBase: '07715f57d570bce14b4cea21f9ed6e752eca7d80',
+            gameKit: '0.87.5',
+        });
+        GAME.demoRecorder.expose();
+    }
 
     await STAGE.warmUp();
 
