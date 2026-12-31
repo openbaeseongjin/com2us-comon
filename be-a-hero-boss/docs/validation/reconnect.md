@@ -1,0 +1,23 @@
+# 기존 경기 복귀 검증
+
+## 선행 문제 재현 (GameKit 0.86.0)
+
+고정 Nostr group-v1은 새 페이지에서 기존 서명 identity를 복원하거나 이미 시작한 고정 방의 신원을 인증하지 못했다. dynamic-v1은 저장 identity 및 세션/epoch, 재접속 probe를 지원하지만 단순 API 교체로는 기존 고정 명부, 전원 준비 barrier와 좌석 계약을 보존하지 못했다.
+
+`node tools/check-reload-admission.mjs`는 실제 SDK signaling boundary에서 relay 연결 전 중단해 group-v1의 resume 정보 미전달 및 dynamic-v1의 동일 signer 재사용을 검증한다. 구형 group-v1 계약은 공통 SDK에서 변경하지 않았다.
+
+## 고정 명부 복귀 구현
+
+GameKit 0.87.2의 고정 그룹 입장 barrier를 사용한다. 개인 PC Chromium 로컬 signed Nostr relay fixture, 실제 RTCPeerConnection, GameKit shared Worker에서 검증한다. 봇은 원래 인간 정족수에 포함하지 않는다.
+
+- `node tools/check-match-resume.mjs`: 경기 ID와 transport session ID의 분리, 좌석 검증, 저장 및 명시적 취소, 동기 초기 inbox/worker 연결 이벤트 순서.
+- `node tools/check-reload-contract.mjs`: 네 실제 replica. B를 제거한 뒤 140 tick 경과, 같은 match/roster의 B 새 드라이버에서 기존 checkpoint 복원, stale control 폐기, 공통 확정 tick419·epoch3·동일 hash/오류0. 원래 호스트 A/인간3+봇1을 새 replica로 교체하는 별도 `node tools/check-reload-contract.mjs A 3`도 공통 확정 tick420·새 coordinator B·epoch3·동일 hash/오류0.
+- `node tools/check-room-quorum.mjs`: 네 인간 2+2 양쪽 정지, A/B/C 세 인간 재연결 후 공통 확정 tick170·동일 hash, D는 정지. 두 인간+봇2에서 한 인간이 이탈해 5초간 확정 진행 없음/승자 없음.
+- `node tools/check-rollback.mjs`: 기존 네 replica 지연 입력, 2:2 정지/복원/타임아웃, 호스트 이전과 stale host 복구.
+- `npm start -- --port 5189` 후 브라우저에서 `http://localhost:5189/tools/reconnect-browser.html` 열기: 실제 로컬 RTC 3명+봇1, shared Worker 세 개, 원래 seat·경기 ID 보존, B Worker와 룸을 해제한 뒤 남은 과반 진행 및 새 B Worker로 복구. 결과는 브라우저의 JSON에 출력된다. 같은 브라우저에서 `?seat=host`, `?seat=host&runtime=realtime`을 추가해 원래 호스트 reload 및 실제 wall clock scheduler 경로를 별도 검증한다. 원래 호스트 수동 tick 검증 76, wall-clock 검증 82 확정tick·epoch3·원래 seat1·오류0.
+
+실제 게임 화면 1개+Worker-only 피어2개의 로컬 직접 초대 및 초기 게임 진입은 확인했다. 원래 호스트 페이지 reload 최종 검증은 미완료: 수정 전 tick0 복구 대기 실패가 있었고, 새 PeerWire 교정 후 별도 호스트 회귀는 통과했으나 실제 UI 재시험 중 PC 연결이 중단되었다. 기록된 마지막 시점은 seat1 확정 tick217에서 새로고침, 생존 두 Worker가 확정243으로 진행 중이다. `node tools/check-reconnect-ui.mjs`는 이 시험을 재현한다(별도 Playwright 설치 또는 `COMON_PLAYWRIGHT_MODULE`로 설치 경로 지정, 로컬 서버 5189, 격리된 테스트 relay 5200).
+
+실물 기기/다른 인터넷 망에서의 연결 확률과 복귀 시간·모바일 멀티터치는 미검증이다. 봇이 인간을 대신해 조작하는 동안 경기 권한 정족수를 줄이거나 승리를 생성하지 않는다. 기존 분리 무효 타임아웃을 유지하되 제품의 영구 이탈/최종 복귀 유예 수치 결정은 실제 기기 검증 전까지 남긴다.
+
+[기술 구조](../architecture/peer-sync.md) · [남은 검증](../management/todo.md).

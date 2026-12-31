@@ -97,23 +97,116 @@ function checkpoints(session, peers, quorum) {
     return { packet, read, update, agreement, newerMajority };
 }
 
-function wire(peer, send) {
-    let accept;
-    return {
-        subscribe(fn) {
-            accept = fn;
-            return () => {
-                accept = null;
-            };
-        },
-        deliver(bytes) {
-            accept?.(bytes);
-        },
-        send(bytes) {
-            send(peer, bytes.slice());
-            return true;
-        },
-    };
+class PeerWire {
+    #accept = null;
+    constructor(peer, send, connected) {
+        this.peer = peer;
+        this.forward = send;
+        this.connected = connected;
+    }
+    subscribe(fn) {
+        this.#accept = fn;
+        return () => {
+            this.#accept = null;
+        };
+    }
+    deliver(bytes) {
+        this.#accept?.(bytes);
+    }
+    send(bytes) {
+        if (!this.connected) {
+            return false;
+        }
+        this.forward(this.peer, bytes.slice());
+        return true;
+    }
+}
+
+// Worker-local room capability proxy. Only the main thread owns WebRTC/signaling.
+// No game or peer wire protocol is introduced here; GameKit RoomSession controls
+// the actual transport capability over normal Worker messages.
+class PeerRoomPort {
+    #listeners = new Set();
+    #requests = new Map();
+    #next = 1;
+    constructor({ id, humans, matchId, links, meta, emit }) {
+        this.localPlayerId = id;
+        this.sessionId = meta?.sessionId ?? String(matchId);
+        this.players = [...humans];
+        this.coordinatorId = meta?.coordinatorId ?? humans[0];
+        this.epoch = meta?.epoch ?? 0;
+        this.resumed = meta?.resumed ?? false;
+        this.links = links;
+        this.transports = new Map([...links].filter(([, wire]) => wire.connected));
+        this.emit = emit;
+        this.bridged = !!emit;
+    }
+    subscribe(listener) {
+        this.#listeners.add(listener);
+        return () => this.#listeners.delete(listener);
+    }
+    setRoster(value) {
+        Object.assign(this, value);
+        this.emit?.({ op: 'roster', value });
+    }
+    connectMesh(participants) {
+        if (!this.bridged) {
+            return Promise.resolve();
+        }
+        const request = this.#next++;
+        return new Promise((resolve, reject) => {
+            this.#requests.set(request, { resolve, reject });
+            this.emit({ op: 'mesh', request, participants });
+        });
+    }
+    receive(event) {
+        if (!this.bridged) {
+            return;
+        }
+        if (event.op === 'mesh-result') {
+            const request = this.#requests.get(event.request);
+            if (request) {
+                this.#requests.delete(event.request);
+                if (event.error) {
+                    request.reject(new Error(event.error));
+                } else {
+                    request.resolve();
+                }
+            }
+            return;
+        }
+        const peerId = event.peerId;
+        const type = event.type;
+        if (type === 'room-failed') {
+            for (const listener of this.#listeners) {
+                listener({ type, reason: event.reason });
+            }
+        } else if (this.links.has(peerId) && ['peer-connected', 'peer-disconnected'].includes(type)) {
+            const old = this.links.get(peerId);
+            old.connected = false;
+            // A new physical link is a new transport capability, even when its
+            // authenticated player ID is unchanged. RoomSession must detach the
+            // old packet queues/partial assemblies and subscribe the new wire.
+            const wire = type === 'peer-connected' ? new PeerWire(peerId, old.forward, true) : old;
+            if (wire.connected) {
+                this.links.set(peerId, wire);
+                this.transports.set(peerId, wire);
+            } else {
+                this.transports.delete(peerId);
+            }
+            for (const listener of this.#listeners) {
+                listener({ type, peerId, transport: wire, reason: event.reason });
+            }
+        }
+    }
+    close() {
+        for (const request of this.#requests.values()) {
+            request.reject(new Error('room closed'));
+        }
+        this.#requests.clear();
+        this.#listeners.clear();
+        this.emit?.({ op: 'close' });
+    }
 }
 
 export function createPeerSync({
@@ -130,46 +223,37 @@ export function createPeerSync({
     silenceMs = 1500,
     splitTimeoutMs = 15000,
     resumedRoom = null,
+    roomMeta = null,
+    roomCommand,
 }) {
     const humans = humanSeats({ id, ids, local: offline, humanCount });
     const peers = humans.filter((p) => p !== id);
     const local = peers.length === 0;
     const quorum = Math.floor(humans.length / 2) + 1;
+    const meta = roomMeta ?? (resumedRoom && { ...resumedRoom, resumed: true });
     if (
-        resumedRoom &&
+        meta &&
         (local ||
-            resumedRoom.localPlayerId !== id ||
-            resumedRoom.sessionId !== String(matchId) ||
-            !Number.isInteger(resumedRoom.epoch) ||
-            resumedRoom.epoch < 0 ||
-            !humans.includes(resumedRoom.coordinatorId) ||
-            !Array.isArray(resumedRoom.players) ||
-            resumedRoom.players.length !== humans.length ||
-            !humans.every((peer) => resumedRoom.players.includes(peer)))
+            meta.localPlayerId !== id ||
+            typeof meta.sessionId !== 'string' ||
+            !meta.sessionId ||
+            (roomMeta ? meta.matchId !== String(matchId) : meta.sessionId !== String(matchId)) ||
+            !Number.isInteger(meta.epoch) ||
+            meta.epoch < 0 ||
+            !humans.includes(meta.coordinatorId) ||
+            !Array.isArray(meta.players) ||
+            meta.players.length !== humans.length ||
+            !humans.every((peer) => meta.players.includes(peer)) ||
+            (roomMeta &&
+                (!Array.isArray(meta.connectedPlayers) ||
+                    !meta.connectedPlayers.every((peer) => peers.includes(peer)))))
     ) {
         throw new Error('Resume must belong to the existing match and original roster');
     }
-    const links = new Map(peers.map((p) => [p, wire(p, send)]));
-    const last = new Map();
-    const room = {
-        localPlayerId: id,
-        sessionId: String(matchId),
-        players: [...humans],
-        coordinatorId: resumedRoom?.coordinatorId ?? humans[0],
-        epoch: resumedRoom?.epoch ?? 0,
-        resumed: !!resumedRoom,
-        transports: links,
-        subscribe() {
-            return () => {};
-        },
-        close() {},
-        connectMesh() {
-            return Promise.resolve();
-        },
-        setRoster(value) {
-            Object.assign(this, value);
-        },
-    };
+    const connected = (peer) => !roomMeta || meta.connectedPlayers.includes(peer);
+    const links = new Map(peers.map((p) => [p, new PeerWire(p, send, connected(p))]));
+    const last = new Map(peers.filter((p) => !connected(p)).map((p) => [p, -Infinity]));
+    const room = new PeerRoomPort({ id, humans, matchId, links, meta, emit: roomCommand });
     let elapsed = 0,
         previous = null,
         pauseAt = null,
@@ -220,7 +304,7 @@ export function createPeerSync({
         mode: local ? 'local' : 'online',
         room: local ? undefined : room,
         localPlayerId: id,
-        sessionId: String(matchId),
+        sessionId: room.sessionId,
         clock: () => elapsed,
         simulationVersion: version,
         adapter,
@@ -258,6 +342,7 @@ export function createPeerSync({
             rollbacks,
             paused: pauseAt !== null,
             invalid,
+            ready: session.ready && !recovering,
             status: invalid ? 'invalid' : pauseAt !== null ? 'paused' : session.status,
         };
     }
@@ -284,7 +369,7 @@ export function createPeerSync({
         links.get(from).deliver(bytes);
     }
     const pending = [];
-    let recovering = !!resumedRoom;
+    let recovering = room.resumed;
     function advance(timestamp, actions = []) {
         if (closed || invalid) {
             return status();
@@ -396,6 +481,12 @@ export function createPeerSync({
         advance,
         status,
         receive,
+        roomEvent(event) {
+            if (event.type === 'peer-disconnected' && links.has(event.peerId)) {
+                last.set(event.peerId, -Infinity);
+            }
+            room.receive(event);
+        },
         disconnect(peer) {
             if (links.has(peer)) {
                 last.set(peer, -Infinity);

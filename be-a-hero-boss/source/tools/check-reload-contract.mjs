@@ -3,15 +3,20 @@ import { createPeerSync } from '../src/net/rollback.js';
 import { createReplicaWorld } from '../src/session/replica.js';
 import { STEP_MS } from '../src/sim/frame.js';
 
-const ids = ['A', 'B', 'C', 'D'];
+const reloading = process.argv[2] ?? 'B';
+const humanCount = Number(process.argv[3] ?? 4);
+const humans = ['A', 'B', 'C', 'D'].slice(0, humanCount);
+const ids = [...humans, ...Array.from({ length: 4 - humanCount }, (_, i) => 'bot/' + (humanCount + i))];
 const matchId = 'fresh-session-reload-test';
+const sdkSessionId = 'transport-session-distinct-from-match';
+const roomCommands = [];
 const peers = new Map();
 const failures = [];
 let now = 0;
 let packets = [];
 
 function open(id, resumedRoom = null) {
-    const world = createReplicaWorld({ id, ids, matchId });
+    const world = createReplicaWorld({ id, ids, matchId, humanCount });
     const hashes = new Map();
     let highestLoaded = 0;
     let firstLoaded = null;
@@ -21,7 +26,23 @@ function open(id, resumedRoom = null) {
         id,
         ids,
         matchId,
-        resumedRoom,
+        humanCount,
+        roomMeta: {
+            localPlayerId: id,
+            matchId,
+            sessionId: sdkSessionId,
+            epoch: resumedRoom?.epoch ?? 1,
+            players: humans,
+            connectedPlayers: humans.filter((peer) => peer !== id),
+            coordinatorId: resumedRoom?.coordinatorId ?? ids[0],
+            resumed: !!resumedRoom,
+        },
+        roomCommand(value) {
+            roomCommands.push({ id, value });
+            if (value.op === 'mesh') {
+                queueMicrotask(() => sync.roomEvent({ op: 'mesh-result', request: value.request }));
+            }
+        },
         world: {
             ...world,
             load(state) {
@@ -32,7 +53,7 @@ function open(id, resumedRoom = null) {
             },
             step(actions, tick, active) {
                 firstStepped ??= tick;
-                if (actions.get('B')?.some((action) => action.x === 0.1234)) {
+                if (actions.get(reloading)?.some((action) => action.x === 0.1234)) {
                     staleControls++;
                 }
                 world.step(actions, tick, active);
@@ -68,7 +89,7 @@ async function pump(count) {
             peers.get(to)?.sync.receive(from, bytes);
         }
         for (const [id, { sync }] of peers) {
-            const x = id === 'B' && sync.status().status === 'resynchronizing' ? 0.1234 : -1;
+            const x = id === reloading && sync.status().status === 'resynchronizing' ? 0.1234 : -1;
             sync.advance(now, [{ type: 'move', x, y: 0 }]);
         }
         await Promise.resolve();
@@ -83,35 +104,41 @@ function close(id) {
     packets = packets.filter((packet) => packet.from !== id && packet.to !== id);
     for (const { sync } of peers.values()) {
         sync.disconnect(id);
+        sync.roomEvent({ type: 'peer-disconnected', peerId: id });
     }
 }
 
-for (const id of ids) {
+for (const id of humans) {
     open(id);
 }
 try {
     await pump(120);
-    const before = peers.get('B').sync.status();
+    const before = peers.get(reloading).sync.status();
     assert.ok(before.confirmedTick > 40);
-    close('B');
+    close(reloading);
     await pump(140);
-    const live = peers.get('A').sync.status();
+    const live = peers.get(humans.find((id) => id !== reloading)).sync.status();
     assert.ok(live.confirmedTick > before.confirmedTick);
-    assert.equal(live.activeIds.includes('B'), false);
+    assert.equal(live.activeIds.includes(reloading), false);
     const resumedRoom = {
-        localPlayerId: 'B',
+        localPlayerId: reloading,
         sessionId: matchId,
         epoch: before.epoch,
-        players: ids,
+        players: humans,
         coordinatorId: before.coordinatorId,
     };
-    open('B', resumedRoom);
-    assert.equal(peers.get('B').sync.status().tick, 0);
+    open(reloading, resumedRoom);
+    for (const [id, { sync }] of peers) {
+        if (id !== reloading) {
+            sync.roomEvent({ type: 'peer-connected', peerId: reloading });
+        }
+    }
+    assert.equal(peers.get(reloading).sync.status().tick, 0);
     await pump(240);
     const record = [...peers].map(([id, p]) => ({ id, ...p.sync.status(), loaded: p.loaded() }));
     console.log(JSON.stringify(record), failures);
-    const after = peers.get('B').sync.status();
-    const resumed = peers.get('B');
+    const after = peers.get(reloading).sync.status();
+    const resumed = peers.get(reloading);
     assert.ok(resumed.firstLoaded() >= live.confirmedTick, 'must restore a donor state rather than restart');
     assert.ok(resumed.firstStepped() > resumed.firstLoaded(), 'must not execute any fresh-world ticks');
     assert.ok(
@@ -119,8 +146,9 @@ try {
         'bootstrap must discard input captured before recovery',
     );
     assert.deepEqual(failures, []);
+    assert(roomCommands.some(({ value }) => value.op === 'roster' && value.value.epoch > 0));
     assert.ok(after.confirmedTick > live.confirmedTick);
-    assert.ok(after.activeIds.includes('B'));
+    assert.ok(after.activeIds.includes(reloading));
     const boundary = Math.min(...record.map((s) => s.confirmedTick));
     const hashes = record.map(({ id }) => peers.get(id).hashes.get(boundary));
     assert.ok(

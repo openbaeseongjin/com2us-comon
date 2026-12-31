@@ -57,6 +57,7 @@ export function createSessionDriver(io, peer) {
         ...peer,
         world,
         send: (to, bytes) => io.emit({ type: 'peer-data', to, bytes }),
+        roomCommand: peer.roomMeta ? (value) => io.emit({ type: 'peer-room-control', value }) : undefined,
         onStatus: (text) => {
             lastStatus = text;
         },
@@ -109,6 +110,9 @@ export function createSessionDriver(io, peer) {
                 break;
             case 'peer-data':
                 sync.receive(m.from, m.bytes);
+                break;
+            case 'peer-room-event':
+                sync.roomEvent(m.value);
                 break;
             case 'peer-lost':
                 sync.disconnect(m.from);
