@@ -38,7 +38,7 @@ for (let weapon = 0; weapon <= UNARMED; weapon++) {
         const critical = opening(weapon, 100, power);
         assert.deepEqual(critical, { ...normal, damage: normal.damage * 2, critical: true });
         assert.equal(normal.critical, false);
-        assert.equal(normal.poise, Math.max(0, 100 - normal.damage * (weapon === 4 ? 2 : 1)));
+        assert.equal(normal.poise, Math.max(0, createBattle().boss.maxPoise - normal.damage * (weapon === 4 ? 2 : 1)));
     }
     for (const mode of [{}, { shortGrip: 1 }, { berserkMs: 1000 }]) {
         for (const heavy of [false, true]) {

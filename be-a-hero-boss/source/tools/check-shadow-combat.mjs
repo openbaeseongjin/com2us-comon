@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { ARENA, createBattle, equip, stepBattle } from '../src/sim/core.js';
+import { ARENA, BOSS_ATTACKS, createBattle, equip, stepBattle } from '../src/sim/core.js';
 import { createPhysics } from '../src/sim/physics.js';
 import { createShadow, SHADOW_ATTACKS } from '../src/sim/shadow-combat.js';
 import { STEP_MS } from '../src/sim/frame.js';
@@ -186,7 +186,7 @@ function rush(withShadows) {
         for (let i = 0; i < 10; i++) {
             g.tick();
         }
-        assert.equal(hero.hp, 60);
+        assert.equal(hero.hp, 100 - BOSS_ATTACKS.rush.damage);
         return boss.y;
     } finally {
         g.close();

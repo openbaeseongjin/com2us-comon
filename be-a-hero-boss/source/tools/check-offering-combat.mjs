@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { createBattle, stepBattle } from '../src/sim/core.js';
+import { BOSS_ATTACKS, createBattle, stepBattle } from '../src/sim/core.js';
 import { createPhysics } from '../src/sim/physics.js';
 import { createShadow } from '../src/sim/shadow-combat.js';
 import { STEP_MS } from '../src/sim/frame.js';
@@ -77,7 +77,7 @@ for (const shadow of [false, true]) {
     });
     for (const jump of [false, true]) {
         trial(shadow, { heavy: 'hammer' }, 'smash', 86, (b, a, tick) => {
-            b.hero.x = 680;
+            b.hero.x = a.targetX + (shadow ? 120 : BOSS_ATTACKS.smash.radius + 30);
             assert.equal(a.variantId, 3);
             let warned = false,
                 cleared = false;

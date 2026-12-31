@@ -73,13 +73,20 @@ export class BossView {
         if (WALKING) {
             this.#walk += MOVED * (BOSS.shadow ? 3.3 : 2.1);
         }
-        const PROGRESS = clamp01(1 - BOSS.timerMs / BOSS.durationMs);
+        const PROGRESS = BOSS.durationMs ? clamp01(1 - BOSS.timerMs / BOSS.durationMs) : 0;
         const sweep =
             BOSS.variantId === 2 && BOSS.state === 'active' && !BOSS.reaction
                 ? 360 * clamp01(PROGRESS + (BOSS.shadow ? STEP_MS / BOSS.durationMs : 0))
                 : 0;
         if (motion && STATUS === 'fighting') {
-            turn(0, this.#heading + sweep, 0, this.rig.root.quaternion);
+            const elapsed = BOSS.durationMs - BOSS.timerMs;
+            const spin =
+                BOSS.state === 'active' && BOSS.pattern === 'beam' && !BOSS.reaction
+                    ? -BOSS.patternDirection * 261 * PROGRESS
+                    : BOSS.state === 'active' && BOSS.pattern === 'double' && !BOSS.reaction
+                      ? 180 * smooth(clamp01((elapsed - 150) / 700))
+                      : 0;
+            turn(0, this.#heading + sweep + spin, 0, this.rig.root.quaternion);
             motion.apply(this.rig);
             this.#shine(view, PROGRESS, dt);
             return;
@@ -191,6 +198,30 @@ export class BossView {
                 const plant = WINDUP ? smooth(clamp01(progress * 2)) : 1;
                 this.#writer.offset(0, -0.08 - 0.08 * plant, 0).set('body', 3 + 6 * plant, 0, 0);
             }
+        } else if (boss.pattern === 'jab') {
+            // Draw back, then thrust the blade forward rather than reusing the wide sweep.
+            const thrust = WINDUP ? -GATHER : smooth(progress);
+            this.#writer
+                .offset(0, -0.12, thrust * -0.14)
+                .set('body', 5 + thrust * 9)
+                .set('torso', 5 + thrust * 19, 12)
+                .set('armR', -35 - thrust * 54, 14, 6)
+                .set('weapon', 115 + thrust * 46)
+                .set('armL', -26, -18, -18);
+        } else if (boss.pattern === 'double') {
+            const elapsed = boss.durationMs - boss.timerMs;
+            const swing = WINDUP
+                ? GATHER
+                : elapsed < 240
+                  ? lerp(1, -1, smooth(clamp01(elapsed / 150)))
+                  : elapsed < 850
+                    ? -GATHER
+                    : lerp(-1, 1, smooth(clamp01((elapsed - 850) / 180)));
+            this.#cleave(swing);
+            return WINDUP || elapsed < 240 ? 0 : 180 * smooth(clamp01((elapsed - 240) / 610));
+        } else if (boss.pattern === 'beam') {
+            this.#cross(WINDUP, GATHER);
+            return WINDUP ? 0 : -boss.patternDirection * 261 * progress;
         } else if (boss.pattern === 'rush') {
             this.#rush(WINDUP, GATHER, WINDUP || RECOVERING ? 0.55 : Math.sin(RELEASED * 14));
         } else if (boss.pattern === 'cross') {

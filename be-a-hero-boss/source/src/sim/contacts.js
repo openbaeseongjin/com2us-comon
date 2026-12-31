@@ -100,11 +100,11 @@ export function bodyOf(actor) {
 
 // Weapon contacts and rams already exchanged momentum in world.step().
 // Only pressure attacks (shockwaves, area effects) supply an external impulse.
-export function pressure(attacker, target, speed) {
+export function pressure(attacker, target, speed, origin = attacker) {
     const a = frames.get(attacker),
         t = frames.get(target);
-    const dx = target.x - attacker.x,
-        dz = target.y - attacker.y;
+    const dx = target.x - origin.x,
+        dz = target.y - origin.y;
     const d = M.max(0.0001, M.hypot(dx, dz));
     const impulse = speed / (1 / t.mass + 1 / a.mass);
     const ix = (dx / d) * impulse,

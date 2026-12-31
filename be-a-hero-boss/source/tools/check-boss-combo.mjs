@@ -1,76 +1,314 @@
 import assert from 'node:assert/strict';
 import { createBattle, equip, stepBattle } from '../src/sim/core.js';
-import { STEP_MS } from '../src/sim/frame.js';
+import { BossPatterns, NORMAL_PATTERNS, SPECIAL_PATTERNS, BURST_MS } from '../src/sim/boss-patterns.js';
+import { STEP_MS, FRAME_BYTES, TRAIL_SIZE, createView, readFrame, writeFrame } from '../src/sim/frame.js';
 import { createPhysics } from '../src/sim/physics.js';
 
-// Start from the same committed charge and vary the player's response.
-// Real contact, dodge duration and movement decide the next opening.
-function clash({ hp = 1800, turn = 1, guard = false, dodge = true, side = 0, offerings = {} } = {}) {
-    const battle = createBattle();
-    const { boss, hero } = battle;
-    const physics = createPhysics();
-    Object.assign(boss, { hp, turn, plan: { pattern: 'rush', forward: 0, side: 0 }, x: 560, y: 230, timerMs: 0 });
-    Object.assign(hero, { x: 560, y: 430 });
-    if (guard) {
-        equip(hero, 0);
-    }
-    battle.offerings = offerings;
-    const sequence = [];
-    let marker, restored, replica;
+// The real authority and physical scene, not a separate mock implementation.
+function runPattern(pattern, evasive = false) {
+    const b = createBattle(),
+        physics = createPhysics(),
+        { boss, hero } = b;
+    Object.assign(boss, { x: 560, y: 300, plan: { pattern, forward: 0, side: 0 }, timerMs: 0 });
+    Object.assign(hero, { x: 560, y: pattern === 'donut' ? 565 : pattern === 'rush' ? 510 : 410 });
+    let release = false,
+        marker,
+        clone,
+        replica,
+        checks = 0,
+        hadHazard = false;
     try {
-        for (let tick = 0; tick < 140; tick++) {
-            const input = {
-                aimX: boss.x,
-                aimY: boss.y,
-                parryPressed: guard && tick === 21,
-                dodge: !guard && dodge && (tick === 21 || tick === 35),
-                moveY: dodge && !guard && tick === 21 ? -1 : 0,
-                moveX: tick === 35 ? side : 0,
-            };
-            stepBattle(battle, input, STEP_MS, physics);
-            if (replica) {
-                stepBattle(restored, input, STEP_MS, replica);
-                assert.deepEqual(restored, battle, 'rollback during a linked attack at tick ' + tick);
+        for (let i = 0; i < 150 && b.status === 'fighting'; i++) {
+            const input = { aimX: boss.x, aimY: boss.y };
+            if (evasive && boss.state === 'windup' && boss.timerMs <= 450) {
+                if (pattern === 'donut') {
+                    input.moveY = -1;
+                } else if (['slam', 'beam', 'marks'].includes(pattern)) {
+                    input.moveY = 1;
+                } else {
+                    input.moveX = 1;
+                }
+                input.dodge = boss.timerMs <= 300 && !hero.dodgeCooldownMs;
             }
-            if (battle.events.some((e) => e.type === 'warning')) {
-                assert.equal(boss.state, 'windup');
-                assert.equal(boss.turn, turn + 1, 'one decision per opening');
-                if (!boss.second) {
-                    assert.ok(boss.durationMs >= 650, 'each link has its own reaction window');
-                }
-                sequence.push(boss.pattern);
-                marker = [boss.originX, boss.originY, boss.targetX, boss.targetY, boss.angle];
-                if (sequence.length === 2) {
-                    restored = structuredClone(battle);
-                    replica = createPhysics(physics.save());
-                }
+            stepBattle(b, input, STEP_MS, physics);
+            if (replica) {
+                stepBattle(clone, input, STEP_MS, replica);
+                assert.deepEqual(clone, b, pattern + ' diverged at tick ' + i);
+                checks++;
+            }
+            if (b.events.some((e) => e.type === 'warning')) {
+                assert.equal(boss.pattern, pattern);
+                assert.ok(boss.durationMs >= 650);
+                marker = [
+                    boss.originX,
+                    boss.originY,
+                    boss.targetX,
+                    boss.targetY,
+                    boss.angle,
+                    boss.patternGap,
+                    boss.patternDirection,
+                ];
+                boss.normalCooldownMs = boss.specialCooldownMs = 10000;
+                // Clone after the fixture's explicit cooldown lock, during the warning.
+                clone = structuredClone(b);
+                replica = createPhysics(physics.save());
             }
             if (boss.state === 'windup') {
-                assert.deepEqual([boss.originX, boss.originY, boss.targetX, boss.targetY, boss.angle], marker);
+                assert.deepEqual(
+                    [
+                        boss.originX,
+                        boss.originY,
+                        boss.targetX,
+                        boss.targetY,
+                        boss.angle,
+                        boss.patternGap,
+                        boss.patternDirection,
+                    ],
+                    marker,
+                );
             }
-            if (boss.state === 'recovery') {
-                assert.equal(boss.combo, 0);
-                assert.ok(boss.timerMs >= 650, 'counterattack window');
-                return { sequence, hp: hero.hp, parried: boss.parried };
+            if (b.events.some((e) => e.type === 'release')) {
+                release = true;
+            }
+            if (b.hazards.length) {
+                hadHazard = true;
+                const bytes = new Uint8Array(FRAME_BYTES),
+                    view = createView();
+                writeFrame(bytes, {
+                    sequence: i,
+                    sampleTimeMs: i * STEP_MS,
+                    state: 'playing',
+                    stateTimeMs: 0,
+                    hitStopMs: 0,
+                    battle: b,
+                    trail: new Float64Array(TRAIL_SIZE),
+                });
+                readFrame(bytes, view);
+                assert.equal(view.boss.pattern, boss.pattern);
+                assert.equal(view.hazards.length, b.hazards.length);
+                assert.deepEqual(
+                    view.hazards.map((h) => [h.type, h.x, h.y, h.radius]),
+                    b.hazards.map((h) => [h.type, h.x, h.y, h.radius]),
+                );
+            }
+            if (release && boss.state === 'idle' && !b.hazards.length) {
+                break;
             }
         }
-        assert.fail('endless boss combo');
+        assert.ok(release, pattern + ' never released');
+        assert.ok(checks > 5, pattern + ' replay too short');
+        if (['volley', 'wave', 'wall'].includes(pattern)) {
+            assert.ok(hadHazard, pattern + ' did not create persistent hazard');
+        }
+        return { hp: hero.hp, checks };
     } finally {
         replica?.free();
         physics.free();
     }
 }
+const stationary = {};
+for (const pattern of [...NORMAL_PATTERNS, ...SPECIAL_PATTERNS]) {
+    stationary[pattern] = runPattern(pattern);
+}
+for (const pattern of [
+    'jab',
+    'cleave',
+    'rush',
+    'smash',
+    'cross',
+    'slam',
+    'donut',
+    'double',
+    'beam',
+    'marks',
+    'volley',
+    'wave',
+]) {
+    assert.ok(stationary[pattern].hp < 100, pattern + ' missed its stationary target');
+}
+for (const pattern of ['jab', 'rush', 'donut', 'smash', 'marks']) {
+    const safe = runPattern(pattern, true);
+    assert.ok(safe.hp > stationary[pattern].hp, pattern + ' response must change the outcome');
+}
+const b = createBattle(),
+    phy = createPhysics();
+try {
+    const { boss, hero } = b;
+    hero.hp = hero.maxHp = 10000; // Coverage fixture only; ordinary matches retain 100 HP.
+    hero.invulnerableMs = 100000;
+    const starts = [],
+        specials = [];
+    for (let i = 0; i < 1600 && specials.length < SPECIAL_PATTERNS.length; i++) {
+        const d = Math.hypot(boss.x - hero.x, boss.y - hero.y);
+        stepBattle(
+            b,
+            { moveX: d > 100 ? boss.x - hero.x : 0, moveY: d > 100 ? boss.y - hero.y : 0, aimX: boss.x, aimY: boss.y },
+            STEP_MS,
+            phy,
+        );
+        if (b.events.some((e) => e.type === 'warning')) {
+            starts.push([b.timeMs, boss.pattern]);
+            if (SPECIAL_PATTERNS.includes(boss.pattern)) {
+                specials.push(boss.pattern);
+            }
+        }
+    }
+    assert.deepEqual([...specials].sort(), [...SPECIAL_PATTERNS].sort(), 'every special exactly once per shuffled bag');
+    assert.ok(starts.some(([, p]) => NORMAL_PATTERNS.includes(p)));
+    const normal = starts.filter(([, p]) => NORMAL_PATTERNS.includes(p));
+    for (let i = 1; i < normal.length; i++) {
+        assert.ok(normal[i][0] - normal[i - 1][0] >= 1350);
+    }
+} finally {
+    phy.free();
+}
 
-assert.deepEqual(clash({ dodge: false }), { sequence: ['rush'], hp: 60, parried: false });
-assert.deepEqual(clash({ guard: true }), { sequence: ['rush'], hp: 100, parried: true });
-assert.deepEqual(clash({ hp: 6500, turn: 0 }).sequence, ['rush']);
-assert.deepEqual(clash({ hp: 6500 }).sequence, ['rush', 'cleave']);
-assert.deepEqual(clash({ hp: 4500 }).sequence, ['rush', 'cleave']);
-assert.deepEqual(clash().sequence, ['rush', 'cleave', 'smash']);
-assert.deepEqual(clash({ side: 1 }).sequence, ['rush', 'cleave', 'wave']);
-assert.deepEqual(clash({ side: -1 }).sequence, ['rush', 'cleave', 'wave']);
-assert.deepEqual(clash({ offerings: { normal: 'greatsword' } }).sequence, ['rush', 'cleave', 'cleave']);
-assert.deepEqual(clash({ hp: 4500, offerings: { normal: 'greatsword' } }).sequence, ['rush']);
+// A newly selected pattern is a public committed geometry; no future input is used.
+const wall = BossPatterns.wallSegments(0, 0, 0, 220);
+assert.equal(wall.length, 2);
+assert.ok(wall[0][1].y < 408 && wall[1][0].y > 408);
+const test = createBattle(),
+    phys = createPhysics();
+equip(test.hero, 0);
+Object.assign(test.boss, { x: 560, y: 300, poise: 1, timerMs: 10000 });
+Object.assign(test.hero, { x: 560, y: 393 });
+let broke = false,
+    burst = false,
+    normalDamage = 0;
+try {
+    for (let i = 0; i < 80; i++) {
+        stepBattle(test, { aimX: test.boss.x, aimY: test.boss.y, attackPressed: i % 5 === 0 }, STEP_MS, phys);
+        for (const e of test.events) {
+            if (e.type === 'hit' && e.poiseBreak) {
+                broke = true;
+                normalDamage = e.damage;
+                assert.equal(test.boss.burstMs, BURST_MS);
+                assert.equal(test.boss.state, 'recovery');
+            } else if (e.type === 'hit' && e.burst) {
+                burst = true;
+                assert.ok(e.damage >= normalDamage);
+                assert.equal(e.damage, test.hero.attack.weapon.damage * 2);
+            }
+        }
+    }
+    assert.ok(broke && burst, 'physical attack must lead to an actual burst hit');
+} finally {
+    phys.free();
+}
+
+// Hit the actual orb by a sword swing or the shield. A differently aimed
+// strike sends it along the chosen direction rather than auto-homing.
+for (const mode of ['attack', 'guard', 'miss']) {
+    const b = createBattle(),
+        phy = createPhysics();
+    equip(b.hero, 0);
+    Object.assign(b.boss, { x: 650, y: 408, timerMs: 10000 });
+    Object.assign(b.hero, { x: 400, y: 408 });
+    b.hazards.push({ type: 'orb', x: 475, y: 408, vx: -460, vy: 0, radius: 18, friendly: 0, lifeMs: 4000 });
+    let reflected = false;
+    try {
+        for (let i = 0; i < 55; i++) {
+            stepBattle(
+                b,
+                {
+                    aimX: b.boss.x,
+                    aimY: mode === 'miss' ? b.boss.y + 240 : b.boss.y,
+                    attackPressed: mode !== 'guard' && i === 0,
+                    parryPressed: mode === 'guard' && i === 1,
+                },
+                STEP_MS,
+                phy,
+            );
+            reflected ||= b.hazards.some((h) => h.friendly);
+            if (!b.hazards.length) {
+                break;
+            }
+        }
+        assert.ok(reflected, mode);
+        assert.equal(b.hero.hp, 100);
+        assert.equal(b.boss.hp, mode === 'miss' ? 7200 : 7080);
+    } finally {
+        phy.free();
+    }
+}
+
+for (const safe of [true, false]) {
+    const b = createBattle(),
+        phy = createPhysics();
+    Object.assign(b.boss, { x: 560, y: 150, timerMs: 10000 });
+    Object.assign(b.hero, { x: 560, y: safe ? 408 : 560 });
+    b.hazards.push({
+        type: 'wall',
+        x: -200,
+        y: 0,
+        axis: 0,
+        direction: 1,
+        gap: 0,
+        width: 220,
+        vx: 500,
+        radius: 20,
+        lifeMs: 2600,
+        hit: false,
+    });
+    try {
+        for (let i = 0; i < 28; i++) {
+            stepBattle(b, {}, STEP_MS, phy);
+        }
+        assert.equal(b.hero.hp, safe ? 100 : 83);
+    } finally {
+        phy.free();
+    }
+}
+{
+    const b = createBattle(),
+        phy = createPhysics();
+    Object.assign(b.boss, { x: 860, y: 408, plan: { pattern: 'rush' }, timerMs: 0 });
+    Object.assign(b.hero, { x: 1035, y: 408 });
+    try {
+        for (let i = 0; i < 60; i++) {
+            stepBattle(b, { aimX: b.boss.x, aimY: b.boss.y, moveY: i > 10 ? 1 : 0, dodge: i === 13 }, STEP_MS, phy);
+            if (b.events.some((e) => e.type === 'hit' && e.source === 'rush')) {
+                break;
+            }
+        }
+        assert.equal(b.boss.hp, 7150);
+        assert.equal(b.hero.hp, 100);
+        assert.equal(b.boss.timerMs, 1050);
+    } finally {
+        phy.free();
+    }
+}
+{
+    const b = createBattle(),
+        phy = createPhysics();
+    equip(b.hero, 0);
+    Object.assign(b.boss, { x: 560, y: 300, plan: { pattern: 'jab' }, timerMs: 0 });
+    Object.assign(b.hero, { x: 560, y: 400 });
+    let struck = false;
+    try {
+        for (let i = 0; i < 20; i++) {
+            stepBattle(
+                b,
+                {
+                    aimX: b.boss.x,
+                    aimY: b.boss.y,
+                    moveX: i >= 8 && i < 13 ? 1 : 0,
+                    moveY: i >= 13 && i < 19 ? -1 : 0,
+                    dodge: i === 8,
+                    attackPressed: i === 13 || i === 14 || i === 15,
+                },
+                STEP_MS,
+                phy,
+            );
+            struck ||= b.events.some((e) => e.type === 'hit' && e.roll);
+        }
+        assert.ok(struck, 'a real roll followed by a weapon contact');
+        assert.equal(b.hero.hp, 100);
+    } finally {
+        phy.free();
+    }
+}
 console.log(
-    'Warden: counter windows, interruption, direction-sensitive finishers, offerings and mid-chain replay passed.',
+    'Guardian patterns: all 13 warnings, active windows and rollback, hazard frame parity, shuffled specials and physical break/burst passed',
+    stationary,
 );

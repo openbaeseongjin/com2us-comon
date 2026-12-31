@@ -1,6 +1,6 @@
 # BE A HERO 개발 인계
 
-**[v0.15.0 플레이](https://openbaeseongjin.github.io/com2us-comon/) · [조작법](../../README.md) · [개발 환경](../../source/README.md) · [남은 작업](todo.md)**
+**[v0.17.0 플레이](https://openbaeseongjin.github.io/com2us-comon/) · [조작법](../../README.md) · [개발 환경](../../source/README.md) · [남은 작업](todo.md)**
 
 사람 한 명부터 네 명까지 같은 규칙으로 한 판을 끝낼 수 있다. 혼자 시작하면 봇 셋이 합류한다. 팀원 셋이 테스트할 때는 자동 매칭에서 방장이 빈 한 자리를 봇으로 채우거나, 직접 초대에서 **사람 3명 · 봇 1명**을 고른다.
 
@@ -21,7 +21,7 @@
 | Chrome 가로 844×390                                                   | 용사 크기는 유지하고 본체만 2.5배 키웠다. 접근·도약·외곽 이동 1,166프레임에서 두 캐릭터의 머리와 발이 화면 안에 들어왔다. 일부 자세에서 검 끝과 상단 체력 표시가 겹쳤다.   |
 | [마왕 연속 공격 비교](../research/boss-ai/boss-training.md)           | 같은 무기와 시드로 9판씩 비교했다. v0.14.0에서는 후속타 52회 모두 직전 기술을 반복했다. v0.15.0에서는 72회 모두 다른 기술을 썼다. 두 버전 모두 자동 도전자가 9판을 이겼다. |
 
-[성장과 경쟁 118판 비교](../validation/match-balance.md)는 **v0.9.1**에서 측정했다. 당시 비용 변경과 경쟁 용사의 학습 AI는 실험에만 썼다. 지금 본편에는 [마왕의 이동과 공격을 학습한 결과](../research/boss-ai/boss-training.md)가 들어 있다. 현재 버전에서 장비별 승률을 판단하려면 달라진 전투장과 마왕을 상대로 다시 측정해야 한다.
+[성장과 경쟁 118판 비교](../validation/match-balance.md)는 **v0.9.1**에서 측정했다. 당시 비용 변경과 경쟁 용사의 학습 AI는 실험에만 썼다. 현재 본편은 v6 목업을 이식한 [회피·공격·강인도 버스트 규칙](../product/combat.md#마왕이-어떻게-움직일까)을 사용한다. [기존 학습 실험](../research/boss-ai/boss-training.md)은 당시 연구 기록이다. 현재 버전에서 장비별 승률을 판단하려면 달라진 전투장과 마왕을 상대로 다시 측정해야 한다.
 
 ## 변경 후 다시 확인하려면
 
@@ -33,7 +33,7 @@
 | AI의 성장과 북문 입장, 사망 후 다음 도전 | `node tools/check-competition.mjs`                                       |
 | 첫 사망과 공유 재료, 새 판 초기화        | `node tools/check-death-material.mjs`                                    |
 | 헌납과 전리품 분배                       | `npm run check:offerings`, `node tools/check-shadow-loot.mjs`            |
-| 분신 입력 예약과 마왕 후속타             | `node tools/check-shadow-control.mjs`, `node tools/check-boss-combo.mjs` |
+| 분신 입력 예약과 마왕 패턴·버스트        | `node tools/check-shadow-control.mjs`, `node tools/check-boss-combo.mjs` |
 | 공중 콤보 착지와 카메라 구도             | `node tools/check-air-landing.mjs`, `node tools/check-duel-camera.mjs`   |
 
 성장 경로를 비교할 때는 [한 판 완주](../validation/match-balance.md), [전리품](../validation/loot-balance.md), [헌납 조합](../validation/offering-balance.md)별로 측정 조건을 맞춘다. 새 콘텐츠의 판정과 복원은 [사냥터 예제](../../source/tools/fixtures/README.md)를 참고한다.

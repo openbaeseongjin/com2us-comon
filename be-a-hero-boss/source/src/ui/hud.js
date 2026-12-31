@@ -13,16 +13,40 @@ export const PATTERN_NAMES = {
     wave: '충격파',
     smash: '잿불 낙인',
     cross: '십자 베기',
+    jab: '전방 찌르기',
+    slam: '땅울림',
+    volley: '반사탄',
+    wall: '이동 벽',
+    donut: '도넛 충격',
+    double: '앞뒤 2단 베기',
+    beam: '회전 쐐기',
+    marks: '연쇄 폭발',
 };
 const PHASES = ['PHASE I · 잿빛 파수꾼', 'PHASE II · 깨어난 분노', 'PHASE III · 최후의 광란'];
 const LOW_STAMINA = 30;
 const COLORS = { yellow: 'var(--yellow)', red: 'var(--red)', open: 'rgb(168 255 204)', muted: 'var(--muted)' };
+const PATTERN_CUES = {
+    smash: '착지 지점 이탈',
+    wave: '파동 점프',
+    cross: '십자 사이로',
+    slam: '범위 밖으로',
+    volley: '공격으로 반사',
+    wall: '빈 통로로',
+    donut: '안쪽 또는 바깥쪽',
+    double: '앞뒤 연속 회피',
+    beam: '회전 방향 확인',
+    marks: '폭발 순서 확인',
+};
 function cueOf({ boss, hero }) {
+    if (boss.burstMs > 0) {
+        return { text: '강인도 붕괴 · 공격 피해 2배', color: COLORS.open, timing: boss.burstMs / 2100 };
+    }
+
     if (boss.state === 'windup' || boss.state === 'active') {
         const { parryable: PARRYABLE } = BOSS_ATTACKS[boss.pattern];
         const NEXT = boss.state === 'windup' && boss.combo > 0 ? ` · 후속 최대 ${boss.combo}회` : '';
         return {
-            text: `${PARRYABLE ? (hero.weapon === 1 && hero.charging && boss.pattern === 'cleave' ? 'F 버티기' : hero.weapon === UNARMED ? '순간 가드' : hero.weapon ? '구르기' : '패링 가능') : boss.pattern === 'smash' ? '착지 지점 이탈' : '점프로 넘기'} · ${attackLabel(boss) || PATTERN_NAMES[boss.pattern]}${NEXT}`,
+            text: `${boss.pattern === 'volley' ? PATTERN_CUES.volley : PARRYABLE ? (hero.weapon === 1 && hero.charging && boss.pattern === 'cleave' ? 'F 버티기' : hero.weapon === UNARMED ? '순간 가드' : hero.weapon ? '구르기' : '패링 가능') : PATTERN_CUES[boss.pattern] || '위치 회피'} · ${attackLabel(boss) || PATTERN_NAMES[boss.pattern]}${NEXT}`,
             color: PARRYABLE ? COLORS.yellow : COLORS.red,
             timing: boss.state === 'windup' ? 1 - boss.timerMs / boss.durationMs : 0,
         };
@@ -46,6 +70,9 @@ function cueOf({ boss, hero }) {
             color: COLORS.open,
             timing: boss.timerMs / boss.durationMs,
         };
+    }
+    if (hero.rollWindowMs > 0 && !hero.dodgeMs) {
+        return { text: '회피 연계 · 전진 공격', color: COLORS.open, timing: hero.rollWindowMs / 850 };
     }
     const TIRED = hero.stamina < LOW_STAMINA;
     return { text: TIRED ? '기력 부족 · 공격을 멈추고 회복하세요' : '', color: COLORS.muted, timing: 0 };

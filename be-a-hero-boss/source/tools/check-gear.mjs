@@ -1,3 +1,4 @@
+import { BOSS_ATTACKS } from '../src/sim/core.js';
 import assert from 'node:assert/strict';
 import { createSessionHost } from '../src/session/inputs.js';
 import { ITEMS, isEquipped, levelOf, gearStats, UNARMED } from '../src/sim/gear.js';
@@ -277,7 +278,11 @@ try {
     const beforeCleave = game.save();
     game.control('a', cleave);
     game.step();
-    assert.equal(view().battle.hero.hp, 81, 'the helmet reduces a 20 HP cleave to 19 HP');
+    assert.equal(
+        view().battle.hero.hp,
+        100 - Math.round(BOSS_ATTACKS.cleave.damage * 0.97),
+        'armor must reduce the actual cleave damage',
+    );
     game.load(beforeCleave);
     game.control('a', { ...cleave, hero: { ...cleave.hero, hp: 1 } });
     game.step();

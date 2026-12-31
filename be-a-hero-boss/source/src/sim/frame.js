@@ -1,5 +1,6 @@
 // 시뮬레이션과 화면이 주고받는 고정 길이 표본의 형식입니다. 두 쪽이 이 파일 하나만 봅니다.
 import { tickTime } from '../../vendor/gamekit/deterministic.js';
+import { HAZARD_TYPES, HAZARD_LIMIT, HAZARD_VIEW_FIELDS } from './boss-patterns.js';
 
 export const TICK_RATE = 20;
 export const TICK_TIME = tickTime({ tickRate: TICK_RATE });
@@ -11,7 +12,21 @@ export const HIT_STOP_SPEED = 0.1;
 export const GAME_STATES = ['title', 'playing', 'paused', 'dead', 'won'];
 const BATTLE_STATUSES = ['fighting', 'dead', 'won'];
 // The original three indices are retained for existing replays.
-export const PATTERNS = ['cleave', 'rush', 'wave', 'smash', 'cross'];
+export const PATTERNS = [
+    'cleave',
+    'rush',
+    'wave',
+    'smash',
+    'cross',
+    'jab',
+    'slam',
+    'volley',
+    'wall',
+    'donut',
+    'double',
+    'beam',
+    'marks',
+];
 const BOSS_STATES = ['idle', 'windup', 'active', 'recovery'];
 
 /** 부드러운 표시를 위해 최근 몇 틱의 위치를 함께 보냅니다. */
@@ -78,6 +93,7 @@ const HERO_FIELDS = [
     'stamina',
     'angle',
     'dodgeMs',
+    'rollWindowMs',
     'dodgeX',
     'dodgeY',
     'parryMs',
@@ -92,6 +108,10 @@ const BOSS_FIELDS = [
     ...POSE_FIELDS,
     ...IMPULSE_FIELDS,
     'variantId',
+    'patternAxis',
+    'patternDirection',
+    'patternGap',
+    'burstMs',
     'second',
     'shieldMs',
     'shieldCooldownMs',
@@ -118,7 +138,8 @@ const BOSS_FIELDS = [
     'hurtMs',
 ];
 const HEADER = 6;
-const FRAME_LENGTH = HEADER + 5 + HERO_FIELDS.length + 4 + BOSS_FIELDS.length + 3 + TRAIL_SIZE;
+const HAZARDS_SIZE = 1 + HAZARD_LIMIT * (1 + HAZARD_VIEW_FIELDS.length);
+const FRAME_LENGTH = HEADER + 5 + HERO_FIELDS.length + 4 + BOSS_FIELDS.length + 3 + HAZARDS_SIZE + TRAIL_SIZE;
 export const FRAME_BYTES = FRAME_LENGTH * Float64Array.BYTES_PER_ELEMENT;
 
 export function writeFrame(bytes, { sequence, sampleTimeMs, state, stateTimeMs, hitStopMs, battle, trail }) {
@@ -152,6 +173,15 @@ export function writeFrame(bytes, { sequence, sampleTimeMs, state, stateTimeMs, 
     put(BOSS_STATES.indexOf(BOSS.state));
     put(PATTERNS.indexOf(BOSS.pattern));
     put(BOSS.parried ? 1 : 0);
+    const hazards = battle.hazards ?? [];
+    put(hazards.length);
+    for (let slot = 0; slot < HAZARD_LIMIT; slot++) {
+        const hazard = hazards[slot];
+        put(hazard ? HAZARD_TYPES.indexOf(hazard.type) : -1);
+        for (const field of HAZARD_VIEW_FIELDS) {
+            put(hazard?.[field] ?? 0);
+        }
+    }
     for (const VALUE of trail) {
         put(VALUE);
     }
@@ -172,6 +202,7 @@ export function createView() {
         damageDealt: 0,
         hero: { attack: null },
         boss: {},
+        hazards: [],
         trail: new Float64Array(TRAIL_SIZE),
     };
 }
@@ -203,6 +234,21 @@ export function readFrame(bytes, view) {
     BOSS.state = BOSS_STATES[take()];
     BOSS.pattern = PATTERNS[take()];
     BOSS.parried = take() === 1;
+    const count = take();
+    view.hazards.length = 0;
+    for (let slot = 0; slot < HAZARD_LIMIT; slot++) {
+        const type = HAZARD_TYPES[take()];
+        const hazard = { type };
+        for (const field of HAZARD_VIEW_FIELDS) {
+            hazard[field] = take();
+        }
+        if (slot < count) {
+            hazard.sampleX = hazard.x;
+            hazard.sampleY = hazard.y;
+            hazard.sampleRadius = hazard.radius;
+            view.hazards.push(hazard);
+        }
+    }
     view.trail.set(IN.subarray(i, i + view.trail.length));
 }
 
@@ -298,6 +344,12 @@ export function applyTrail(view, sampleTimeMs) {
     ) {
         BOSS.timerMs = mix(9);
         BOSS.waveRadius = mix(10);
+    }
+    const blendHazard = Math.max(0, Math.min(1, (sampleTimeMs - view.sampleTimeMs + STEP_MS) / STEP_MS));
+    for (const hazard of view.hazards) {
+        hazard.x = hazard.prevX + (hazard.sampleX - hazard.prevX) * blendHazard;
+        hazard.y = hazard.prevY + (hazard.sampleY - hazard.prevY) * blendHazard;
+        hazard.radius = hazard.prevRadius + (hazard.sampleRadius - hazard.prevRadius) * blendHazard;
     }
     if (HERO.dodgeMs > 0 && T[from + 13] >= T[TO + 13]) {
         HERO.dodgeMs = mix(13);
