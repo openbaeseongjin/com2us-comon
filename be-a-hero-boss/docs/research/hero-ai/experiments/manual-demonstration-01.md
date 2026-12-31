@@ -73,3 +73,18 @@ local-2의 동일 경기를 804틱까지 계속 직접 조작했다. 76틱 보�
 local-2 동일 경기의 1,279틱 연장 기록. 995틱 무장 보스 재입장, 1046틱 첫 피해 17, 돌진/낙인에 40씩 피격, 1174틱 십자 베기 release 이후 추가 체력 피해 없이 생존, 1223틱 피해 53, 1239틱 피해 98, 1247틱 실제 parry 이벤트, 강인도 붕괴 후 연계. 7회 boss hit 총 263, 보스 HP 96.3%, 자기 HP 20/100. **보스 승리 아님**. 성공한 점프/패링/다운 공격 구간 후보와 실패 패턴을 분리해야 한다. 정상 속도 exact replay 1,279/1,279, 458 직접 입력 패킷, SHA256 `bcbe4cf451cea34c6297f80d45985ed490afd30a7c9b6944e52c33f25fce6707`.
 
 Raw field 입력 후보 구성: local-1 204개 중 이동 21개, 공격 edge 31, guard edge 10 (heavyHeld 10); local-2 31개 중 이동 5개, 공격 edge 11. 두 경기에는 field dodge/jump/heavyPressed positive label이 없다. 전체 버튼을 일괄 BC하면 대부분 false가 되므로 label support별 gate와 단순 class prior 비교가 필요하다. 직접 보스 대응 데이터는 별도 phase이며 field 성공 label과 합치지 않는다.
+
+### 초기 모방학습 가능성: 별도 raw-control neural probe
+
+실제 V4 study 모델 g000012는 structured-only (CNN 미사용) 체크포인트다. 기존 JS inference의 GRU128을 *동결*한 상태로 전체 관측 시퀀스를 순서대로 통과시킨 후, 실제 성공한 사냥 구간에서 single-input 204개(local-1 train), 31개(local-2 held-out)를 추출했다. 128→16(tanh)→12 head, 50회 고정 full-batch Adam, train-only scaling/support. 미관측/복수 패킷은 정답으로 사용하지 않고, 실제 label 양·음이 각각 5개 미만인 버튼도 손실에서 제외한다. 방향 벡터는 이동한 경우만, 조준은 sin/cos로 학습한다. 이 실험은 조건부 조작 표현 가능성 확인이며, 패킷 발생 결정이나 온라인 적용/자기대전 actor 경로는 아직 구현하지 않는다.
+
+| held-out, 동일 31개 | train prior | 일반 BC probe | class-balanced BC probe |
+| --- | ---: | ---: | ---: |
+| heading 평균 각도 오차 (°) | 54.86 | 11.36 | 15.51 |
+| attack average precision | .355 | .590 | .677 |
+| attack recall | 0 | 0 | .727 |
+| attack false positive rate | 0 | 0 | .350 |
+| moving recall | 0 | 0 | 1.000 |
+| moving false positive rate | 0 | 0 | 1.000 |
+
+일반 학습의 공격 확률은 순위를 일부 학습했지만 threshold .5에서 실제 선택이 0이다. class-balanced는 공격 11개 중 8개 탐지, 비공격 20개 중 7개 오탐, 이동은 모든 샘플을 이동으로 분류하여 실패했다. validation에 field guard/heavyHeld 양성 0개이므로 해당 능력의 recall은 측정 불가하다. 특히 단 두 경기로 범용성 또는 플레이 능력을 주장할 수 없다. 더 다양한 성공 시연과 충분한 실제 양·음 행동, 동일 seed 평가가 필요하다. 원본·embedding·probe params/report는 개인 PC에 보존했으며 런타임에는 미반영이다.
