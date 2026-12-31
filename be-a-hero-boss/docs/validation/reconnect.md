@@ -32,4 +32,6 @@ Comon의 0.87.3 후보(rollback.js sha256 `ca716c7f87bc7ee422c469bbdbb506331541a
 
 0.87.4 후보 rollback SHA `e4decb799c74a05be01ce2c1b9347c2ab597729738e640d5ee5754878f2e728a` 검수: 4인 2+2 양쪽 실제 sim tick·confirmed·event 동결, 3인 재연결 확정157 동일 hash; 2인+봇2 영구 분리는 기존 15초 이전 무효 없음, 이후 양쪽 무효·tick/event/confirmed 변화0. D가 없고 B가 새 replica로 한 연결부터 돌아오는 4인중 3인 복귀는 확정405/epoch4/동일 hash, 이전 입력0. 기존 host/guest replica 복귀, 지연 패킷·호스트 이전·stale host 회귀, 로컬 100배치 명령 보존도 통과. 후보 SDK real RoomSession 테스트에서 4→2 commit 경쟁의 새 명령 거부와 회복 후 정상 명령 exact-once를 재현했다. 공식 pin 및 최종 UI 확인 전 개발 브랜치에만 보존한다.
 
+공식 GameKit v0.87.4 [main 및 dist](https://github.com/byh-playground/bloom-gamekit/actions/runs/52930071499)는 모두 통과했다. 공식 16개 파일을 다시 고정한 결과 0.87.3과 달라진 파일은 rollback.js 하나뿐이며, 위 검수 후보 SHA와 동일하다. `build`, `build:single`, `check:release`를 통과한 Comon 0.16.0·7c6dd85cc1c9를 PR #55에 고정한다. 새 build의 실제 UI 재접속 검수는 개인 PC 사용량이 낮을 때 수행한다.
+
 [기술 구조](../architecture/peer-sync.md) · [남은 검증](../management/todo.md).
