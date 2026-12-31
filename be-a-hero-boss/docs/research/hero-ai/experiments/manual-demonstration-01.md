@@ -122,3 +122,29 @@ local-3 방향 변경 14개만 따로 보면 현재 각도 유지 46.08°, 모�
 - 장착된 영혼석/무기, 미장착 제작, 나중 장착, 경쟁자 제작, 중복/재장착, 사망 전 미장착 제작 소실, 사망 후 재제작, 맨손 승리 Node fixture 통과.
 - 실제 같은 seed/동일 frozen g000012 일반 race 800틱, v1/v2 모든 non-auxiliary step 데이터 800/800 및 결과 정확 일치, illegal=0. 해당 두 run은 own hunt hit/kill/pickup/forge 모두 0, 양쪽 보상 [0,0]. 동작 변경 없음만 확인되었고 개선 증거는 아니다.
 - 두 objective의 rollout은 구분하고 learner에서 혼합을 거부하며 기존 checkpoint 호환성은 소스 rules fingerprint로 보호한다. 이전 Colab CPU smoke는 v1 구조 검증이며 이번 variant에 대한 PyTorch 재개 실증은 아직 하지 않았다.
+
+### 실제 입력 타이밍과 목표 단위 모방학습 (2026-12-31)
+
+`manual-control-embedding.mjs --all-field` 및 `manual_timing_probe.py`로 패킷 개수를 실제 행동 개수와 혼동하지 않도록 수정했다. 권위 시뮬레이션은 마지막 held packet을 적용하고 동일 틱 edge를 OR하며, 패킷이 없는 동안 held 상태는 10틱 timeout까지 지속한다. 세 독립 기록의 field 연속 pre/post 1,994틱을 검사해 전부 일치했다. 세 own kill field 구간 1,051틱 중 무패킷 587틱(그중 이동 지속 127틱), 복수 패킷 47틱, timeout 0틱. 이동 시작/정지 각각 21, 이동 방향 변경 32, 조준 변경 8, heavy hold 시작/정지 각각 24, 공격 edge 97, heavy edge 24, parry 13(한 경기만), jump 1/dodge 2(한 경기만).
+
+1경기씩 통째로 제외하여 fixed 50 epochs 비교: 동결 GRU, self feature, 두 입력의 결합을 각각 일반/Balanced BC로 비교했다. 일반 공격 recall은 3경기 전부 0. Balanced GRU의 공격 AP는 .099/.452/.305 (각 prior .061/.172/.124), recall .829/.727/.784이나 FPR .638/.396/.362로 높다. self feature 또는 결합도 일관된 개선이 없었다. 타이밍 head는 온라인 학습 후보로 승격하지 않는다.
+
+별도 `manual-goal-evidence.mjs`는 실제 접근·획득·제작 결과 또는 공격 시작 이후 직접 준 피해를 기준으로 당시 합법·가시 후보의 intent/target에만 부분 label을 부여한다. 버퍼만으로 시작된 공격, 이전/새 공격이 교차하는 틱의 hit, 복수 피격 대상, 불법 또는 미가시 후보는 제외한다. 서로 다른 목적으로 모호한 경우 intent 또는 target mask를 제한한다. 하위 행동(방향, 스킬, 지속, variant) label은 전부 false. 실제 raw 단위의 유일한 동일 macro라고 주장하지 않는다. local-1/2의 804-prefix/3에서 19/8/22 labels (성공 공격 시작 15/4/18), 총 49개. 고립된 실제 경기에서 얻은 evidence이며 fixture는 학습에 미사용.
+
+`manual-goal-bc.mjs`로 기존 실제 FP32 ContentPolicy의 intent와 targetQuery 6,321개 파라미터만 학습(encoder와 나머지 actor head 동결); 실제 후보 tuple 및 frozen hidden을 사용하고 원본 ContentPolicy 점수 parity를 1e-7 미만으로 확인했다. local-1/2 train 27개, 독립 local-3 holdout 22개, intent-balanced 35epochs 고정. 훈련 intent 11/27→27/27, conditional target 17/23→22/23, joint 7/23→22/23. holdout intent 7/22→7/22, conditional target 18/19→18/19, joint 6/19→4/19로 일반화에 실패했다. Candidate SHA256 `f240c24e1e6610601a6bac70dbe84e90ac1e5661d505c4a8a9cd1fd149c43ba6`, 실전 반영 대상 아님.
+
+같은 seed와 seat, 동일 초기 해시, 동일 게임 규칙·상대 3개 production bot, 최대 5,200틱 종료 조건의 일반 race 4쌍 (seeds 17401–17404, seats 0–3, 보조 목적·학습 없이 고정 모델):
+
+| 지표 | 기존 체크포인트 | 부분 목표 BC |
+| --- | ---: | ---: |
+| 실제 승리 | 0/4 | 0/4 |
+| own kill | 1 | 0 |
+| own hunt hit | 52 | 61 |
+| own hunt damage | 1015 | 1203 |
+| pickup | 4 | 2 |
+| forge | 0 | 0 |
+| boss damage | 167 | 133 |
+| illegal action | 0 | 0 |
+| 누적 episode ticks | 11222 | 8522 |
+
+대전 종료 시점은 각 경기의 정상 승리 조건으로 다르므로 누적 건수를 동일 tick budget 효율로 해석하지 않는다. 각 seed/seat의 full race matched pair에서 승리 개선 없이 성장 성과도 줄었다. **학습 후보 NO-GO**, 본편·공개 main·배포 불변. 다음 검증은 동일 계열 공격 반복으로 label 수만 늘리지 말고 독립 시연에서 목표 선택 이유와 이동→공격→회수→제작→보스의 실제 성공 전환을 더 다양하게 확보하는 데 집중해야 한다. 긴 자기대전 시작 전 실제 독립 경기에서의 자기 성장과 승리 개선을 재검증한다.
