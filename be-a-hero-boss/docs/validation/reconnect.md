@@ -40,4 +40,13 @@ Comon의 0.87.3 후보(rollback.js sha256 `ca716c7f87bc7ee422c469bbdbb506331541a
 
 GameKit v0.87.5 공식 [main 및 dist](https://github.com/byh-playground/bloom-gamekit/actions/runs/52942189712)가 통과했다. 16개 파일 공식 pin을 검증했고 0.87.4에서 달라진 파일은 rollback.js 하나이며 SHA256 `9bb9c6ddaba173e261050e0e4d312d892e0d627162efe2b7d3fea89b7eb3e894`이다. Comon 0.16.0·a4142ab202ef build 및 단일 HTML 배포물 검수 완료. 실제 최종 UI 재검수 전까지 공개하지 않는다.
 
+최종 공식 빌드 0.16.0·a4142ab202ef / GameKit 0.87.5로 동일 실제 브라우저 UI 검수를 재실행해 모두 통과했다. 다른 두 브라우저는 실제 shared Worker 및 로컬 WebRTC를 사용하며 자동 전투 규칙은 수정하지 않았다.
+
+| 복귀 경로         | 이전 확정 tick | 남은 참가자 관측 하한 | 복귀 확정 tick | epoch / active | D 입력 후 확인                                         | 오류 |
+| ----------------- | -------------: | --------------------: | -------------: | -------------- | ------------------------------------------------------ | ---: |
+| 원래 호스트 seat1 |            222 |                   741 |            751 | 3 / 3          | 실제 이동113.15, 확정758                               |    0 |
+| 일반 참가자 seat3 |            204 |                   652 |            664 | 4 / 3          | authoritative 이동 입력 인정, 실제 이동174.26, 확정687 |    0 |
+
+두 경우 동일 signer·원래 seat·match ID를 유지했고 복귀 이후 동료가 같은 epoch로 running했다. 일반 참가자 테스트에서는 남은 두 참가자가 epoch2에서 epoch3으로 먼저 넘어간 뒤 복귀했다. 이전 0.87.4에서 반복 epoch 정체가 한 차례 있었으나, 0.87.5 변경 후 두 진단과 두 공식 UI 검수에서는 재현되지 않았다. 실기기 4명·실제 서로 다른 네트워크·모바일 입력/최종 유예 시간 검수는 [후속 작업](../management/todo.md)으로 남긴다.
+
 [기술 구조](../architecture/peer-sync.md) · [남은 검증](../management/todo.md).
