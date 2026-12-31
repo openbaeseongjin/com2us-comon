@@ -36,4 +36,6 @@ Comon의 0.87.3 후보(rollback.js sha256 `ca716c7f87bc7ee422c469bbdbb506331541a
 
 12월 31일 18:32 이후 개인 PC의 공식 v0.87.4 build7c6dd85cc1c9 실제 UI: 원래 호스트 동일 seat1·signer·match, 확정208→복귀681(남은 참가자 확정672 이상), epoch3 원래 3명 active, 이동174.32 world units 및 field input 인정, 확정696, 오류0. 그러나 일반 참가자 seat2는 구 epoch로 복귀하면서 `availability decision certificate`로 종료했다. GameKit [#438](https://github.com/byh-playground/bloom-gamekit/pull/438)에서 동일한 실제 RoomSession 회차의 참가자 투표를 가지고도 로컬 anchor가 달라 서로 다른 donor 및 인증 증거를 선택하는 결함을 재현하고 수정한다. 격리된 실제 UI 진단 후보에서 일반 참가자 확정198→659(다른 참가자 확정651 이상), epoch3 3명, D 입력 인정 및 이동150.38, 확정684, 오류0. 별도 공식 0.87.4 진단 실행에서는 epoch3 이후 계속 재동기화되어 tick597에서 증가하지 않고 epoch31까지 반복한 사례도 기록되었으므로, 후보의 한 번 통과만으로 최종 성공을 선언하지 않는다.
 
+두 번째 인증 수정 후보의 실 UI 진단에서는 새 참가자의 저장 epoch1과 남은 참가자들의 실제 auto-transfer epoch3이 겹치는 경우도 재현했다. seat3 동일 signer·경기, 확정194→680(다른 참가자 floor670), epoch4 active3, 입력 인정·153.76 이동·확정697, 오류0. 이전 반복 epoch 정체는 두 후보 진단에서 다시 나타나지 않았으며, 그 원인을 인증 수정으로 단정하지 않는다.
+
 [기술 구조](../architecture/peer-sync.md) · [남은 검증](../management/todo.md).
