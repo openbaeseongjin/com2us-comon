@@ -57,6 +57,53 @@ def inspect(rows, id):
     return {'guardEdges':edges,'guardSuccesses':successes,'unmatchedGuardedHits':unmatched,'shadowEncounters':shadow}
 
 
+def castle_inspect(rows, id):
+    """Only direct button activation in our challenge, matched to authority outcomes.
+
+    Wave airClear can also occur after a knockdown. A jump positive therefore
+    requires a still-airborne hero and no intervening damage since that edge.
+    A missed area without a committed evade event is not labeled a dodge success.
+    """
+    guard_edges, guarded, unmatched, jump_edges, air_clear, ignored_air, impacts = [], [], [], [], [], [], []
+    guard=None; jump=None
+    for r,nxt in zip(rows,rows[1:]):
+        p,q=player(r,id),player(nxt,id); tick=r['tick']
+        a_view,b_view=r['observation'],nxt['observation']; challenge=a_view.get('challenge') or {}
+        if (p['place']!='castle' or q['place']!='castle' or challenge.get('playerId')!=id
+            or (b_view.get('challenge') or {}).get('id')!=challenge.get('id')):
+            guard=None; jump=None; continue
+        a,b=a_view['arena']['hero'],b_view['arena']['hero']
+        edge=lambda key:any(ac['type']=='input' and ac['value'].get(key) is True for ac in r['humanActions'])
+        events=[e for batch in r['rawEvents'] if batch['type']=='battle' for e in batch.get('events',[])]
+        if edge('parryPressed'):
+            direct=b['parryMs']>a['parryMs'] and not a['parryMs']
+            guard_edges.append({'tick':tick,'activated':direct})
+            guard=tick if direct else None
+        elif b['parryMs']>a['parryMs']:
+            guard=None
+        if edge('jump'):
+            direct=not a['air'] and b['air']>0 and any(e['type']=='jump' for e in events)
+            jump_edges.append({'tick':tick,'activated':direct})
+            jump=tick if direct else None
+        if any(e['type']=='hurt' and e.get('damage',0)>0 for e in events):
+            jump=None
+        for e in events:
+            if e['type']=='hurt' and e.get('guarded'):
+                info={'outcomeTick':tick,'damage':e['damage'],'source':e['source']}
+                if guard is not None and a['parryMs']>0 and not b['parryMs'] and b['parryFlashMs']>0:
+                    guarded.append({'decisionTick':guard,**info});guard=None
+                else:unmatched.append(info)
+            elif e['type']=='airClear':
+                if jump is not None and a['air']>0 and b['air']>0 and b['hp']==a['hp']:
+                    air_clear.append({'decisionTick':jump,'outcomeTick':tick});jump=None
+                else:ignored_air.append({'outcomeTick':tick})
+            elif e['type']=='hit' and e.get('poiseBreak') and b_view['arena']['damageDealt']>a_view['arena']['damageDealt']:
+                impacts.append({'tick':tick,'damage':e['damage']})
+        if not b['parryMs']:guard=None
+        if not b['air']:jump=None
+    return {'guardEdges':guard_edges,'guardSuccesses':guarded,'unmatchedGuardedHits':unmatched,
+            'jumpEdges':jump_edges,'jumpSuccesses':air_clear,'unmatchedAirClears':ignored_air,'bossPoiseBreaks':impacts}
+
 def replay_audit(path, certificate):
     data=path.read_bytes(); cert=json.loads(certificate.read_bytes()); raw=[json.loads(x) for x in data.splitlines()]
     header,footer=raw[0],raw[-1]; rows=raw[1:-1]
@@ -69,7 +116,8 @@ def replay_audit(path, certificate):
     if any(row['tick']!=i or row['observation']['tick']!=i-1 for i,row in enumerate(rows,1)):
         raise ValueError('Bad tick sequence')
     return {'matchId':header['matchId'],'seed':header['seed'],'ticks':len(rows),'rawSha256':cert['rawSha256'],
-            'verifierCommit':cert['verifierCommit'],**inspect(rows,header['localId'])}
+            'verifierCommit':cert['verifierCommit'],**inspect(rows,header['localId']),
+            'castleDefense':castle_inspect(rows,header['localId'])}
 
 
 def main():

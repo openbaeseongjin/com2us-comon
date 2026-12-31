@@ -63,7 +63,8 @@ def episode(path, cert, projection, goals, audit, defense, model_hash):
             'files':{k:{'name':p.name,'sha256':sha(p)} for k,p in [('raw',path),('certificate',cert),('projection',projection),('goals',goals),('growthAudit',audit)]},
             'terminal':outcome,'phaseSpans':phase_spans(rows),'growth':a['alternate']['totals'][0],
             'bossProgress':a['alternate']['totals'][1],'metrics':a['metrics'],'ownAndRivalProvenance':a['sameLifeProvenance'],
-            'goalLabels':labels,'guardSuccesses':d['guardSuccesses'],'shadowEncounters':d['shadowEncounters']}
+            'goalLabels':labels,'guardSuccesses':d['guardSuccesses'],'shadowEncounters':d['shadowEncounters'],
+            'castleDefense':d.get('castleDefense',{})}
 
 
 def main():
