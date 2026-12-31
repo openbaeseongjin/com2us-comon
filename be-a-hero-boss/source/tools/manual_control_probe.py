@@ -25,7 +25,7 @@ def sha(path):
 
 class Corpus:
     @staticmethod
-    def read(projection, embedding, certificate, model_hash):
+    def read(projection, embedding, certificate, model_hash, self_feature_ids):
         rows, info = read_episode(projection, model_hash, "segment")
         cert = json.loads(certificate.read_bytes())
         if not verify_replay(info, cert) or not info["ownKillPickupForgeChain"]:
@@ -42,7 +42,8 @@ class Corpus:
         if set(by_tick) != expected or len(by_tick) != len(features["rows"]):
             raise ValueError("Incomplete or duplicate embedding")
         selected = field_success_ticks(rows)
-        x, y, mask = [], [], []
+        heading_cos, heading_sin = [self_feature_ids.index(k) for k in ("headingCos", "headingSin")]
+        x, y, mask, current = [], [], [], []
         for r in rows:
             if r["tick"] not in selected or r["tick"] not in by_tick:
                 continue
@@ -53,12 +54,20 @@ class Corpus:
             y.append([moving, *move, *heading, *packet["buttons"]])
             mask.append([True, moving > 0, moving > 0, packet["headingPresent"], packet["headingPresent"], *([True] * 7)])
             x.append(by_tick[r["tick"]])
+            # Game heading is atan2(target.x-h.x, h.y-target.y), with
+            # world actor angle = heading - pi/2. This is a diagnostic
+            # copy-current baseline, not a prescribed runtime action.
+            own = r["observation"]["self"]
+            current.append([own[heading_cos], -own[heading_sin]])
         x, y, mask = np.asarray(x), np.asarray(y), np.asarray(mask, dtype=bool)
         if (x.ndim != 2 or y.shape != (len(x), len(NAMES)) or mask.shape != y.shape
                 or not np.isfinite(x).all() or not np.isfinite(y).all()
                 or np.any(np.abs(y[:, 1:5]) > 1.00001)):
             raise ValueError("Invalid control targets")
-        return x, y, mask, info
+        current = np.asarray(current)
+        if current.shape != (len(x), 2) or not np.isfinite(current).all():
+            raise ValueError("Invalid current orientation")
+        return x, y, mask, current, info
 
     @staticmethod
     def compatible(a, b):
@@ -181,14 +190,32 @@ def main():
     parser.add_argument("--report", type=Path, required=True)
     args = parser.parse_args()
     model_hash = sha(args.model)
-    x, y, mask, train = Corpus.read(*args.train, model_hash)
-    xv, yv, mv, valid = Corpus.read(*args.validation, model_hash)
+    feature_ids = json.loads(args.model.read_bytes())["policy"]["selfFeatureIds"]
+    x, y, mask, current, train = Corpus.read(*args.train, model_hash, feature_ids)
+    xv, yv, mv, current_v, valid = Corpus.read(*args.validation, model_hash, feature_ids)
     Corpus.compatible(train, valid)
     probe = Probe(x, y, mask)
     pre = probe.evaluate(xv, yv, mv)
     probe.fit(x, y)
     balanced = Probe(x, y, mask, class_balanced=True)
     balanced.fit(x, y)
+    # A constant training prior is too weak for a control that often just
+    # retains the last orientation. Measure a causal observable baseline and
+    # the actual heading-change subset, without future features.
+    def heading_check(prediction, target, mask, previous):
+        actual = target[:, 3:5]
+        support = mask[:, 3:5].all(1) & (np.linalg.norm(previous, axis=1) > 0.9)
+        def error(p):
+            cos = (p*actual).sum(1)/np.maximum(np.linalg.norm(p, axis=1)*np.linalg.norm(actual, axis=1),1e-9)
+            return np.degrees(np.arccos(np.clip(cos,-1,1)))
+        copy_error = error(previous)
+        predicted_error = error(prediction[:,3:5])
+        turns = support & (copy_error > 15)
+        return {"n": int(support.sum()), "turnsOver15": int(turns.sum()),
+                "copyCurrentDeg": float(copy_error[support].mean()) if support.any() else None,
+                "probeDeg": float(predicted_error[support].mean()) if support.any() else None,
+                "copyCurrentTurnDeg": float(copy_error[turns].mean()) if turns.any() else None,
+                "probeTurnDeg": float(predicted_error[turns].mean()) if turns.any() else None}
     report = {
         "schema": "bearo-raw-control-probe-v1",
         "modelSha256": model_hash,
@@ -198,6 +225,10 @@ def main():
         "trainPositive": {NAMES[j]: int(y[:, j].sum()) for j in BINARY},
         "supported": {n: bool(s) for n, s in zip(NAMES, probe.support)},
         "epochs": 50, "preValidation": pre,
+        "headingControlBaseline": {
+            "train": heading_check(probe.forward(x)[2], y, mask, current),
+            "validation": heading_check(probe.forward(xv)[2], yv, mv, current_v),
+        },
         "postTrain": probe.evaluate(x, y, mask),
         "postValidation": probe.evaluate(xv, yv, mv),
         "classBalancedAblation": {"postTrain": balanced.evaluate(x, y, mask),

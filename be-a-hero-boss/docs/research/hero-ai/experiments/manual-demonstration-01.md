@@ -88,3 +88,21 @@ Raw field 입력 후보 구성: local-1 204개 중 이동 21개, 공격 edge 31,
 | moving false positive rate | 0 | 0 | 1.000 |
 
 일반 학습의 공격 확률은 순위를 일부 학습했지만 threshold .5에서 실제 선택이 0이다. class-balanced는 공격 11개 중 8개 탐지, 비공격 20개 중 7개 오탐, 이동은 모든 샘플을 이동으로 분류하여 실패했다. validation에 field guard/heavyHeld 양성 0개이므로 해당 능력의 recall은 측정 불가하다. 특히 단 두 경기로 범용성 또는 플레이 능력을 주장할 수 없다. 더 다양한 성공 시연과 충분한 실제 양·음 행동, 동일 seed 평가가 필요하다. 원본·embedding·probe params/report는 개인 PC에 보존했으며 런타임에는 미반영이다.
+
+### 세 번째 독립 전략: 폐허 → 잉걸 심장 → 영혼석 제작
+
+local-3 / seed 1343660004, recorder·verifier `1b929fea5b748531bb005c0bf9be477153a3a593`. 34틱 폐허, 잉걸 바위 spawn-7 직접 520 피해, 444틱 own kill, 451틱 심장 1개 획득. 도전자와 추가 경쟁 사냥에서 139 피해를 주었지만 rival이 처치·드롭 회수했다. 1080틱 체력 57 귀환, 1194틱 잉걸 영혼석 제작·자동 착용(치명타 +6%). 총 직접 사냥 38회 적중·659 피해. 본 경기 승리는 시연하지 않았다. 정상 속도 exact 1,218/1,218틱, 551 직접 입력 패킷, SHA256 `74e076a67245413c68250bdeb7c4500b4752f7b9b8fc76da9e4a214b714d11ab`. 성공한 첫 kill field span 410틱, single-input 182개(이동42, 공격48, heavyHeld4, dodge1, jump1, 나머지 양성0). 점프 후 실제 피격이 있었으므로 일괄 정답으로 취급하지 않는다.
+
+### 더 엄격한 기준선과 외부 검증
+
+훈련에 사용한 local-1은 그대로 두고 추가 독립 local-3에 같은 128→16→12 모델을 적용했다. 일반 BC 공격 AP .497 (prior .264), balanced AP .543, recall .146, FPR .090. 이동 balanced recall 1.0, FPR .886으로 여전히 부적합. 일반 BC 평균 조준 60.52° (prior 95.91°).
+
+단순 train prior보다 실제 현재 각도를 유지하는 인과적 기준선이 정당하다. 소스 각도 규약(heading = actor angle + π/2)에 맞춰 pre-state self.headingCos/Sin만 사용해 계산했다.
+
+| 경기 | single packets | 현재 각도 유지 MAE | 일반 probe MAE | 실제 방향 변경 >15° |
+| --- | ---: | ---: | ---: | ---: |
+| local-1 train | 204 | 8.68° | 6.32° | 19 |
+| local-2 validation | 31 | 0.87° | 11.36° | 0 |
+| local-3 external validation | 182 | 4.95° | 60.52° | 14 |
+
+local-3 방향 변경 14개만 따로 보면 현재 각도 유지 46.08°, 모델 82.03°. 따라서 앞선 54.86→11.36°는 단순 train prior 대비 가능성 확인일 뿐 유효한 실제 조준 개선이 아니다. **현 raw head는 NO-GO**. 추후 방향 변경/이동 시작·종료/행동 시점을 직접 label하고, 현재 자세·관측 대상 상대 좌표의 대칭성을 활용한 residual 표현을 검증해야 한다. 그대로 보스/자기대전에 적용하지 않는다. 또한 폐허→영혼석은 실제 성장의 유효 경로지만 현재 auxiliary 성장의 제작 항은 weapon forge만 평가한다. 다양한 장비 성장 경로 자체를 평가에서 배제하지 않는 ablation 후보이며 terminal 승리와 별도 지표는 유지한다.
