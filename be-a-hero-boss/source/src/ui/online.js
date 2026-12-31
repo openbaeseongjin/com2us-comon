@@ -1,5 +1,7 @@
 import { groupInvite } from '../../vendor/gamekit/transport.js';
 import { connectMesh } from '../net/mesh.js';
+import { MatchResume } from '../net/match-resume.js';
+import { ITEMS, UNARMED } from '../sim/gear.js';
 
 function endpoint() {
     const explicit = new URLSearchParams(location.search).get('signal');
@@ -12,7 +14,7 @@ function endpoint() {
     return 'wss://bloom-matchmaking.byh-playground.workers.dev/matchmaking/group';
 }
 
-export function chooseSession(gate, measuring) {
+export async function chooseSession(gate, measuring, practice) {
     const local = gate.querySelector('button'),
         online = gate.querySelector('#join'),
         text = gate.querySelector('p');
@@ -27,6 +29,15 @@ export function chooseSession(gate, measuring) {
     const code = gate.querySelector('#invite-input');
     const badge = gate.querySelector('#product').dataset;
     const version = badge.version + '-' + badge.build;
+    const resumeButton = gate.querySelector('#resume-match');
+    const resumeStore = measuring
+        ? null
+        : await MatchResume.open().catch((error) => {
+              console.warn(error);
+              return null;
+          });
+    const resumable = () => (resumeStore?.value?.version === version ? resumeStore.value : null);
+    resumeButton.hidden = !resumable();
     address.value = endpoint();
     configuration.hidden = measuring;
     local.hidden = false;
@@ -35,9 +46,71 @@ export function chooseSession(gate, measuring) {
     if (!measuring) {
         local.textContent = '혼자 시작 · 봇 3명';
     }
+    const practicePanel = gate.querySelector('#wait-practice');
+    const practiceOpen = gate.querySelector('#practice-open');
+    const practiceSwitch = gate.querySelector('#practice-switch');
+    const practiceWeapon = gate.querySelector('#practice-weapon');
+    for (const { weapon, name } of [
+        { weapon: UNARMED, name: '맨손' },
+        ...ITEMS.filter((item) => item.slot === 'weapon'),
+    ]) {
+        practiceWeapon.add(new Option(name, weapon));
+    }
+    let practicing = false;
+    let sparring = false;
+    let practiceExit = Promise.resolve();
+    async function stopPractice() {
+        practicing = false;
+        sparring = false;
+        gate.classList.remove('practice');
+        practiceOpen.hidden = false;
+        practiceSwitch.hidden = practiceWeapon.hidden = true;
+        practiceWeapon.disabled = false;
+        practiceSwitch.textContent = '무기 연습';
+        practiceExit = practiceExit.then(() => practice.leave());
+        await practiceExit;
+    }
     let connecting = null;
+    practiceOpen.onclick = async () => {
+        const request = connecting;
+        if (!request || practicing) {
+            return;
+        }
+        practicing = true;
+        practiceOpen.disabled = true;
+        try {
+            await practiceExit;
+            if (request !== connecting || request.signal.aborted) {
+                return;
+            }
+            await practice.enter();
+            if (request !== connecting || request.signal.aborted) {
+                return;
+            }
+            gate.classList.add('practice');
+            practiceOpen.hidden = true;
+            practiceSwitch.hidden = practiceWeapon.hidden = false;
+        } catch (error) {
+            // Matching remains usable if the optional practice renderer fails.
+            console.error(error);
+            text.textContent = '연습을 열 수 없습니다. 매칭은 계속됩니다.';
+            practicing = false;
+        } finally {
+            practiceOpen.disabled = false;
+        }
+    };
+    practiceSwitch.onclick = () => {
+        if (!practicing) {
+            return;
+        }
+        practice.switch(Number(practiceWeapon.value));
+        sparring = !sparring;
+        practiceSwitch.textContent = sparring ? '마을로 돌아가기' : '무기 연습';
+        practiceWeapon.disabled = sparring;
+    };
     return new Promise((resolve) => {
         function waiting(party) {
+            practicePanel.hidden = !party;
             bots.hidden = !party?.canFill;
             bots.disabled = false;
             bots.onclick = null;
@@ -59,6 +132,9 @@ export function chooseSession(gate, measuring) {
         }
         function restore(reason, inviting = false) {
             connecting = null;
+            resumeButton.hidden = inviting || !resumable();
+            void stopPractice();
+            practiceWeapon.disabled = false;
             local.hidden = online.hidden = settings.hidden = inviteOpen.hidden = inviting;
             panel.hidden = !inviting;
             sharing.hidden = true;
@@ -68,7 +144,11 @@ export function chooseSession(gate, measuring) {
             text.hidden = !reason;
             text.textContent = reason;
         }
-        function startSolo() {
+        async function startSolo() {
+            connecting?.abort();
+            connecting = null;
+            await stopPractice();
+            await resumeStore?.abandon().catch((error) => console.warn(error));
             local.hidden = configuration.hidden = text.hidden = true;
             resolve(null);
         }
@@ -117,15 +197,19 @@ export function chooseSession(gate, measuring) {
             }
             connect({ url: url.href });
         };
+        resumeButton.onclick = () => connect({ resumeMatch: resumable() });
+        if (resumable()) {
+            void connect({ resumeMatch: resumable() });
+        }
         async function connect(options) {
-            const { invite } = options;
+            const { invite, resumeMatch } = options;
             const controller = new AbortController();
             connecting = controller;
-            local.hidden = settings.hidden = inviteOpen.hidden = panel.hidden = true;
+            local.hidden = settings.hidden = inviteOpen.hidden = panel.hidden = resumeButton.hidden = true;
             address.disabled = true;
             online.hidden = text.hidden = false;
             online.textContent = invite ? '초대 취소' : '매칭 취소';
-            text.textContent = invite ? '초대 연결 준비 중' : '매칭 서버 연결 중';
+            text.textContent = resumeMatch ? '기존 경기 복귀 중' : invite ? '초대 연결 준비 중' : '매칭 서버 연결 중';
             if (invite) {
                 sharing.querySelector('span').textContent =
                     invite.role === 'host' ? '친구에게 코드를 알려 주세요' : '참가할 초대 코드';
@@ -142,7 +226,15 @@ export function chooseSession(gate, measuring) {
                 }
             }
             try {
+                if (!resumeStore) {
+                    throw new Error('경기 복귀 정보를 저장할 수 없습니다. 브라우저 저장소를 확인해 주세요.');
+                }
+                if (!resumeMatch) {
+                    await resumeStore.abandon();
+                }
+                controller.signal.throwIfAborted();
                 const link = await connectMesh({
+                    resumeStore,
                     version,
                     ...options,
                     signal: controller.signal,
@@ -158,6 +250,7 @@ export function chooseSession(gate, measuring) {
                     },
                     onMessage: (from, bytes) => deliver({ type: 'peer-data', from, bytes }),
                     onDisconnect: (from) => deliver({ type: 'peer-lost', from }),
+                    onRoomEvent: (value) => deliver({ type: 'peer-room-event', value }),
                 });
                 if (controller.signal.aborted) {
                     link?.close();
@@ -167,11 +260,15 @@ export function chooseSession(gate, measuring) {
                     startSolo();
                     return;
                 }
+                connecting = null;
+                await stopPractice();
                 configuration.hidden = true;
-                text.textContent = '네 용사가 마을에 입장하고 있어요';
-                const { id, ids, matchId, humanCount } = link;
+                text.textContent = resumeMatch ? '기존 경기 상태 복구 중' : '네 용사가 마을에 입장하고 있어요';
+                const { id, ids, matchId, humanCount, roomMeta } = link;
                 resolve({
-                    init: { id, ids, matchId, version, humanCount },
+                    init: { id, ids, matchId, version, humanCount, roomMeta },
+                    roomCommand: link.roomCommand,
+                    finish: link.finish,
                     send: link.send,
                     close: link.close,
                     attach(host) {
@@ -194,6 +291,10 @@ export function chooseSession(gate, measuring) {
 export function onlineEvent(game, event) {
     const { online } = game;
     const panel = document.querySelector('#room');
+    if (event.type === 'peer-room-control') {
+        void online.roomCommand(event.value);
+        return;
+    }
     if (event.type === 'peer-data') {
         online.send(event.to, event.bytes);
         return;
@@ -211,6 +312,7 @@ export function onlineEvent(game, event) {
             return;
         }
         online.finished = true;
+        void online.finish().catch((error) => console.warn(error));
         game.altar.close();
         game.gear.close(false);
         const result = event.value;

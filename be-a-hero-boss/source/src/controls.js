@@ -354,6 +354,11 @@ export function createControls({ canvas, touchLayer, isFighting, scene, send, on
         move,
         enterBattle: () => CAMERA.activate(touch),
         leaveBattle: CAMERA.release,
+        reset() {
+            CAMERA.release();
+            releaseTouch();
+            STATE.releaseAll();
+        },
         isTouch: () => touch,
     };
 }

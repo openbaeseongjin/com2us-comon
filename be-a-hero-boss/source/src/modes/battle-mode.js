@@ -50,7 +50,12 @@ export class BattleMode {
             workerUrl: fileUrl('vendor/gamekit/simulation-host-worker.js'),
             frameBytes: this.game.latency ? PROBE_BYTES : FRAME_BYTES,
             mode: 'auto',
-            init: { peer: this.game.online?.init ?? null, latency: Boolean(this.game.latency), reportMatch: true },
+            init: {
+                practice: this.game.practice,
+                peer: this.game.online?.init ?? null,
+                latency: Boolean(this.game.latency),
+                reportMatch: true,
+            },
             onEvent: (event) => {
                 if (this.game.online && (event.type === 'match' || event.type.startsWith('peer-'))) {
                     onlineEvent(this.game, event);
@@ -98,12 +103,15 @@ export class BattleMode {
         this.#read();
         this.scene.enter();
         this.scene.reset(this.view);
+        this.hud.practice = this.game.practice;
         this.hud.shown = true;
 
         if (!this.game.online && !this.match?.challenge) {
-            this.host.send({ type: 'start' });
+            this.host.send({ type: 'start', ...(this.game.practice ? { weapon: this.game.practiceWeapon } : {}) });
         }
-        this.#changeVariant(this.#variant);
+        if (!this.game.resumeEntering) {
+            this.#changeVariant(this.#variant);
+        }
         this.game.controls.enterBattle();
     }
 
@@ -167,6 +175,9 @@ export class BattleMode {
                 return;
             }
         }
+        if (this.game.practice) {
+            return;
+        }
         if (RESULT?.won) {
             this.game.records.crown(RESULT);
         } else if (RESULT) {
@@ -178,7 +189,7 @@ export class BattleMode {
     command(action) {
         const { state: STATE, stateTimeMs: AGE } = this.view;
         const CONFIRMS = action === 'confirm' || action === 'tap';
-        if (action === 'clear') {
+        if (action === 'clear' && !this.game.practice) {
             this.host.send({ type: 'clear' });
         } else if (STATE === 'paused') {
             if (CONFIRMS || action === 'pause') {
@@ -204,7 +215,7 @@ export class BattleMode {
             if (this.game.online) {
                 this.game.online.result = null;
             }
-            this.game.go(this.game.latency ? 'battle' : NEXT[STATE]);
+            this.game.go(this.game.practice || this.game.latency ? 'battle' : NEXT[STATE]);
         }
     }
 
@@ -227,7 +238,13 @@ export class BattleMode {
             this.#displayMs = Math.min(VIEW.sampleTimeMs, next);
             applyTrail(VIEW, this.#displayMs);
         }
-        if (!this.game.online && !this.game.latency && VIEW.state === 'won' && VIEW.stateTimeMs > VICTORY_REST_MS) {
+        if (
+            !this.game.practice &&
+            !this.game.online &&
+            !this.game.latency &&
+            VIEW.state === 'won' &&
+            VIEW.stateTimeMs > VICTORY_REST_MS
+        ) {
             this.game.go(NEXT.won);
             return;
         }

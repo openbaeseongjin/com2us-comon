@@ -20,6 +20,7 @@ import { InputLatency } from './ui/input-latency.js';
 import { fitScreen } from './ui/fit.js';
 import { loadAssets } from './view/assets.js';
 import { Stage } from './view/stage.js';
+import { UNARMED } from './sim/gear.js';
 
 const TARGET_FPS = 60;
 const FRAME_MS = 1000 / TARGET_FPS;
@@ -42,6 +43,8 @@ function fail(message, error) {
 /** 장면들이 함께 쓰는 것과, 장면을 옮겨 다니는 일을 맡습니다. */
 export class Game {
     current = null;
+    practice = false;
+    practiceWeapon = UNARMED;
     contentEvents = new EventTarget();
 
     // New actions take the same route on this computer and on a mesh.
@@ -109,7 +112,9 @@ export class Game {
     }
 
     toggleShadow() {
-        this.modes.shadow.toggle();
+        if (!this.practice) {
+            this.modes.shadow.toggle();
+        }
     }
 
     /** @param {'intro' | 'village' | 'hunt' | 'battle' | 'shadow' | 'ending'} name */
@@ -138,6 +143,15 @@ export class Game {
     }
 
     frame(dt) {
+        if (!this.current) {
+            return;
+        }
+        if (this.practice) {
+            this.current.frame(dt);
+            this.#dressPage();
+            this.stage.render();
+            return;
+        }
         this.race.update();
         this.modes.hunt.sync(dt, this.#name);
         this.modes.shadow.sync();
@@ -150,6 +164,31 @@ export class Game {
         this.latency?.rendered(this.battle);
     }
 
+    async beginPractice(onError) {
+        this.practice = true;
+        this.practiceReady = this.battle.connect(onError);
+        await this.practiceReady;
+        if (this.practice) {
+            this.go('village');
+        }
+    }
+
+    async endPractice() {
+        if (!this.practice) {
+            return;
+        }
+        await this.practiceReady.catch(() => {});
+        this.current?.exit();
+        this.current = null;
+        this.controls.reset();
+        this.battle.host?.close();
+        this.battle.host = null;
+        this.battle.match = null;
+        this.practice = false;
+        document.body.classList.remove('playing', 'walking');
+        delete document.body.dataset.mode;
+    }
+
     /** 문제를 살필 때 콘솔에서 읽는 값입니다. */
     status() {
         const motion = this.battle.scene.motion;
@@ -158,7 +197,8 @@ export class Game {
             product: { ...document.querySelector('#product').dataset },
             latency: this.latency?.snapshot(),
             motion: motion && { hero: motion.hero.action, boss: motion.boss?.action },
-            simulation: this.battle.host.mode,
+            simulation: this.battle.host?.mode,
+            practice: this.practice,
             match: structuredClone(this.battle.match),
             draws: this.stage.stats.snapshot(),
             droppedPaint: this.stage.effects.paint.dropped,
@@ -204,16 +244,35 @@ async function play() {
     if (measuring) {
         startButton.textContent = '입력 측정 시작 · 전적 저장 안 함';
     }
-    GAME.online = await chooseSession(gate, measuring);
-    document.body.classList.toggle('online', !!GAME.online);
-    await GAME.battle.connect((error) => fail('전투 실행부에 문제가 생겼습니다. 새로고침해 주세요.', error));
-    if (GAME.online) {
-        GAME.online.attach(GAME.battle.host);
-        addEventListener('pagehide', () => GAME.online.close(), { once: true });
-    }
-    await SOUND.unlock();
-    GAME.go(measuring ? 'battle' : GAME.online || RECORDS.data.introSeen ? 'village' : 'intro');
-    gate.hidden = true;
+    let practicePending = null;
+    const practice = {
+        async enter() {
+            if (!practicePending) {
+                practicePending = GAME.beginPractice((error) => console.error(error));
+                await SOUND.unlock();
+            }
+            try {
+                await practicePending;
+            } catch (error) {
+                await this.leave();
+                throw error;
+            }
+        },
+        async leave() {
+            if (!practicePending) {
+                return;
+            }
+            await GAME.endPractice();
+            practicePending = null;
+        },
+        switch(weapon) {
+            if (!GAME.practice || !GAME.current) {
+                return;
+            }
+            GAME.practiceWeapon = weapon;
+            GAME.go(GAME.current === GAME.modes.village ? 'battle' : 'village');
+        },
+    };
     let lastMs = performance.now();
     let nextMs = lastMs;
     requestAnimationFrame(function frame(nowMs) {
@@ -228,6 +287,46 @@ async function play() {
         GAME.frame(DT);
     });
     globalThis.bearoStatus = () => GAME.status();
+    GAME.online = await chooseSession(gate, measuring, practice);
+    await practice.leave();
+    document.body.classList.toggle('online', !!GAME.online);
+    await GAME.battle.connect((error) => fail('전투 실행부에 문제가 생겼습니다. 새로고침해 주세요.', error));
+    if (GAME.online) {
+        GAME.online.attach(GAME.battle.host);
+        addEventListener('pagehide', () => GAME.online.close(), { once: true });
+    }
+    await SOUND.unlock();
+    if (GAME.online?.init.roomMeta?.resumed) {
+        GAME.controls.reset();
+        // Restore the confirmed participant location, not a new village spawn.
+        while (!GAME.online.finished) {
+            const match = GAME.battle.match;
+            if (
+                match?.net?.ready &&
+                match.net.confirmedTick > 0 &&
+                !match.net.paused &&
+                match.net.activeIds.includes(match.localId)
+            ) {
+                const self = match.world.players.find((p) => p.id === match.localId);
+                GAME.resumeEntering = true;
+                GAME.go(
+                    self?.place === 'field'
+                        ? 'hunt'
+                        : self?.place === 'castle'
+                          ? 'battle'
+                          : self?.place === 'shadow'
+                            ? 'shadow'
+                            : 'village',
+                );
+                GAME.resumeEntering = false;
+                break;
+            }
+            await new Promise((resolve) => requestAnimationFrame(resolve));
+        }
+    } else {
+        GAME.go(measuring ? 'battle' : GAME.online || RECORDS.data.introSeen ? 'village' : 'intro');
+    }
+    gate.hidden = true;
 }
 
 if (!installDebugHost({ scenes: DEBUG_SCENES })) {
