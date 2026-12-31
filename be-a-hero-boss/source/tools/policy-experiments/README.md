@@ -4,7 +4,7 @@
 
 - V1은 학습 2회, held-out 좌석 4회 및 VS 과거 모델 평가를 종료했습니다.
 - V2는 학습 2회 checkpoint 경계까지만 실시하고 중단했습니다. 최종 평가 또는 승격 근거가 없습니다.
-- 세부 실험 결과와 제약은 [V3 구조 검토](../../docs/policy-architecture-v3.md#왜-v1과-v2를-배포하지-않는가)를 참고합니다.
+- 세부 실험 결과와 제약은 [V3 구조 검토](../../../docs/research/hero-ai/design/policy-architecture-v3.md#왜-v1과-v2를-배포하지-않는가)를 참고합니다.
 - gzip 파일은 Node의 `zlib.gunzipSync` 또는 gzip 지원 도구로 풀 수 있습니다. V2의 `resume.json`에는 모델·Adam 상태·상대 pool·실제 경기 checkpoint와 정책 schema가 담겨 있습니다. V3와 호환되지 않습니다.
 
 실제 실행한 명령:

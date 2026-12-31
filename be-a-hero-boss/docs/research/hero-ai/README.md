@@ -1,6 +1,16 @@
-# BE A HERO 전략 AI 인수인계 — 2026-12-30
+# BE A HERO 용사 AI 연구
 
-**현재 학습은 [메인 자기 대전](policy-league.md)에서 시작한다.** 아래는 초기 관찰 구조와 탐색·모방학습의 실험 이력이다. 당시 모델을 새 학습의 정답으로 사용하지 않는다.
+**최신 결론 (2026-12-31)**: 독립 T4 학습·정규전 48판 완료. 사냥 후속타 3/16 → 14/16 → 14/16, 세 조건 모두 승리·무기 제작 0. 추가 학습의 승률 향상 미입증으로 본편 적용은 하지 않는다. 다음 연구는 사냥 → 회수 → 제작 → 보스 진입의 연결과 완료 능력이다. [정규전 결과·체크포인트 검증](experiments/encounter-study.md)에서 증거와 제한을 확인한다.
+
+| 폴더                        | 목적                                     |
+| --------------------------- | ---------------------------------------- |
+| [design](design/)           | 관측, 행동, 모델 설계와 학습 이전의 결정 |
+| [training](training/)       | 자기 대전, Colab, 학습 실행 및 승격 절차 |
+| [experiments](experiments/) | 실험 결과·재현 근거·원시 비교 데이터     |
+
+아래는 이전 연구의 인수인계 기록이다. 현재 설계나 채택된 정책과 혼동하지 않는다.
+
+**현재 학습은 [메인 자기 대전](training/policy-league.md)에서 시작한다.** 아래는 초기 관찰 구조와 탐색·모방학습의 실험 이력이다. 당시 모델을 새 학습의 정답으로 사용하지 않는다.
 
 ## 1. 가장 중요한 고객 의도 (이 문서가 인계 기준)
 
@@ -47,24 +57,24 @@
 
 V2 실제 150개 모두 동일한 feature alias 반례: 분신이 멀리 spawning vs 근접 windup50ms,
 지역 Lv1→6. 신경망 뎁스를 늘려도 입력이 구별하지 못함. 사용자 본학습 보류 및
-구조 우선 재검토 요청. V1/V2 checkpoint+실패 보고는 [tools/policy-experiments](../tools/policy-experiments/).
+구조 우선 재검토 요청. V1/V2 checkpoint+실패 보고는 [tools/policy-experiments](../../../source/tools/policy-experiments).
 기존 BC 정확도와 scripted teacher projection 성공은 learned skill과 별개.
 
 ## 4. 상세 문서 및 실제 증거
 
-- [V3.1 observation contract](policy-observation-v3.md): exact 142/24×40 fields, scale,
+- [V3.1 observation contract](design/policy-observation-v3.md): exact 142/24×40 fields, scale,
   local threat9+3, local loot6, generic map dots, memory; actual teacher projected 13,152/13,152
   legal choices, 11,469 exact, actual full race 3,288ticks winner. 표현 가능성이지 학습 성과 아님.
   V3.1 rollback/peer takeover exact, Node/Chrome64/64 checkpoint.
-- [MLP vs GRU architecture comparison](policy-architecture-comparison.md): 동일 관측·행동·용량,
+- [MLP vs GRU architecture comparison](experiments/policy-architecture-comparison.md): 동일 관측·행동·용량,
   실제 stage outcomes와 동일 sample/wall-clock budget 평가 예정. V3.1 PyTorch bridge/actual binary
   rollout, macro continuation actor mask와 bootstrap. 실제 비교 학습 미실시.
-- [natural skill evaluator](policy-skill-evaluation.md): baseline 실제 unmodified checkpoint에서
+- [natural skill evaluator](experiments/policy-skill-evaluation.md): baseline 실제 unmodified checkpoint에서
   평가 seat 제어를 넘겨 actual field/hunt+loot/forge/offering/boss/defense/shadow 결과 확인.
   Tiny smoke incumbent travel2/2 hunt1/2. missing opportunity=uncovered. 현재 V3.1 evaluator,
   후속 V4 adapter 추가 필요.
-- [content-stability model direction](policy-content-stability.md) 및
-  [V4 descriptor/action schema](policy-content-space.md): immutable semantic feature IDs,
+- [content-stability model direction](experiments/policy-content-stability.md) 및
+  [V4 descriptor/action schema](design/policy-content-space.md): immutable semantic feature IDs,
   core68, ragged N×96, 인벤토리/재료/장비/효과/관계/능력/랜드마크, owner/target dynamic keys.
   실제 region/shadow/recovery alias 구분. 숨은 원거리 종류/HP/개인 수집 정보 비노출.
   synthetic catalog 추가/삭제/재배치 기존 row bytes 및 relation exact, shape 고정.
@@ -117,8 +127,8 @@ V2 실제 150개 모두 동일한 feature alias 반례: 분신이 멀리 spawnin
 
 ## 5. Colab and learner pipeline
 
-[policy-colab.md](policy-colab.md), [V3.1 preflight notebook](../tools/policy-preflight.ipynb),
-[V3.1 MLP/GRU actual rollout bridge](../tools/policy-architecture-preflight.ipynb).
+[policy-colab.md](training/policy-colab.md), [V3.1 preflight notebook](../../../source/tools/policy-preflight.ipynb),
+[V3.1 MLP/GRU actual rollout bridge](../../../source/tools/policy-architecture-preflight.ipynb).
 Pinned REF, GameKit/BLOOM Reference, isolated uv0.10.12 + Python3.12 + nodejs-wheel24.14.1,
 npm ci/vendor. Normal free Colab only; no external distributed sessions/keepalive/purchase.
 Actual T4 GPU 15,360MiB, 2 logical CPU, RAM12.67 GB, Torch2.14.1+cu130.
@@ -127,7 +137,7 @@ gradient3.725e-8, optimizer resume exact0. CPU actual baseline 298.2TPS, untrain
 different phases (not A/B speed). Tiny B2/T3 forward/backward CPU119/T4 753ms cold, no GPU speed claim.
 Raw evidence ZIP personalPC C:/Users/byh02/Documents/Comon-QA/policy-colab-1230/bearo-policy-preflight-ed51554.zip
 SHA256 2e558f8f687a22b95ce7a2ae8ea667bd6733fd68a8e62c7cdeb8f4a3bfef68b5;
-[sanitized report](../tools/policy-experiments/colab-preflight-ed51554.json). Second notebook prepared,
+[sanitized report](../../../source/tools/policy-experiments/colab-preflight-ed51554.json). Second notebook prepared,
 larger actual rollout/GPU timing not yet executed.
 
 tools/policy_torch.py, policy_mlp.py, policy_rollout.py currently **V3.1** only;
@@ -205,10 +215,10 @@ hunt18 duels/gear/world/offerings/4peer), actual full main parity verified after
 7. Only objectively improved, verified model PR→CI→main→Pages. Research incomplete stays branch.
    No new deployment until actual skill and runtime gate, no unrelated team changes.
 
-**후속 실험은 [전투 학습](policy-v4-learning.md), [장기 전략](policy-strategy.md), [마왕전 학습](policy-arena.md) 순서로 이어졌다.**
+**후속 실험은 [전투 학습](design/policy-v4-learning.md), [장기 전략](design/policy-strategy.md), [마왕전 학습](training/policy-arena.md) 순서로 이어졌다.**
 기존 근접 성공 13/32와 네 판 중 두 판의 무장 도전을 유지했다. 마왕전 조작망을 추가해 기존 비교 네 판과 새 시드 네 판에서 각각 한 번 이겼다.
 새 시드의 승리에서도 마왕전 입력과 선택 1,607개가 훈련 자료와 모두 같았다. 상대나 콘텐츠를 바꾼 여덟 판에서는 전패했다.
-[경기 내 단기 적응 실험](policy-fast-memory.md)에서는 예고 길이와 공격 순서를 바꾼 16판에서 첫 두 차례 발동 뒤 반격이 강해졌다.
+[경기 내 단기 적응 실험](design/policy-fast-memory.md)에서는 예고 길이와 공격 순서를 바꾼 16판에서 첫 두 차례 발동 뒤 반격이 강해졌다.
 세 번째 발동 뒤와 경기 전체 생존은 나빠졌다. 기존 네 판과 근접 성과는 유지했다. 보상 오차를 더 반영하는 방식은 우위가 없었다.
 다음 연구는 달라진 전투의 생존과 승률을 함께 개선하는 데 집중한다. 본편과 배포는 유지한다.
 앞 절에서 미학습으로 표기한 V4와 INT8 수치는 후속 실험 이전 기록이다.

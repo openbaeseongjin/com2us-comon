@@ -8,13 +8,8 @@
 
 `main`에 병합한 변경은 [GitHub Actions 배포](https://github.com/openbaeseongjin/com2us-comon/actions/workflows/pages.yml)가 끝나면 같은 주소에서 확인할 수 있습니다.
 
-## 팀 문서
+## 게임 문서
 
-[개발 인계와 검증 결과](HANDOFF.md) · [남은 작업](TODO.md) · [단일 시뮬레이션](docs/prd/simulation.md) · [네 자리를 채우는 마을](docs/prd/matchmaking.md) · [메시 P2P와 롤백](docs/prd/peer-sync.md)
-
-[보스전 입력 반응 시간 측정](https://openbaeseongjin.github.io/com2us-comon/?latency=1) · [측정값 읽는 법](be-a-hero-boss/source/docs/latency.md)
-
-- 게임 기획은 [한 판의 흐름](docs/prd/match.md) · [사냥터 레벨](docs/prd/hunting.md) · [사냥터 경쟁과 전리품](docs/prd/loot.md) · [마왕과 분신](docs/prd/shadows.md) · [보스전 조작](docs/prd/combat.md) 순으로 읽어 보세요.
-- [개발 플랫폼](docs/prd/platform.md)에서 HTML을 선택한 이유와 전투 갱신 기준을 확인하세요.
-- [제안 목록](docs/proposals/README.md)에 팀에서 논의할 안건을 올려 주세요.
-- [팀 역할과 책임(R&R)](docs/rnr.md) · [협업 방식](.agents/skills/project-workflow/SKILL.md) · [에이전트 안내](AGENTS.md) · [BLOOM 개선 후보](docs/bloom-feedback.md)
+- [BE A HERO 문서 전체](be-a-hero-boss/docs/README.md) — 제품·기술·연구·검증·제안·인계
+- [팀 공통 문서](docs/README.md) — 게임에 종속되지 않는 운영 및 공통 개선 후보
+- [에이전트 안내](AGENTS.md)

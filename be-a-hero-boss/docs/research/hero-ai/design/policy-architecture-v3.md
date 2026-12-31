@@ -59,6 +59,6 @@ RecurrentPolicy의 full BPTT는 소형 검증망 315개 파라미터 및 초기 
 
 실제 4 phase×30 스냅샷(기존 AI 자연 경기)에서 6회 반복 CPU p95 전체 추론(관측+후보+신경망) 마을0.814ms, 사냥1.703ms, 보스0.999ms, 분신0.944ms. 기존 AI 사냥 p95 0.0395ms, snapshot clone 사냥 p95 0.542ms. 249,112 Float32 파라미터 996,448B. 실제 화면 FPS/전체 장기 네트워크 부하는 아직 검증하지 않았습니다.
 
-[Colab 학습 실행 계약](policy-colab.md) 및 `tools/policy-preflight.ipynb`는 정상 런타임에서 GPU/CPU 실제 할당, JS→Torch custom recurrent 계산·conditional mask·old log probability ratio 및 BPTT gradient parity를 확인하고 결과와 SHA를 다운로드하도록 구성합니다. 개인 PC에는 PyTorch가 설치되어 있지 않으므로 실제 PyTorch CPU/GPU 실행은 아직 미검증입니다. Colab 검수 결과를 얻기 전에는 본 게임 학습을 실행하지 않습니다.
+[Colab 학습 실행 계약](../training/policy-colab.md) 및 `tools/policy-preflight.ipynb`는 정상 런타임에서 GPU/CPU 실제 할당, JS→Torch custom recurrent 계산·conditional mask·old log probability ratio 및 BPTT gradient parity를 확인하고 결과와 SHA를 다운로드하도록 구성합니다. 개인 PC에는 PyTorch가 설치되어 있지 않으므로 실제 PyTorch CPU/GPU 실행은 아직 미검증입니다. Colab 검수 결과를 얻기 전에는 본 게임 학습을 실행하지 않습니다.
 
 추가 CPU 검증: all9 monsters/3 rivals/12 drops stress snapshot에서 관측18, legal tuple1,104, p95 전체2.039ms(100회). 동일 PC actual 400 ticks 비교는 기존 AI 498.6TPS/1,994 decisions/s (3 field/1 village) vs 무학습 V3.1 391.9TPS/1,568 decisions/s (4 village)였으므로 장면이 달라 엄밀한 전후 속도율은 아닙니다. 실제 학습 GPU가 받는 데이터 생성 속도는 Colab에서 별도 측정해야 합니다. Node와 실제 Chrome 159.0.8154.113에서 동일 모델+입력의 simulation checkpoint SHA256 64/64 exact를 확인했습니다.

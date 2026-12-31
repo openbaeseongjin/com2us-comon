@@ -70,15 +70,15 @@ Public challenge HP and offering selections remain in encounter/offering tokens.
 
 ```js
 {
-    (intent,
-        targetIndex,
-        targetKey,
-        abilityIndex,
-        abilityKey, // -1/null when no ability
-        direction,
-        variant,
-        durationTicks,
-        command); // actual ordinary legal packet
+  (intent,
+    targetIndex,
+    targetKey,
+    abilityIndex,
+    abilityKey, // -1/null when no ability
+    direction,
+    variant,
+    durationTicks,
+    command); // actual ordinary legal packet
 }
 ```
 
