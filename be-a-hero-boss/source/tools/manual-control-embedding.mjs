@@ -51,7 +51,7 @@ class ManualControlEmbedding {
         return [...this.hidden];
     }
 
-    static async extract(modelFile, projection, output, allField = false) {
+    static async extract(modelFile, projection, output, selection = 'single-input') {
         const modelBytes = readFileSync(modelFile);
         const modelSha256 = sha(modelBytes);
         const embed = new this(JSON.parse(modelBytes));
@@ -78,14 +78,17 @@ class ManualControlEmbedding {
             // Recurrent context is carried through every observed tick. Only
             // exactly accepted single packets become potential labels later.
             const hidden = embed.encode(row);
-            if (row.phase === 'field' && (allField || row.controls?.singleInput)) {
+            if (
+                selection === 'all-phases' ||
+                (row.phase === 'field' && (selection === 'all-field' || row.controls?.singleInput))
+            ) {
                 rows.push({ tick, hidden });
             }
         }
         assert.ok(header && footer && tick > 0);
         const result = {
             schema: 'bearo-manual-control-embedding-v1',
-            selection: allField ? 'all-field' : 'single-input',
+            selection,
             modelSha256,
             projectionSha256: sha(readFileSync(projection)),
             rawSha256: footer.rawSha256,
@@ -100,7 +103,7 @@ class ManualControlEmbedding {
 }
 
 const [, , model, projection, output, option] = process.argv;
-if (!model || !projection || !output || (option && option !== '--all-field')) {
+if (!model || !projection || !output || (option && !['--all-field', '--all-phases'].includes(option))) {
     throw new Error('Usage: node tools/manual-control-embedding.mjs model.json projection.jsonl.gz embedding.json');
 }
-await ManualControlEmbedding.extract(model, projection, output, option === '--all-field');
+await ManualControlEmbedding.extract(model, projection, output, option?.slice(2) ?? 'single-input');

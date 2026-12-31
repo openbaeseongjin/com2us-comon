@@ -148,3 +148,15 @@ local-3 방향 변경 14개만 따로 보면 현재 각도 유지 46.08°, 모�
 | 누적 episode ticks | 11222 | 8522 |
 
 대전 종료 시점은 각 경기의 정상 승리 조건으로 다르므로 누적 건수를 동일 tick budget 효율로 해석하지 않는다. 각 seed/seat의 full race matched pair에서 승리 개선 없이 성장 성과도 줄었다. **학습 후보 NO-GO**, 본편·공개 main·배포 불변. 다음 검증은 동일 계열 공격 반복으로 label 수만 늘리지 말고 독립 시연에서 목표 선택 이유와 이동→공격→회수→제작→보스의 실제 성공 전환을 더 다양하게 확보하는 데 집중해야 한다. 긴 자기대전 시작 전 실제 독립 경기에서의 자기 성장과 승리 개선을 재검증한다.
+### 장기 결과 예측의 독립 경기 사전검증
+
+행동 정확한 label이 부족해 frozen GRU의 미래 결과 예측 능력도 별도 검사했다. 장기 전략 학습에 시간 추상화가 유용하다는 이론적 근거는 [Sutton et al., 1999](https://doi.org/10.1016/S0004-3702(99)00052-1), 고수준/저수준 정책이 같이 변할 때의 학습 문제는 [Nachum et al., 2018](https://arxiv.org/abs/1805.08296), 전략적 opening 분포를 조건으로 주고 league와 imitation을 병행한 사례는 [AlphaStar](https://deepmind.google/blog/alphastar-grandmaster-level-in-starcraft-ii-using-multi-agent-reinforcement-learning/) 참고. 본 게임의 기존 `strategy-options`는 후보 request 전부를 반복하는 wrapper이고 목표를 조건으로 별도 neural low-level policy가 매 tick 판단하는 계층 구조와는 다르다. 장기 옵션 강제 실행을 기본 전략으로 탑재하지 않는다.
+
+`manual_outcome_probe.py`는 각 독립 시연 최신 1328/1279/1218틱 전부의 인증된 pre-state와 frozen FP32 GRU128을 사용한다. 20틱 간격으로 향후 100/400틱 실제 누적 equipped-gear-v2 보상의 합을 label로 사용하되, 마지막 확인 post-state를 넘어가는 window 전부 제거한다. 관찰 시점까지의 잔여 one-shot 보상 기회만 입력, 이후 outcome 값은 target에만 넣는다. 한 경기 통째로 제외, 동결 self68·GRU128·결합의 tanh16 head 50epochs 고정. 비교는 train-only phase별 잔여 보상 비율 prior (phase가 없다면 train 전체), 결과량 MAE/MSE 및 positive AP. 이 head는 시연자의 유한구간 행동 결과 예측으로서 on-policy value나 승리 예측으로 간주하지 않으며, export하지 않는다.
+
+| 성장 예측 기간 | 독립 경기 sample 수 | phase prior MAE | self head MAE | frozen GRU MAE | self+GRU MAE |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 100틱 (5초) | 62/59/56 | .115/.132/.090 | .181/.218/.128 | .237/.340/.169 | .268/.287/.109 |
+| 400틱 (20초) | 47/44/41 | .261/.287/.155 | .270/.325/.185 | .296/.358/.246 | .296/.431/.230 |
+
+3개 독립 경기 모두 단순 phase prior가 MAE 우세 (100/400틱, 6/6 fold). 개별 결과 발생 순위(AP)는 일부 경기에서 더 좋지만 결과량과 다른 경기에서 일관되지 않다. 보스 실제 피해가 있는 독립 시연은 한 경기뿐이므로 양성 경기 3개(2개 train + 1개 holdout) gate를 충족하지 않아 보스 head 학습 자체를 건너뛰었다. 승리 자료도 0. **반복 window를 독립 경기로 세지 않는다.** 모델을 장기 학습에 추가하거나 새 가중치를 배포할 근거가 부족하다. 수집 우선순위는 더 많은 독립 성공/실패 보스·그림자·무기/영혼석 성장 전략과 중도 목표 변경 사례다. 평가 보고서 `comon-manual-outcome-probe-v1.json`은 개인 PC에 보존했다.
