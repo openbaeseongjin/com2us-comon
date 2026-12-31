@@ -46,3 +46,13 @@
 - 학습용 `LongHorizonPPO`는 기존 GameKit packed window 및 optimizer update를 기반으로 승패 critic과 성장/보스 critic 2개를 분리하고, actor advantage에 각각 0.10을 곱한 보조 항을 더하는 실험안이다. 학습 전용 head는 추론 모델로 export하지 않으며 승패 critic 자체는 그대로다. 종료 bootstrap=0, 시간 절단은 실제 마지막 hidden으로 별도 bootstrap한다. 단위 return 테스트와 Python 구문 검사는 통과했다. 실제 PyTorch gradient preflight는 진행 중이며 학습 성능 미검증.
 
 다음: 서로 다른 seed의 직접 시연으로 두 번째 성장 경로 및 맨손 조기 도전/경쟁자 개입 기회를 기록한다. 순수 raw control head의 실제 행동 표현과 전략 목표 label을 각각 검증한 뒤, 동일한 초깃값·실제 tick·학습량의 BC/PPO 비교 및 held-out 경기에서 실제 제작/도전/승리 향상을 확인한다. 현 시점은 데이터/보상 연구이며 모델 승격과 본편 배포는 금지한다.
+
+## 추가 실증 (20:26 KST)
+
+- 동일 룰, 별도 seed local-2 / 1360437623. 기록기 `1b929fea5b748531bb005c0bf9be477153a3a593`, build `d73dfed28c83`. 직접 키보드 조작으로 무장 없이 보스에 직행: 실제 도전 8초, 피격 3회, 십자 베기에 사망, 보스 체력 100%. 444틱 pre-state 및 모든 좌석 accepted inputs 444/444 일치, 132개 직접 입력 패킷. 원본 SHA256 `d634b350b64b302dc8eea576da772b2a70ac8c82efe5d2eac8475f5cadfbad4a`. 두 번째 성공 예시가 아닌 **실패 전략 기록**이다. 지도 학습의 정답으로 사용하지 않는다.
+- local-1 연장 기록: 1,328틱 전체 pre-state 및 모든 좌석 accepted inputs 1,328/1,328 일치. 이전 성장 성공 시연 이후 그림자 개입으로 1회 타격(12 피해) 후 사망하여 마을 복귀. 원본 SHA256 `745efb23d0126b1b729f9c5c26fa6133d12ebfaacd93f0170371c48054e1fe4a`. 1,116틱 기록과 동일 경기로 독립 예시가 아니다.
+- 실제 Colab CPU 런타임(torch 2.14.1+cpu, Node 22.23.5): GameKit vendoring 및 learner 준비 후 Python 25개 테스트 통과(73.58초), Node bounded reward 검사 통과. 기존 PPO와 auxiliary 계수 0일 때 parity, 비영 gradient 및 유한성, 체크포인트 복구 확인.
+- 별도 프로세스로 실제 league 64틱 smoke generation 1 → resume → generation 2 실행 성공. 학습 128/256틱, 최대 drift 2.384e-7 / 4.768e-7, gradient norm 0.22566 / 0.167318. 두 경기 모두 제한 시간 종료, 제작·보스 피해·승리 0. 모델 성능 개선을 증명하지 않는다.
+- CPU smoke 산출 ZIP SHA256 `cacdf4f72422157aecdf0380ad1d15f7f5c032ec5b36683dfb5c557382c89f82`, 로컬 다운로드 CRC 및 각 체크포인트 해시 일치. 실전 승리 모델로 승격하지 않는다.
+
+현 단계의 데이터는 독립적인 성공 경로 1개와 실패 경로 1개이다. 성공 경로 데이터의 추가 수집 및 raw control action 표현의 훈련 가능성 검증이 우선이다. 실제 승리/held-out 평가 전에는 BC 또는 모델 승격을 진행하지 않는다.
