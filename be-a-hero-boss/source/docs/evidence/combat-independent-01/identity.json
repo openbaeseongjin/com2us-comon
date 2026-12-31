@@ -1,0 +1,15 @@
+{
+    "experiment": "combat-independent-01",
+    "independent": true,
+    "promotionEligible": false,
+    "oldResultsReused": false,
+    "generations": 8,
+    "rounds": 12,
+    "games": 48,
+    "historicalControl": "56078a7c3b32fb38ad08108bf7e13c32e97d0723c2dd4f97236cd91517eb1e59",
+    "source": "a42a8a46419b7156f2b57c1ee21062e9e1248636abe277f36f3b6775259cfa07",
+    "study": "3995af2100d7f39c25237ee989ab5dcab616bec3ccf66e65daa73de0924c52ea",
+    "python": "3.13.18",
+    "torch": "2.14.1+cu130",
+    "gpu": "Tesla T4"
+}

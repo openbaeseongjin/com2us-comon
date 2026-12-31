@@ -1,0 +1,12 @@
+{
+    "game": "fceab5069e2d2ad43fec4c80c38696ba95a43e8c",
+    "control": "fb0a6a8b469dbaf56078f529d252da746266af9b",
+    "study": "ae543ca55fb3dfefc1c98fadd16f65efe3d1d1c9",
+    "runner": "c02aae37fa4271fa95e1ae0613089e08e9321712",
+    "python": "3.13.18 (main, Oct 26 2026, 15:28:15) [GCC 13.3.0]",
+    "torch": "2.14.1+cu130",
+    "gpu": "Tesla T4",
+    "node": "v24.14.1",
+    "games": 48,
+    "promotionEligible": false
+}
