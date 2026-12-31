@@ -34,6 +34,12 @@ export class VillageMode {
     enter() {
         this.#fade = 1;
         this.#leavingFor = null;
+        if (this.game.practice) {
+            this.game.walk.enter('village');
+            this.scene.enter();
+            this.ui.shown = false;
+            return;
+        }
         if (this.game.online || this.game.records.data.nickname) {
             this.#startWalk();
         }
@@ -78,6 +84,10 @@ export class VillageMode {
 
     frame(dt) {
         const { game: GAME } = this;
+        if (GAME.practice) {
+            this.scene.update(dt, GAME.controls.move(), true);
+            return;
+        }
         if (
             !GAME.online &&
             GAME.battle.match?.challenge &&
@@ -118,7 +128,7 @@ export class VillageMode {
     }
 
     command(action) {
-        if (!this.walking) {
+        if (this.game.practice || !this.walking) {
             return;
         }
         const COMMANDS = {

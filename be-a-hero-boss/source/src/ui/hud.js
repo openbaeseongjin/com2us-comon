@@ -171,22 +171,22 @@ export class Hud {
                 action: touch ? '화면 터치 · 계속하기' : 'P 또는 클릭 · 계속하기',
             }),
             dead: () => ({
-                eyebrow: 'ANOTHER NAME IN THE DUST',
-                title: '이름 하나가 무덤에 새겨졌다',
+                eyebrow: this.practice ? 'PRACTICE' : 'ANOTHER NAME IN THE DUST',
+                title: this.practice ? '연습 종료' : '이름 하나가 무덤에 새겨졌다',
                 body: [
                     name,
                     `마지막 일격 · ${this.deathCause}   피격 ${view.hitsTaken}회`,
                     `도전 시간 ${clock(view.timeMs / 1000)}`,
                     `남은 보스 체력 ${Math.ceil((view.boss.hp / view.boss.maxHp) * 100)}%`,
                 ].join('   ·   '),
-                action: confirm('마을로 돌아가기'),
+                action: confirm(this.practice ? '다시 연습' : '마을로 돌아가기'),
                 accent: 'var(--red)',
             }),
             won: () => ({
-                eyebrow: 'A HERO HAS RISEN',
-                title: '마을은 당신을 기억할 것이다',
+                eyebrow: this.practice ? 'PRACTICE' : 'A HERO HAS RISEN',
+                title: this.practice ? '격파 성공' : '마을은 당신을 기억할 것이다',
                 body: `격파 시간 ${clock(view.timeMs / 1000)}   ·   피격 ${view.hitsTaken}회   ·   패링 ${view.parries}회`,
-                action: confirm('영웅의 길로'),
+                action: confirm(this.practice ? '다시 연습' : '영웅의 길로'),
             }),
         };
         return LATE ? PANELS[view.state]?.() : undefined;

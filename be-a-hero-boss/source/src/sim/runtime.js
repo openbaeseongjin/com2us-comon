@@ -3,6 +3,7 @@ import { createSessionDriver } from '../session/peer-driver.js';
 import { soloSeats } from '../session/roster.js';
 import { createWalkRuntime } from './navigation.js';
 import { STEP_MS, TICK_TIME } from './frame.js';
+import { WaitingPracticeRuntime } from './practice-runtime.js';
 
 export const RESULT_DELAY_MS = { dead: 1100, won: 2200 };
 const epochNow = () => performance.timeOrigin + performance.now();
@@ -11,8 +12,11 @@ const epochNow = () => performance.timeOrigin + performance.now();
 // rollback driver and simulation. The ending is a local scene after settlement.
 export function createSimulationRuntime(
     io,
-    { manual = false, latency = false, reportMatch = false, peer = null, inputDelayTicks } = {},
+    { manual = false, latency = false, reportMatch = false, peer = null, inputDelayTicks, practice = false } = {},
 ) {
+    if (practice) {
+        return new WaitingPracticeRuntime(io, { manual });
+    }
     let round = 0,
         clockMs = epochNow(),
         active = manual || !!peer,
