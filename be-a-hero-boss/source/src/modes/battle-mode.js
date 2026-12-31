@@ -109,7 +109,9 @@ export class BattleMode {
         if (!this.game.online && !this.match?.challenge) {
             this.host.send({ type: 'start', ...(this.game.practice ? { weapon: this.game.practiceWeapon } : {}) });
         }
-        this.#changeVariant(this.#variant);
+        if (!this.game.resumeEntering) {
+            this.#changeVariant(this.#variant);
+        }
         this.game.controls.enterBattle();
     }
 

@@ -296,7 +296,36 @@ async function play() {
         addEventListener('pagehide', () => GAME.online.close(), { once: true });
     }
     await SOUND.unlock();
-    GAME.go(measuring ? 'battle' : GAME.online || RECORDS.data.introSeen ? 'village' : 'intro');
+    if (GAME.online?.init.roomMeta?.resumed) {
+        GAME.controls.reset();
+        // Restore the confirmed participant location, not a new village spawn.
+        while (!GAME.online.finished) {
+            const match = GAME.battle.match;
+            if (
+                match?.net?.ready &&
+                match.net.confirmedTick > 0 &&
+                !match.net.paused &&
+                match.net.activeIds.includes(match.localId)
+            ) {
+                const self = match.world.players.find((p) => p.id === match.localId);
+                GAME.resumeEntering = true;
+                GAME.go(
+                    self?.place === 'field'
+                        ? 'hunt'
+                        : self?.place === 'castle'
+                          ? 'battle'
+                          : self?.place === 'shadow'
+                            ? 'shadow'
+                            : 'village',
+                );
+                GAME.resumeEntering = false;
+                break;
+            }
+            await new Promise((resolve) => requestAnimationFrame(resolve));
+        }
+    } else {
+        GAME.go(measuring ? 'battle' : GAME.online || RECORDS.data.introSeen ? 'village' : 'intro');
+    }
     gate.hidden = true;
 }
 
