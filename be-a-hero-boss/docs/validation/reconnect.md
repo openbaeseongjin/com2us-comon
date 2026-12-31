@@ -22,4 +22,8 @@ GameKit 0.87.2의 고정 그룹 입장 barrier를 사용한다. 개인 PC Chromi
 
 실물 기기/다른 인터넷 망에서의 연결 확률과 복귀 시간·모바일 멀티터치는 미검증이다. 봇이 인간을 대신해 조작하는 동안 경기 권한 정족수를 줄이거나 승리를 생성하지 않는다. 기존 분리 무효 타임아웃을 유지하되 제품의 영구 이탈/최종 복귀 유예 수치 결정은 실제 기기 검증 전까지 남긴다.
 
+GameKit [#436](https://github.com/byh-playground/bloom-gamekit/pull/436)에서 실제 RTC 연결이 부분적으로 완료된 상태의 availability probe가 아직 준비되지 않은 참가자에게 vote를 전송하는 경쟁 상태를 수정했다. 새 edge의 실제 연결과 identity를 기준으로 투표하고 미완성 회차는 기존 재시도 경로를 따르며, 이전 링크 세대의 메시지를 방지한다. 0.87.2 동일 현상 재현 후 0.87.3 후보의 실제 Chromium RTC lockstep/rollback 회귀와 기존 분할/복귀 검수가 통과했다.
+
+Comon의 0.87.3 후보(rollback.js sha256 `ca716c7f87bc7ee422c469bbdbb506331541a01b82bbdb399a1d80bc083f30f2`)에서 실제 사용자 진입 화면과 나머지 두 Worker-only 브라우저로 세 사람+봇1 경기를 열었다. 원래 호스트 seat1: 확정 tick219(마을)에서 reload, tick695(사냥터)로 복귀, epoch3/active3, D 입력 실제 이동 92.28 world units/확정 tick719, 오류0. 일반 참가자 seat2: tick216(마을)에서 reload, tick737(보스전)으로 복귀, epoch3/active3, D 입력 후 x560→672/확정 tick757, 오류0. 두 경로에서 signer, seat, match ID를 유지하고 남은 참가자들도 epoch3에서 진행했다. 단절 동안 실제 AI 대행이 이동한 장소로 돌아오며 초기화하지 않는다. 이는 후보 로컬 검수이며 공개 배포 전 공식 태그를 고정하고 같은 두 경로를 다시 검증한다.
+
 [기술 구조](../architecture/peer-sync.md) · [남은 검증](../management/todo.md).
