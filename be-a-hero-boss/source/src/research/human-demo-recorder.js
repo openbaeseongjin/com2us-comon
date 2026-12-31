@@ -60,6 +60,27 @@ export class HumanDemoRecorder {
         STEP.textContent = 'Step 1 tick';
         STEP.disabled = true;
         STEP.onclick = () => sendClock('step');
+        // Research chrome must never keep DOM focus instead of the game.
+        // Native select needs focus while open; returning to gameplay releases it.
+        const releaseFocus = () => {
+            if (PANEL.contains(document.activeElement)) {
+                document.activeElement.blur();
+            }
+        };
+        for (const BUTTON of [DOWNLOAD, PAUSE, STEP]) {
+            BUTTON.addEventListener('pointerdown', (event) => event.preventDefault());
+            BUTTON.addEventListener('click', releaseFocus);
+        }
+        SELECT.addEventListener('change', releaseFocus);
+        document.addEventListener(
+            'pointerdown',
+            (event) => {
+                if (!PANEL.contains(event.target)) {
+                    releaseFocus();
+                }
+            },
+            true,
+        );
         PANEL.append(LABEL, SELECT, DOWNLOAD, PAUSE, STEP);
         document.body.append(PANEL);
         this.#panel = { LABEL, SELECT, DOWNLOAD, PAUSE, STEP };
