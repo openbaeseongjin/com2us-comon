@@ -44,6 +44,29 @@ export class GoalEvidence {
                 this.add(event.startTick, ...event.goal, event.event, event.outcomeTick);
             }
         }
+        // Admission alone is not a successful boss strategy. A real own
+        // challenge with subsequent damage supplies a local travel milestone.
+        for (const event of this.projection.at(-1).strategicGoals.labels) {
+            if (event.event !== 'world-boss') {
+                continue;
+            }
+            const arrival = this.rows[event.outcomeTick];
+            const challenge = arrival?.observation?.challenge;
+            if (challenge?.playerId !== this.id || this.player(arrival).place !== 'castle') {
+                continue;
+            }
+            const damage = this.rows
+                .slice(event.outcomeTick)
+                .find(
+                    (row) =>
+                        row.observation.challenge?.id === challenge.id &&
+                        this.player(row).place === 'castle' &&
+                        row.observation.arena?.damageDealt > 0,
+                );
+            if (damage) {
+                this.add(event.startTick, ...event.goal, 'boss-entry-with-own-damage', damage.preTick);
+            }
+        }
         let lastMotion = null;
         for (const row of this.rows) {
             const p = this.player(row);
@@ -115,6 +138,62 @@ export class GoalEvidence {
         flush();
     }
 
+    castleAttacks() {
+        let attack = null;
+        const flush = () => {
+            if (attack?.directEdge && attack.hitTick != null) {
+                this.add(attack.tick, INTENT.combat, attack.target, 'successful-boss-attack-onset', attack.hitTick);
+            }
+            attack = null;
+        };
+        for (let i = 0; i + 1 < this.rows.length; i++) {
+            const row = this.rows[i],
+                next = this.rows[i + 1];
+            const a = row.observation.arena,
+                b = next.observation.arena;
+            const challenge = row.observation.challenge;
+            if (
+                this.player(row).place !== 'castle' ||
+                this.player(next).place !== 'castle' ||
+                challenge?.playerId !== this.id ||
+                next.observation.challenge?.id !== challenge.id ||
+                !a ||
+                !b
+            ) {
+                flush();
+                continue;
+            }
+            const before = a.hero.attack,
+                after = b.hero.attack;
+            const onset = after && (!before || after.timeMs < before.timeMs);
+            if (onset) {
+                flush();
+                const edge = after.heavy ? 'heavyPressed' : 'attackPressed';
+                const directEdge = row.humanActions.some(
+                    (input) => input.type === 'input' && input.value[edge] === true,
+                );
+                attack = { tick: row.tick, target: 'boss:' + challenge.id, directEdge, hitTick: null };
+            }
+            // Raw battle events are this local authoritative arena; verify that
+            // own damageDealt actually rose and reject ambiguous attack overlap.
+            if (
+                attack &&
+                !(before && onset) &&
+                b.damageDealt > a.damageDealt &&
+                row.rawEvents.some(
+                    (batch) =>
+                        batch.type === 'battle' &&
+                        batch.events?.some((event) => event.type === 'hit' && event.damage > 0),
+                )
+            ) {
+                attack.hitTick ??= row.tick;
+            }
+            if (!after) {
+                flush();
+            }
+        }
+        flush();
+    }
     label() {
         const grouped = new Map();
         for (const suggestion of this.suggestions) {
@@ -145,7 +224,8 @@ export class GoalEvidence {
                 ),
             );
             const evidence = grouped.get(row.tick).filter((ev) => {
-                const needsVisible = ev.target.startsWith('monster:') || ev.target.startsWith('drop:');
+                const needsVisible =
+                    ev.target.startsWith('monster:') || ev.target.startsWith('drop:') || ev.target.startsWith('boss:');
                 const allowed =
                     tuples.some((t) => t[0] === ev.intent && t[1] === ev.target) &&
                     (!needsVisible || visible.has(ev.target));
@@ -207,6 +287,7 @@ export class GoalEvidence {
         const job = new this(archive, cert, projection, JSON.parse(model));
         job.milestones();
         job.attacks();
+        job.castleAttacks();
         const labels = job.label();
         const result = {
             schema: 'bearo-outcome-goals-v1',
@@ -225,8 +306,11 @@ export class GoalEvidence {
                 matchId: result.matchId,
                 labels: labels.length,
                 targetLabels: labels.filter((x) => x.labelMask[1]).length,
-                attackLabels: labels.filter((x) => x.evidence.some((e) => e.event === 'successful-attack-onset'))
-                    .length,
+                attackLabels: labels.filter((x) =>
+                    x.evidence.some((e) =>
+                        ['successful-attack-onset', 'successful-boss-attack-onset'].includes(e.event),
+                    ),
+                ).length,
                 missed: job.missed.length,
             }),
         );
