@@ -2851,3 +2851,38 @@ body.touch[data-mode='hunt'] > #raid-watch {
         bottom: calc(192px + env(safe-area-inset-bottom));
     }
 }
+
+/* Queue controls stay visible without covering the player or touch controls. */
+#gate.practice {
+    inset: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) auto auto;
+    z-index: 20;
+    width: min(340px, 46vw);
+    background: #121817e8;
+    border: 1px solid #b29861;
+    border-radius: 10px;
+    padding: 8px;
+    gap: 6px;
+    font-size: 13px;
+}
+#gate.practice h1,
+#gate.practice #product {
+    display: none;
+}
+#gate.practice button {
+    min-width: 0;
+    min-height: 32px;
+    font-size: 13px;
+    padding: 4px 8px;
+}
+#gate.practice #network {
+    gap: 4px;
+}
+#wait-practice:not([hidden]) {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    justify-content: center;
+}
+#wait-practice select {
+    max-width: 128px;
+}

@@ -1,5 +1,6 @@
 import { groupInvite } from '../../vendor/gamekit/transport.js';
 import { connectMesh } from '../net/mesh.js';
+import { ITEMS, UNARMED } from '../sim/gear.js';
 
 function endpoint() {
     const explicit = new URLSearchParams(location.search).get('signal');
@@ -12,7 +13,7 @@ function endpoint() {
     return 'wss://bloom-matchmaking.byh-playground.workers.dev/matchmaking/group';
 }
 
-export function chooseSession(gate, measuring) {
+export function chooseSession(gate, measuring, practice) {
     const local = gate.querySelector('button'),
         online = gate.querySelector('#join'),
         text = gate.querySelector('p');
@@ -35,9 +36,71 @@ export function chooseSession(gate, measuring) {
     if (!measuring) {
         local.textContent = '혼자 시작 · 봇 3명';
     }
+    const practicePanel = gate.querySelector('#wait-practice');
+    const practiceOpen = gate.querySelector('#practice-open');
+    const practiceSwitch = gate.querySelector('#practice-switch');
+    const practiceWeapon = gate.querySelector('#practice-weapon');
+    for (const { weapon, name } of [
+        { weapon: UNARMED, name: '맨손' },
+        ...ITEMS.filter((item) => item.slot === 'weapon'),
+    ]) {
+        practiceWeapon.add(new Option(name, weapon));
+    }
+    let practicing = false;
+    let sparring = false;
+    let practiceExit = Promise.resolve();
+    async function stopPractice() {
+        practicing = false;
+        sparring = false;
+        gate.classList.remove('practice');
+        practiceOpen.hidden = false;
+        practiceSwitch.hidden = practiceWeapon.hidden = true;
+        practiceWeapon.disabled = false;
+        practiceSwitch.textContent = '무기 연습';
+        practiceExit = practiceExit.then(() => practice.leave());
+        await practiceExit;
+    }
     let connecting = null;
+    practiceOpen.onclick = async () => {
+        const request = connecting;
+        if (!request || practicing) {
+            return;
+        }
+        practicing = true;
+        practiceOpen.disabled = true;
+        try {
+            await practiceExit;
+            if (request !== connecting || request.signal.aborted) {
+                return;
+            }
+            await practice.enter();
+            if (request !== connecting || request.signal.aborted) {
+                return;
+            }
+            gate.classList.add('practice');
+            practiceOpen.hidden = true;
+            practiceSwitch.hidden = practiceWeapon.hidden = false;
+        } catch (error) {
+            // Matching remains usable if the optional practice renderer fails.
+            console.error(error);
+            text.textContent = '연습을 열 수 없습니다. 매칭은 계속됩니다.';
+            practicing = false;
+        } finally {
+            practiceOpen.disabled = false;
+        }
+    };
+    practiceSwitch.onclick = () => {
+        if (!practicing) {
+            return;
+        }
+        practice.switch(Number(practiceWeapon.value));
+        sparring = !sparring;
+        practiceSwitch.textContent = sparring ? '마을로 돌아가기' : '무기 연습';
+        practiceWeapon.disabled = sparring;
+    };
     return new Promise((resolve) => {
         function waiting(party) {
+            practicePanel.hidden = !party;
             bots.hidden = !party?.canFill;
             bots.disabled = false;
             bots.onclick = null;
@@ -59,6 +122,8 @@ export function chooseSession(gate, measuring) {
         }
         function restore(reason, inviting = false) {
             connecting = null;
+            void stopPractice();
+            practiceWeapon.disabled = false;
             local.hidden = online.hidden = settings.hidden = inviteOpen.hidden = inviting;
             panel.hidden = !inviting;
             sharing.hidden = true;
@@ -68,7 +133,10 @@ export function chooseSession(gate, measuring) {
             text.hidden = !reason;
             text.textContent = reason;
         }
-        function startSolo() {
+        async function startSolo() {
+            connecting?.abort();
+            connecting = null;
+            await stopPractice();
             local.hidden = configuration.hidden = text.hidden = true;
             resolve(null);
         }
@@ -167,6 +235,8 @@ export function chooseSession(gate, measuring) {
                     startSolo();
                     return;
                 }
+                connecting = null;
+                await stopPractice();
                 configuration.hidden = true;
                 text.textContent = '네 용사가 마을에 입장하고 있어요';
                 const { id, ids, matchId, humanCount } = link;
