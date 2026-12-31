@@ -4,7 +4,7 @@
 
 ## 구현
 
-기존 게임과 [BLOOM GameKit](https://github.com/byh-playground/bloom-gamekit)에서 적합한 기능을 재사용한다. 맞지 않으면 이 저장소에서 구현한다. [BLOOM Reference](https://github.com/byh-playground/bloom-reference)는 필요한 부분만 참고하고 다른 프로젝트에도 유용한 발견은 [BLOOM 개선 후보](../../../../docs/bloom-feedback.md)에 기록한다.
+기존 게임과 [BLOOM GameKit](https://github.com/byh-playground/bloom-gamekit)에서 적합한 기능을 재사용한다. 맞지 않으면 이 저장소에서 구현한다. [BLOOM Reference](https://github.com/byh-playground/bloom-reference)는 필요한 부분만 참고하고 다른 프로젝트에도 유용한 발견은 [BLOOM 개선 후보](../../../../docs/proposals/bloom-feedback.md)에 기록한다.
 
 게임의 재미나 조작을 제안할 때는 실제로 참고한 사례와 이 게임에 적용할 가설을 구분한다. 플레이어의 선택이 어떻게 달라질지 설명하고, 가능하면 같은 조건에서 측정한다. 자동 전투의 처치 시간만으로 사람이 느끼는 재미까지 검증했다고 판단하지 않는다.
 
