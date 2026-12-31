@@ -54,11 +54,42 @@ function bossGait(b, dx, dy) {
     }
     return 'run';
 }
+// Each pattern deliberately selects a compatible trained body trajectory.
+// Multi-hit timing is composed from the same validated cut clips, while the
+// independent ground/energy geometry retains the exact combat timing.
+const BOSS_MOTION_FAMILY = Object.freeze({
+    cleave: 'cleave',
+    rush: 'rush',
+    wave: 'wave',
+    smash: 'smash',
+    cross: 'cross',
+    jab: 'rush',
+    slam: 'smash',
+    volley: 'wave',
+    wall: 'cross',
+    donut: 'wave',
+    double: 'cleave',
+    beam: 'cross',
+    marks: 'smash',
+});
+
 function selectBoss(actor, b, moving) {
     if (b.parried) {
         actor.drive('stagger', b.durationMs, b.durationMs - b.timerMs);
     } else if (b.state !== 'idle') {
-        actor.drive(b.pattern + '-' + b.state, b.durationMs, b.durationMs - b.timerMs);
+        const family = BOSS_MOTION_FAMILY[b.pattern];
+        const elapsed = b.durationMs - b.timerMs;
+        if (b.pattern === 'double' && b.state === 'active') {
+            if (elapsed <= 150) {
+                actor.drive('cleave-active', 150, elapsed);
+            } else if (elapsed < 850) {
+                actor.drive('cleave-windup', 700, elapsed - 150);
+            } else {
+                actor.drive('cleave-active', 250, elapsed - 850);
+            }
+        } else {
+            actor.drive(family + '-' + b.state, b.durationMs, elapsed);
+        }
     } else {
         actor.drive(moving ? actor.gait : 'idle');
     }

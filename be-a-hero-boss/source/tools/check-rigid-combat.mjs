@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { ARENA, createBattle, equip, stepBattle } from '../src/sim/core.js';
+import { ARENA, BOSS_ATTACKS, createBattle, equip, stepBattle } from '../src/sim/core.js';
 import { createHunt, disposeHunt, stepHunt } from '../src/sim/hunt.js';
 import { createPhysics, PHYSICS_HZ, SUBSTEPS } from '../src/sim/physics.js';
 import { STEP_MS } from '../src/sim/frame.js';
@@ -125,7 +125,7 @@ function bossDuel(mode) {
         assert.ok(m.y > 375);
         assert.equal(hits, mode === 'hit' ? 1 : 0);
         assert.equal(b.parries, mode === 'parry' ? 1 : 0);
-        assert.equal(h.hp, mode === 'hit' ? 60 : 100);
+        assert.equal(h.hp, mode === 'hit' ? 100 - BOSS_ATTACKS.rush.damage : 100);
     } finally {
         physics.free();
     }
@@ -271,7 +271,7 @@ try {
                 ordered(boss, hero, 'boss pins player at arena rim');
                 assert.ok(hero.y <= edge - hero.radius + slop);
             }
-            assert.equal(hero.hp, 60);
+            assert.equal(hero.hp, 100 - BOSS_ATTACKS.rush.damage);
         } finally {
             physics.free();
         }

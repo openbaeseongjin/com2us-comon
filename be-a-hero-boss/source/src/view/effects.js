@@ -2,7 +2,8 @@
 // 예고 모양은 전투 규칙(core.js)의 판정 크기를 그대로 씁니다.
 import * as THREE from 'three';
 import { UNARMED } from '../sim/gear.js';
-import { WARDEN_SCALE, WARDEN_RADIUS } from '../sim/arena.js';
+import { ARENA, WARDEN_SCALE, WARDEN_RADIUS } from '../sim/arena.js';
+import { BossPatterns } from '../sim/boss-patterns.js';
 import { SHADOW_ATTACKS, attackSpec } from '../sim/shadow-combat.js';
 import { markShadow } from './shadow-view.js';
 import { weaponAttack } from '../sim/weapons.js';
@@ -267,7 +268,13 @@ export class Effects {
                 if (event.critical) {
                     this.#text(above(AT, 3.3), `치명타 ${event.damage}`, TEXT_COLORS.critical, 780, 48);
                 } else {
-                    this.#text(above(AT, 3.3), String(event.damage), TEXT_COLORS.damage, 650, event.heavy ? 46 : 32);
+                    this.#text(
+                        above(AT, 3.3),
+                        event.burst ? '폭딜 ' + event.damage : String(event.damage),
+                        event.burst ? TEXT_COLORS.evade : TEXT_COLORS.damage,
+                        650,
+                        event.heavy ? 46 : 32,
+                    );
                 }
                 this.#flashAt(CONTACT, [1, 0.7, 0.4], event.heavy ? 7 : 3);
             },
@@ -285,7 +292,7 @@ export class Effects {
                 this.#flashAt(above(AT, 1), [1, 0.2, 0.12], 10);
             },
             dodge: () => this.#dust(AT, 7, 0.3, 1.4, 0.6),
-            evade: () => this.#text(above(AT, 2), '회피', TEXT_COLORS.evade, 650),
+            evade: () => this.#text(above(AT, 2), event.reflected ? '반사' : '회피', TEXT_COLORS.evade, 650),
             parrySuccess: () => {
                 const MIDDLE = place(event.bossX ?? boss.x, event.bossY ?? boss.y)
                     .add(AT)
@@ -454,6 +461,7 @@ export class AttackIndicators {
         if (view.status !== 'won') {
             if (!cinematic) {
                 this.#warning(view.boss);
+                this.#hazards(view.hazards ?? []);
                 for (const s of view.shadows ?? []) {
                     if (s.hp > 0) {
                         markShadow(this.paint, s, view, camera);
@@ -514,6 +522,19 @@ export class AttackIndicators {
         if (boss.shieldMs > 0) {
             this.#shield(boss);
         }
+        if (boss.burstMs > 0) {
+            const at = place(boss.x, boss.y, GROUND);
+            const radius = metres(WARDEN_RADIUS) + 0.25;
+            this.paint.circle(at, radius - 0.08, radius, paintColor(0.25, 1, 0.67, 0.75));
+            this.paint.arc(
+                above(at, 0.03),
+                radius + 0.1,
+                radius + 0.18,
+                -Math.PI / 2,
+                -Math.PI / 2 + (TAU * boss.burstMs) / 2100,
+                paintColor(0.55, 1, 0.8),
+            );
+        }
         const CHARGING = boss.state === 'windup';
         if (!CHARGING && boss.state !== 'active') {
             return;
@@ -532,12 +553,21 @@ export class AttackIndicators {
         };
         const DRAW = {
             cleave: () => this.#warnCleave(boss, SPEC, STYLE),
+            jab: () => this.#warnCleave(boss, SPEC, STYLE),
             rush: () => this.#warnRush(boss, STYLE),
-            wave: () => this.#warnWave(boss, STYLE, SPEC),
+            wave: () => {
+                if (boss.shadow || boss.variantId || CHARGING) {
+                    this.#warnWave(boss, STYLE, SPEC);
+                }
+            },
             smash: () => this.#warnSmash(boss, STYLE),
             cross: () => this.#warnCross(boss, SPEC, STYLE),
         };
-        DRAW[boss.pattern]();
+        if (DRAW[boss.pattern]) {
+            DRAW[boss.pattern]();
+        } else {
+            this.#specialWarning(boss, SPEC, STYLE);
+        }
         if (boss.variantId === 4 && boss.pattern === 'rush') {
             const start = place(boss.x, boss.y, 0.17);
             const target = place(boss.targetX, boss.targetY, 0.17);
@@ -558,6 +588,145 @@ export class AttackIndicators {
                 boss.angle + SPEC.halfAngle,
                 STYLE.light,
             );
+        }
+    }
+
+    #specialWarning(boss, spec, { charging, progress, radius, fill, line, light, at }) {
+        const paint = this.paint,
+            elapsed = boss.durationMs - boss.timerMs;
+        const outline = (p, r, color) => {
+            paint.circle(p, r - LINE, r, color);
+        };
+        if (boss.pattern === 'slam') {
+            paint.circle(at, 0, radius, fill);
+            outline(above(at, 0.02), radius, line);
+            if (charging) {
+                outline(above(at, 0.03), radius * progress, light);
+            }
+        } else if (boss.pattern === 'donut') {
+            const inner = metres(spec.inner);
+            paint.circle(at, inner, radius, fill);
+            outline(above(at, 0.02), radius, line);
+            outline(above(at, 0.03), inner, line);
+            if (charging) {
+                paint.circle(above(at, 0.015), 0, inner, paintColor(0.25, 0.9, 0.6, 0.14));
+            }
+        } else if (boss.pattern === 'volley' && charging) {
+            for (const offset of [-0.25, 0, 0.25]) {
+                const dir = directionOf(boss.angle + offset);
+                const end = along(at, dir, 6.2);
+                paint.line(at, end, 0.08, line, paintColor(1, 0.8, 0.2, 0.05));
+                paint.circle(above(along(at, dir, 1.8 + progress * 3.5), 0.12), 0, 0.3, light);
+            }
+        } else if (boss.pattern === 'wall' && charging) {
+            // Show the incoming edge and the entire safe corridor.
+            const direction = boss.patternDirection,
+                axis = boss.patternAxis,
+                gap = boss.patternGap;
+            for (const [a, b] of BossPatterns.wallSegments(axis, -direction * (ARENA.radius - 95), gap, spec.gap)) {
+                paint.line(place(a.x, a.y, GROUND), place(b.x, b.y, GROUND), 0.65, line);
+            }
+            const half = Math.sqrt(Math.max(0, ARENA.radius ** 2 - gap ** 2));
+            const a = axis
+                ? place(ARENA.x + gap, ARENA.y - half, GROUND)
+                : place(ARENA.x - half, ARENA.y + gap, GROUND);
+            const b = axis
+                ? place(ARENA.x + gap, ARENA.y + half, GROUND)
+                : place(ARENA.x + half, ARENA.y + gap, GROUND);
+            paint.line(a, b, metres(spec.gap) * 0.7, paintColor(0.35, 1, 0.68, 0.13));
+        } else if (boss.pattern === 'double') {
+            for (let i = 0; i < 2; i++) {
+                if (!charging && i === 0 && elapsed > 150) {
+                    continue;
+                }
+                const a = boss.angle + i * Math.PI,
+                    current = !charging && BossPatterns.group(boss) === i;
+                const color = i === 0 ? RED : paintColor(1, 0.65, 0.2);
+                paint.arc(
+                    above(at, 0.015 * i),
+                    0,
+                    radius,
+                    a - spec.halfAngle,
+                    a + spec.halfAngle,
+                    withAlpha(color, current ? 0.55 : 0.18),
+                );
+                paint.arc(above(at, 0.03), radius - LINE, radius, a - spec.halfAngle, a + spec.halfAngle, color);
+            }
+        } else if (boss.pattern === 'marks') {
+            for (const [i, p] of BossPatterns.marks(boss, spec).entries()) {
+                if (!charging && elapsed > i * 580 + 150) {
+                    continue;
+                }
+                const pos = place(p.x, p.y, GROUND + 0.012 * i);
+                const color = i === 0 ? RED : i === 1 ? paintColor(1, 0.52, 0.2) : YELLOW;
+                const current = !charging && BossPatterns.group(boss) === i;
+                paint.circle(pos, 0, radius, withAlpha(color, current ? 0.56 : 0.18));
+                outline(above(pos, 0.02), radius, color);
+                const inner = radius * (0.2 + 0.18 * i);
+                outline(above(pos, 0.04), inner, color);
+            }
+        } else if (boss.pattern === 'beam') {
+            const a = BossPatterns.beamAngle(boss, spec, charging ? 0 : elapsed);
+            const end = along(at, directionOf(a), metres(spec.length));
+            if (charging) {
+                const final = BossPatterns.beamAngle(boss, spec, spec.activeMs);
+                paint.arc(
+                    at,
+                    metres(spec.length) - 0.11,
+                    metres(spec.length),
+                    boss.angle,
+                    final,
+                    paintColor(0.76, 0.48, 1, 0.85),
+                );
+                paint.line(at, end, 0.12, paintColor(0.76, 0.48, 1, 0.9));
+                const tip = along(at, directionOf(final), metres(spec.length));
+                paint.line(
+                    along(tip, directionOf(final + boss.patternDirection * 2.35), 0.55),
+                    tip,
+                    0.13,
+                    paintColor(0.76, 0.48, 1),
+                );
+            } else {
+                paint.capsule(at, end, radius, withAlpha(RED, 0.4), RED_LIGHT);
+                paint.line(above(at, 0.65), above(end, 0.65), 0.22, RED_LIGHT);
+            }
+        }
+    }
+
+    #hazards(hazards) {
+        const paint = this.paint;
+        for (const hazard of hazards) {
+            if (hazard.type === 'orb') {
+                const at = place(hazard.x, hazard.y, 1.0);
+                const color = hazard.friendly ? paintColor(0.25, 1, 0.62) : RED_LIGHT;
+                const end = place(hazard.x - hazard.vx * 0.07, hazard.y - hazard.vy * 0.07, 1.0);
+                paint.line(end, at, metres(hazard.radius), withAlpha(color, 0.08), color);
+                paint.circle(at, 0, metres(hazard.radius), color);
+                paint.circle(place(hazard.x, hazard.y, GROUND), 0, metres(hazard.radius), withAlpha(color, 0.4));
+            } else if (hazard.type === 'ring') {
+                const at = place(hazard.x, hazard.y, GROUND);
+                const radius = metres(hazard.radius),
+                    width = metres(hazard.width);
+                paint.circle(at, radius - width, radius + width, paintColor(0.75, 0.48, 1, 0.75));
+                this.#waveCrest(at, radius, paintColor(0.75, 0.48, 1), paintColor(0.95, 0.74, 1));
+            } else if (hazard.type === 'wall') {
+                const color = paintColor(0.63, 0.35, 1, 0.88);
+                for (const [a, b] of BossPatterns.wallSegments(hazard.axis, hazard.x, hazard.gap, hazard.width)) {
+                    const start = place(a.x, a.y, GROUND),
+                        end = place(b.x, b.y, GROUND);
+                    paint.line(start, end, 2 * metres(hazard.radius), withAlpha(color, 0.55));
+                    paint.quad(
+                        start,
+                        above(start, 1.15),
+                        above(end, 1.15),
+                        end,
+                        color,
+                        withAlpha(color, 0.12),
+                        withAlpha(color, 0.12),
+                        color,
+                    );
+                }
+            }
         }
     }
 
@@ -692,7 +861,7 @@ export class AttackIndicators {
             cleave: () => this.#cleaveTrail(boss, SPEC, RADIUS, ageMs),
             cross: () => this.#crossBlast(boss, metres(SPEC.length) * Math.min(1, 0.35 + ageMs / SPEC.activeMs), FADE),
         };
-        DRAW[boss.pattern]();
+        DRAW[boss.pattern]?.();
     }
 
     #cleaveTrail(boss, spec, radius, ageMs) {

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { BOSS_ATTACKS } from '../src/sim/core.js';
 import { createHash } from 'node:crypto';
 import { createSessionHost } from '../src/session/inputs.js';
 import { createLobby, soloSeats } from '../src/session/roster.js';
@@ -37,7 +38,7 @@ function simulate(seats) {
             if (tick === 1 || tick === 8) {
                 match.control(a, {
                     type: 'arrange',
-                    hero: { x: 560, y: 450, hp: tick === 1 ? 20 : 100 },
+                    hero: { x: 560, y: 450, hp: tick === 1 ? BOSS_ATTACKS.cleave.damage : 100 },
                     boss: {
                         x: 560,
                         y: 360,
@@ -175,7 +176,7 @@ try {
     next.step();
     next.control(a, {
         type: 'arrange',
-        hero: { x: 560, y: 450, hp: 20 },
+        hero: { x: 560, y: 450, hp: BOSS_ATTACKS.cleave.damage },
         boss: {
             x: 560,
             y: 360,

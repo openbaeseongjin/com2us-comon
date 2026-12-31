@@ -1,4 +1,5 @@
 import { BOSS_ATTACKS } from './core.js';
+import { ARENA } from './arena.js';
 import { UNARMED } from './gear.js';
 import { STEP_MS } from './frame.js';
 import { deterministicMath as M } from '../../vendor/gamekit/deterministic.js';
@@ -72,7 +73,52 @@ export function bossDecision(seat, { battle, hitStopMs }) {
     return bossInput(battle, !commit);
 }
 
-export function bossInput({ hero: h, boss: b, shadows }, defend, hypot = M.hypot) {
+function avoidHazards(hero, hazards, key) {
+    for (const hazard of hazards ?? []) {
+        if (hazard.hit || hazard.friendly) {
+            continue;
+        }
+        if (hazard.type === 'ring') {
+            const gap = M.hypot(hero.x - hazard.x, hero.y - hazard.y) - hazard.radius;
+            if (gap >= -15 && gap < 110 && hero.stamina >= 12 && !hero.air) {
+                return { ...key, jump: true };
+            }
+        } else if (hazard.type === 'wall') {
+            const axis = hazard.axis ? hero.y - ARENA.y : hero.x - ARENA.x;
+            const along = hazard.axis ? hero.x - ARENA.x : hero.y - ARENA.y;
+            const ahead = (axis - hazard.x) * hazard.direction;
+            if (ahead >= -20 && ahead < 350 && M.abs(along - hazard.gap) > hazard.width / 2 - hero.radius - 15) {
+                const sign = M.sign(hazard.gap - along);
+                return {
+                    ...key,
+                    moveX: hazard.axis ? sign : 0,
+                    moveY: hazard.axis ? 0 : sign,
+                    dodge: ahead < 120 && hero.stamina >= 18 && !hero.dodgeCooldownMs,
+                };
+            }
+        } else if (hazard.type === 'orb') {
+            const dx = hazard.x - hero.x,
+                dy = hazard.y - hero.y,
+                d = M.hypot(dx, dy);
+            if (d < 100 && dx * hazard.vx + dy * hazard.vy < 0) {
+                // Melee can redirect a nearby projectile, but the actual arc and aim still decide.
+                if (hero.weapon === 0 && d < 55 && !hero.parryCooldownMs && hero.stamina >= 20) {
+                    return { ...key, parryPressed: true };
+                }
+                if (!hero.attack && d < 65) {
+                    return { ...key, attackPressed: true };
+                }
+                if (!hero.dodgeCooldownMs && hero.stamina >= 18) {
+                    const side = M.hypot(dx, dy) || 1;
+                    return { ...key, moveX: -dy / side, moveY: dx / side, dodge: true };
+                }
+            }
+        }
+    }
+    return null;
+}
+
+export function bossInput({ hero: h, boss: b, shadows, hazards }, defend, hypot = M.hypot) {
     const key = { aimBoss: true, moveX: 0, moveY: 0 };
     const active = b.state === 'active';
     if (h.reaction || h.dodgeMs || h.parryRecoveryMs) {
@@ -90,9 +136,18 @@ export function bossInput({ hero: h, boss: b, shadows }, defend, hypot = M.hypot
         }
         return key;
     };
+    const hazardDodge = defend && avoidHazards(h, hazards, key);
+    if (hazardDodge) {
+        return hazardDodge;
+    }
     const windup = b.state === 'windup';
     const imminent = windup && b.timerMs <= STEP_MS;
-    const danger = active && !b.attackHit && !b.evaded;
+    const danger =
+        active &&
+        !['wall', 'volley'].includes(b.pattern) &&
+        (b.pattern !== 'wave' || b.variantId) &&
+        (!b.attackHit || ['double', 'marks'].includes(b.pattern)) &&
+        !b.evaded;
     const waveDistance = b.variantId === 3 && b.second ? hypot(h.x - b.originX, h.y - b.originY) : d;
     if (h.charging) {
         return { ...key, heavyHeld: !windup && h.chargeMs < 750 };
@@ -115,7 +170,39 @@ export function bossInput({ hero: h, boss: b, shadows }, defend, hypot = M.hypot
         }
         return key;
     }
-    if (defend && (danger || imminent)) {
+    if (defend && (windup || active)) {
+        const k = b.pattern,
+            spec = BOSS_ATTACKS[k];
+        if (k === 'donut' && windup && d > spec.inner - h.radius - 8 && d < spec.radius + h.radius + 5) {
+            const touching = d > spec.radius * 0.65;
+            const sign = touching ? -1 : 1;
+            return {
+                ...key,
+                moveX: (sign * dx) / (d || 1),
+                moveY: (sign * dy) / (d || 1),
+                dodge: b.timerMs <= 350 && !h.dodgeCooldownMs && h.stamina >= 18,
+            };
+        }
+        if (windup && b.timerMs <= 450 && ['slam', 'beam', 'marks', 'double', 'smash'].includes(k)) {
+            const lateral = k === 'double' || k === 'smash';
+            const reverse = k === 'marks' || k === 'slam' || k === 'beam';
+            const side = (h.x - b.originX) * M.sin(b.angle) - (h.y - b.originY) * M.cos(b.angle) > 0 ? -1 : 1;
+            const mx = lateral ? (-dy * side) / (d || 1) : reverse ? -dx / (d || 1) : dx / (d || 1);
+            const my = lateral ? (dx * side) / (d || 1) : reverse ? -dy / (d || 1) : dy / (d || 1);
+            return { ...key, moveX: mx, moveY: my, dodge: b.timerMs <= 300 && !h.dodgeCooldownMs && h.stamina >= 18 };
+        }
+        if (k === 'wall' || k === 'volley' || (k === 'wave' && !b.variantId)) {
+            if (d > range) {
+                return approach();
+            }
+        }
+    }
+    if (
+        defend &&
+        (danger || imminent) &&
+        !['wall', 'volley'].includes(b.pattern) &&
+        (b.pattern !== 'wave' || b.variantId)
+    ) {
         if (b.pattern === 'wave' && waveDistance > b.waveRadius + 54) {
             return approach();
         }
@@ -125,7 +212,7 @@ export function bossInput({ hero: h, boss: b, shadows }, defend, hypot = M.hypot
             key.parryPressed = true;
             return key;
         }
-        if (h.stamina >= 30 && !h.dodgeCooldownMs) {
+        if (h.stamina >= 18 && !h.dodgeCooldownMs) {
             key.dodge = true;
             if (b.pattern === 'rush') {
                 key.moveX = -dy / (d || 1);

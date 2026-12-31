@@ -6,7 +6,7 @@ import { Bone, Vector3, Quaternion, Matrix4 } from 'three';
 import { BattleMotion } from '../src/view/battle-motion.js';
 import { CharacterRig } from '../src/view/rig.js';
 import { createHuntCreatures } from '../src/view/hunt-creatures.js';
-import { createBattle } from '../src/sim/core.js';
+import { BOSS_ATTACKS, createBattle } from '../src/sim/core.js';
 import { createHunt } from '../src/sim/hunt.js';
 
 const read = (name) => JSON.parse(gunzipSync(readFileSync(new URL('../assets/' + name + '.json.gz', import.meta.url))));
@@ -202,3 +202,36 @@ for (const [dx, dy, action, side] of [
     }
 }
 console.log('Warden: trained forward, lateral and reverse strides follow displacement with stable upper-body aim.');
+
+for (const [pattern, spec] of Object.entries(BOSS_ATTACKS)) {
+    const motion = new BattleMotion({ hero, boss });
+    const view = createBattle();
+    const rig = new CharacterRig(
+        rigs.boss,
+        rigs.boss.joints.map(() => new Bone()),
+        0.1,
+    );
+    view.boss.pattern = pattern;
+    try {
+        for (const [state, durationMs] of [
+            ['windup', spec.windupMs],
+            ['active', spec.activeMs ?? 650],
+            ['recovery', spec.recoveryMs],
+        ]) {
+            view.boss.state = state;
+            view.boss.durationMs = durationMs;
+            for (let ms = 0; ms <= durationMs; ms += 1000 / 60) {
+                view.boss.timerMs = Math.max(0, durationMs - ms);
+                motion.update(view, 1 / 60, 1 / 60);
+                motion.boss.apply(rig);
+                assert.ok(rig.root.matrixWorld.elements.every(Number.isFinite), pattern + ' ' + state);
+                for (const node of rig.nodes) {
+                    assert.ok(node.matrixWorld.elements.every(Number.isFinite), pattern);
+                }
+            }
+        }
+    } finally {
+        motion.dispose();
+    }
+}
+console.log('All 13 guardian patterns: real 60Hz trained controller, windup, active and recovery passed.');

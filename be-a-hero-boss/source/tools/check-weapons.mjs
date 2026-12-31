@@ -42,8 +42,9 @@ try {
         tick(light);
         until(() => hero.contactMs > 0);
         assert.ok(hero.contactForce > 0 && hero.contactForce <= 1);
-        assert.ok(battle.boss.pushY < 0);
-        forces.add(battle.boss.pushY);
+        assert.ok(battle.boss.rigImpulseZ < 0);
+        assert.equal(battle.boss.reaction, 0, 'normal contact must not interrupt the guardian');
+        forces.add(battle.boss.rigImpulseZ);
         until(() => !hero.contactMs);
         assert.equal(hero.contactForce, 0);
         for (let chain = 0; chain <= 4; chain++) {
@@ -111,6 +112,7 @@ try {
     tick(light);
     assert.equal(hero.chain, 1);
     setup(4);
+    battle.boss.poise = 100; // Target the hammer break combo, not the overall guardian tuning.
     tick(light);
     until(() => hero.impactMs > 0);
     assert.equal(battle.boss.poise, 58);

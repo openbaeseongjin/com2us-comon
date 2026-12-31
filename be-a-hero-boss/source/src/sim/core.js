@@ -1,6 +1,6 @@
 import { ARENA, WARDEN_RADIUS, BOSS_SPAWN_Y, HERO_SPAWN_Y } from './arena.js';
 export { WARDEN_SCALE, WARDEN_HALF_HEIGHT, WARDEN_RADIUS } from './arena.js';
-import { approach, followBudget, nextStrike, readOpponent } from './boss-policy.js';
+import { BossPatterns, EXTRA_ATTACKS, BURST_MS, ROLL_LINK_MS } from './boss-patterns.js';
 import { contactOf, pressure, stagger } from './contacts.js';
 import { diskHits, sectorHits, sweptHits, waveHits } from './attack-shapes.js';
 import { deterministicMath as M, statelessRandom } from '../../vendor/gamekit/deterministic.js';
@@ -62,6 +62,7 @@ export function equip(h, weapon = UNARMED) {
         parryBufferMs: 0,
         armor: 0,
         axeLinkMs: 0,
+        rollWindowMs: 0,
     });
     return h;
 }
@@ -76,7 +77,7 @@ const BOSS_HEALTH = 7200;
 const REACTION = Object.freeze({ none: 0, hit: 1, knock: 2, rise: 3 });
 const REACTION_MS = Object.freeze([0, 300, 850, 1000]);
 const HERO_POISE = 20;
-const BOSS_POISE = 100;
+const BOSS_POISE = 260;
 // 이름, 총 시간·판정 시작·끝(ms), 범위, 각도, 기력 소모량, 피해량, 전진 거리
 const SMASH = [
     ['내려베기', 520, 170, 310, 108, 0.9, 16, 62, 36],
@@ -112,13 +113,14 @@ const ATTACKS = Object.freeze({
 });
 const PARRY = Object.freeze({ windowMs: 160, recoveryMs: 420, cooldownMs: 720, cost: 20, staggerMs: 1350 });
 const BOSS_ATTACKS = Object.freeze({
+    ...EXTRA_ATTACKS,
     cleave: Object.freeze({
-        windupMs: 860,
-        activeMs: 180,
+        windupMs: 850,
+        activeMs: 200,
         radius: 340,
         halfAngle: 1.22,
-        damage: 20,
-        recoveryMs: 920,
+        damage: 17,
+        recoveryMs: 550,
         parryable: true,
     }),
     rush: Object.freeze({
@@ -126,20 +128,20 @@ const BOSS_ATTACKS = Object.freeze({
         radius: WARDEN_RADIUS,
         range: 650,
         speed: 820,
-        damage: 40,
-        recoveryMs: 1000,
+        damage: 23,
+        recoveryMs: 550,
         parryable: true,
     }),
     wave: Object.freeze({
-        windupMs: 1180,
-        activeMs: 1650,
-        speed: 400,
-        radius: 10,
-        damage: 20,
-        recoveryMs: 1040,
+        windupMs: 900,
+        activeMs: 100,
+        speed: 520,
+        radius: 14,
+        damage: 16,
+        recoveryMs: 450,
         parryable: false,
     }),
-    smash: Object.freeze({ windupMs: 900, activeMs: 160, radius: 100, damage: 40, recoveryMs: 950, parryable: false }),
+    smash: Object.freeze({ windupMs: 1150, activeMs: 200, radius: 145, damage: 25, recoveryMs: 850, parryable: false }),
     cross: Object.freeze({
         windupMs: 1000,
         activeMs: 180,
@@ -150,19 +152,7 @@ const BOSS_ATTACKS = Object.freeze({
         parryable: false,
     }),
 });
-const BOSS_PHASES = [
-    { windupScale: 1, idleMs: 900, recoveryScale: 1 },
-    {
-        windupScale: 0.9,
-        idleMs: 580,
-        recoveryScale: 0.85,
-    },
-    {
-        windupScale: 0.81,
-        idleMs: 400,
-        recoveryScale: 0.73,
-    },
-];
+const BOSS_PHASES = [1, 2, 3].map(() => ({ windupScale: 1, idleMs: 0, recoveryScale: 1 }));
 const clamp = (v, lo, hi) => M.max(lo, M.min(hi, v));
 const distance = (a, b) => M.hypot(a.x - b.x, a.y - b.y);
 const angleDelta = (a, b) => M.atan2(M.sin(a - b), M.cos(a - b));
@@ -193,6 +183,7 @@ function createBattle() {
         nextEvent: 0,
         shadows: [],
         contributions: [],
+        hazards: [],
         hero: {
             ...equip({}),
             ...reactionState(),
@@ -259,8 +250,17 @@ function createBattle() {
             maxHp: BOSS_HEALTH,
             angle: M.PI / 2,
             state: 'idle',
-            timerMs: 1900,
-            durationMs: 1900,
+            timerMs: 0,
+            durationMs: 0,
+            normalCooldownMs: 0,
+            specialCooldownMs: 2250,
+            specialMask: 0,
+            lastNormal: null,
+            patternAxis: 0,
+            patternDirection: 1,
+            patternGap: 0,
+            patternHitMask: 0,
+            burstMs: 0,
             pattern: 'cleave',
             turn: 0,
             plan: null,
@@ -315,7 +315,7 @@ function advanceReaction(body, dtMs) {
         return;
     }
     const next = body.reaction === REACTION.knock ? REACTION.rise : REACTION.none;
-    if (body.reaction === REACTION.rise) {
+    if (body.reaction === REACTION.rise && !body.burstMs) {
         body.poise = body.maxPoise;
     }
     Object.assign(body, reactionState(), { reaction: next });
@@ -330,13 +330,13 @@ function breakPoise(body, damage) {
     return body.poise === 0 && body.hp > 0;
 }
 
-function hurtHero(battle, amount, source, boss = battle.boss) {
+function hurtHero(battle, amount, source, boss = battle.boss, origin = boss) {
     const hero = battle.hero;
     if (battle.status !== 'fighting' || hero.invulnerableMs > 0 || hero.reaction) {
         return false;
     }
     const spec = boss.shadow ? SHADOW_ATTACKS[source] : BOSS_ATTACKS[source];
-    const guarded = hero.weapon === UNARMED && spec?.parryable && facingGuard(hero, boss);
+    const guarded = hero.weapon === UNARMED && spec?.parryable && facingGuard(hero, origin);
     const damage = M.min(hero.hp, M.max(1, M.round((amount * (100 - hero.guard)) / (guarded ? 400 : 100))));
     hero.hp -= damage;
     if (boss.shadow) {
@@ -345,8 +345,13 @@ function hurtHero(battle, amount, source, boss = battle.boss) {
         recordContribution(battle, boss, damage);
     }
     const hit =
-        contactOf(boss, hero) ??
-        pressure(boss, hero, (spec.speed ?? ((boss.range ?? spec.radius ?? spec.length) * 1000) / spec.activeMs) / 40);
+        (origin === boss ? contactOf(boss, hero) : null) ??
+        pressure(
+            boss,
+            hero,
+            (spec.speed ?? ((boss.range ?? spec.radius ?? spec.length) * 1000) / spec.activeMs) / 40,
+            origin,
+        );
     if (guarded && hero.hp > 0) {
         hero.parryMs = 0;
         hero.parryFlashMs = PARRY_FLASH_MS;
@@ -354,13 +359,7 @@ function hurtHero(battle, amount, source, boss = battle.boss) {
         emit(battle, 'hurt', hero.x, hero.y, { ...hit, damage, source, reaction: 0, poiseBreak: false, guarded }, boss);
         return true;
     }
-    if (
-        hero.shoulderMs &&
-        hero.armor &&
-        (amount === 20 || (boss.shadow && source === 'cleave')) &&
-        spec?.parryable &&
-        hero.hp > 0
-    ) {
+    if (hero.shoulderMs && hero.armor && (source === 'cleave' || source === 'jab') && spec?.parryable && hero.hp > 0) {
         hero.armor = 0;
         battle.hitsTaken++;
         hero.hurtMs = 120;
@@ -380,10 +379,10 @@ function hurtHero(battle, amount, source, boss = battle.boss) {
     clearCombo(hero);
     hero.attack = null;
     hero.air = hero.vz = hero.parryMs = hero.parryFlashMs = hero.recoveryMs = 0;
-    hero.dodgeBufferMs = hero.parryBufferMs = hero.parryRecoveryMs = hero.landingMs = 0;
+    hero.dodgeBufferMs = hero.parryBufferMs = hero.parryRecoveryMs = hero.landingMs = hero.rollWindowMs = 0;
     battle.hitsTaken++;
     if (hero.hp > 0) {
-        recoil(hero, boss, hit, knock);
+        recoil(hero, origin, hit, knock);
         // 기상 후에도 첫 입력을 받을 시간을 남긴다.
         hero.invulnerableMs = knock ? REACTION_MS[REACTION.knock] + REACTION_MS[REACTION.rise] + 250 : 700;
     }
@@ -396,23 +395,16 @@ function hurtHero(battle, amount, source, boss = battle.boss) {
     return true;
 }
 
-function beginBossAttack(battle, follow = null) {
+function beginBossAttack(battle, pattern) {
     const boss = battle.boss,
         hero = battle.hero;
-    const phase = BOSS_PHASES[boss.phase - 1];
-    boss.pattern = follow ?? boss.plan.pattern;
+    boss.pattern = pattern;
     boss.plan = null;
     boss.penultimateStrike = boss.lastStrike;
-    boss.lastStrike = boss.pattern;
-    if (follow) {
-        boss.combo--;
-        if (follow === 'wave' || follow === 'cross') {
-            boss.combo = 0;
-        }
-    } else {
-        boss.turn++;
-        boss.combo = followBudget(boss);
-    }
+    boss.lastStrike = pattern;
+    boss.turn++;
+    boss.combo = 0;
+    BossPatterns.cooldown(boss, hero, pattern);
     // 가벼운 경직은 다음 예고의 시작을 지연시키지 않는다.
     if (boss.reaction === REACTION.hit) {
         Object.assign(boss, reactionState());
@@ -424,11 +416,7 @@ function beginBossAttack(battle, follow = null) {
         boss.combo = 0;
     }
     const spec = attackSpec(boss, BOSS_ATTACKS);
-    boss.durationMs = M.round(spec.windupMs * phase.windupScale);
-    // Follow-up attacks get their own fixed warning and target.
-    if (follow) {
-        boss.durationMs = M.max(650, M.round(boss.durationMs * 0.9));
-    }
+    boss.durationMs = spec.windupMs;
     boss.timerMs = boss.durationMs;
     boss.angle = M.atan2(hero.y - boss.y, hero.x - boss.x);
     boss.originX = boss.x;
@@ -439,8 +427,19 @@ function beginBossAttack(battle, follow = null) {
         radius: boss.radius,
     };
     clampToArena(endpoint);
-    boss.targetX = boss.pattern === 'smash' ? hero.x : endpoint.x;
-    boss.targetY = boss.pattern === 'smash' ? hero.y : endpoint.y;
+    const target = { x: hero.x, y: hero.y, radius: boss.pattern === 'smash' ? boss.radius : hero.radius };
+    if (boss.pattern === 'smash') {
+        clampToArena(target);
+    }
+    boss.targetX = ['smash', 'marks'].includes(pattern) ? target.x : endpoint.x;
+    boss.targetY = ['smash', 'marks'].includes(pattern) ? target.y : endpoint.y;
+    boss.patternHitMask = 0;
+    if (pattern === 'wall') {
+        BossPatterns.wallPlan(boss, hero);
+    }
+    if (pattern === 'beam') {
+        boss.patternDirection = statelessRandom(hero.critSeed, 0x73400000 + boss.turn) & 1 ? 1 : -1;
+    }
     boss.rushDistance = distance(boss, endpoint);
     boss.waveRadius = 0;
     boss.attackHit = false;
@@ -459,7 +458,7 @@ function clearCombo(hero) {
 
 // Air states shared with HeroView: jump (1), slam (2), dash (3),
 // launcher (4), follow-up window (5), slash (6). Height uses metres.
-function updateHero(battle, input, dtMs, motor) {
+function updateHero(battle, input, dtMs, motor, guardianCombat = false) {
     const hero = battle.hero;
     hero.invulnerableMs = M.max(0, hero.invulnerableMs - dtMs);
     hero.hurtMs = M.max(0, hero.hurtMs - dtMs);
@@ -473,7 +472,16 @@ function updateHero(battle, input, dtMs, motor) {
     if (hero.regenDelayMs === 0) {
         hero.stamina = M.min(100, hero.stamina + (29 * dtMs * (100 + hero.regen)) / 100000);
     }
-    for (const field of ['contactMs', 'counterMs', 'berserkMs', 'shoulderMs', 'bounceMs', 'impactMs', 'axeLinkMs']) {
+    for (const field of [
+        'contactMs',
+        'counterMs',
+        'berserkMs',
+        'shoulderMs',
+        'bounceMs',
+        'impactMs',
+        'axeLinkMs',
+        'rollWindowMs',
+    ]) {
         hero[field] = M.max(0, hero[field] - dtMs);
     }
     if (!hero.contactMs) {
@@ -654,20 +662,22 @@ function updateHero(battle, input, dtMs, motor) {
     const committed =
         hero.attack?.heavy && (hero.weapon === 1 || hero.reach === 3 || hero.attack.timeMs < hero.attack.weapon.endMs);
     const canDefend = !committed && hero.dodgeMs <= 0 && hero.parryRecoveryMs <= 0;
-    if (hero.dodgeBufferMs > 0 && canDefend && hero.dodgeCooldownMs <= 0 && hero.stamina >= 30) {
+    const dodgeCost = guardianCombat ? 18 : 30;
+    if (hero.dodgeBufferMs > 0 && canDefend && hero.dodgeCooldownMs <= 0 && hero.stamina >= dodgeCost) {
         clearCombo(hero);
         hero.dodgeMs = DODGE_MS;
-        hero.dodgeCooldownMs = 480;
+        hero.dodgeCooldownMs = guardianCombat ? 800 : 480;
+        hero.rollWindowMs = guardianCombat ? ROLL_LINK_MS : 0;
         hero.invulnerableMs = M.max(hero.invulnerableMs, 270);
         hero.dodgeX = length ? mx : M.cos(aimAngle);
         hero.dodgeY = length ? my : M.sin(aimAngle);
         hero.angle = M.atan2(hero.dodgeY, hero.dodgeX);
-        hero.stamina -= 30;
-        hero.regenDelayMs = 350;
+        hero.stamina -= dodgeCost;
+        hero.regenDelayMs = guardianCombat ? 180 : 350;
         hero.attack = null;
         hero.dodgeBufferMs = 0;
         hero.parryBufferMs = 0;
-        hero.recoveryMs = M.max(hero.recoveryMs, 150);
+        hero.recoveryMs = guardianCombat ? 0 : M.max(hero.recoveryMs, 150);
         emit(battle, 'dodge', hero.x, hero.y);
     } else if (
         hero.parryBufferMs > 0 &&
@@ -772,13 +782,16 @@ function startSwing(battle, heavy, angle) {
                 : 0;
     const grip = heavy && h.follow ? h.activeGrip : h.shortGrip;
     const charge = heavy && !h.follow && h.weapon === 1 ? h.chargeMs : 0;
-    const w = weaponAttack({ ...h, special, shortGrip: grip, chargeMs: charge }, heavy, index);
+    const attackSpec = weaponAttack({ ...h, special, shortGrip: grip, chargeMs: charge }, heavy, index);
+    const roll = h.rollWindowMs > 0;
+    const w = roll ? { ...attackSpec, step: attackSpec.step + 60 } : attackSpec;
     const cost = w.cost + (!heavy && h.berserkMs && h.axeLinkMs ? 6 : 0);
     if (h.stamina < cost) {
         h.tiredMs = 500;
         h.chargeMs = 0;
         return;
     }
+    h.rollWindowMs = 0;
     Object.assign(h, {
         angle,
         activeGrip: grip,
@@ -799,7 +812,7 @@ function startSwing(battle, heavy, angle) {
         counterMs: 0,
         axeLinkMs: 0,
         recoveryMs: w.durationMs,
-        attack: { timeMs: 0, durationMs: w.durationMs, heavy, angle, hit: false, weapon: w, lastHit: -1 },
+        attack: { timeMs: 0, durationMs: w.durationMs, heavy, angle, hit: false, weapon: w, lastHit: -1, roll },
     });
     h.stamina -= cost;
     if (heavy || cost) {
@@ -807,13 +820,69 @@ function startSwing(battle, heavy, angle) {
     }
     emit(battle, 'swing', h.x, h.y, { heavy });
 }
+function breakGuardian(battle) {
+    const boss = battle.boss;
+    boss.burstMs = BURST_MS;
+    boss.maxPoise = M.min(500, boss.maxPoise + 60);
+    boss.steady = false;
+    boss.shieldMs = 0;
+    boss.parried = false;
+    boss.combo = boss.waveRadius = 0;
+    boss.attackHit = true;
+    boss.state = 'recovery';
+    boss.timerMs = boss.durationMs = BURST_MS;
+    battle.events = battle.events.filter((event) => event.type !== 'warning' && event.type !== 'release');
+}
+
+function damagePatternBoss(battle, amount, poise, source, origin = battle.hero) {
+    const { boss, hero } = battle;
+    const damage = M.min(boss.hp, amount);
+    boss.hp -= damage;
+    battle.damageDealt += damage;
+    boss.hurtMs = BOSS_HURT_MS;
+    const knock = !boss.burstMs && breakPoise(boss, poise);
+    if (knock) {
+        recoil(boss, origin, pressure(hero, boss, 1, origin), true);
+        breakGuardian(battle);
+    } else if (boss.hp && !boss.burstMs) {
+        boss.state = 'recovery';
+        boss.timerMs = boss.durationMs = source === 'volley' ? 800 : 1050;
+        boss.combo = 0;
+        boss.attackHit = true;
+    }
+    emit(
+        battle,
+        'hit',
+        boss.x,
+        boss.y,
+        {
+            damage,
+            heavy: true,
+            move: -1,
+            weapon: hero.weapon,
+            critical: false,
+            reaction: boss.reaction,
+            poiseBreak: knock,
+            source,
+        },
+        boss,
+    );
+    if (!boss.hp) {
+        Object.assign(boss, reactionState(), { z: 0 });
+        battle.status = 'won';
+        emit(battle, 'victory', boss.x, boss.y);
+    }
+}
+
 function damageTarget(battle, amount, heavy, move, boss) {
     const h = battle.hero;
     // Advance once per confirmed contact. Both fields are part of the rolled-back hero.
     const critical = statelessRandom(h.critSeed, h.critRoll++) / 2 ** 32 < h.crit / 100;
     const blocked = boss.shieldMs > 0 && M.abs(angleDelta(M.atan2(h.y - boss.y, h.x - boss.x), boss.angle)) <= M.PI / 3;
     const baseDamage = M.round((amount * (100 + h.power)) / (blocked ? 500 : 100));
-    const damage = M.min(baseDamage * (critical ? 2 : 1), boss.hp);
+    const guardian = boss === battle.boss && !boss.shadow;
+    const burst = guardian && boss.burstMs > 0;
+    const damage = M.min(baseDamage * (critical ? 2 : 1) * (burst ? 2 : 1), boss.hp);
     boss.hp -= damage;
     boss.hurtMs = battle.hero.air ? 210 : BOSS_HURT_MS;
     if (!boss.shadow) {
@@ -825,28 +894,31 @@ function damageTarget(battle, amount, heavy, move, boss) {
     const impact = contactOf(h, boss) ?? pressure(h, boss, M.max(1, M.abs(h.vz), M.hypot(h.vx, h.vy) / 40));
     h.contactMs = 160;
     h.contactForce = impact.impulse / (impact.impulse + 60);
-    const knock = !boss.steady && breakPoise(boss, baseDamage * (h.weapon === 4 ? 2 : 1));
+    const knock = !burst && !boss.steady && breakPoise(boss, baseDamage * (h.weapon === 4 ? 2 : 1));
     // 강인도가 남은 공격은 이어 간다. 붕괴한 순간에는 예고와 활성 판정, 후속타를 모두 취소한다.
     if (
         boss.hp &&
         (knock ||
-            (!boss.steady && !boss.reaction && !boss.parried && (boss.state === 'idle' || boss.state === 'recovery')))
+            (!guardian &&
+                !boss.steady &&
+                !boss.reaction &&
+                !boss.parried &&
+                (boss.state === 'idle' || boss.state === 'recovery')))
     ) {
         recoil(boss, h, impact, knock);
         if (knock) {
             if (boss.shieldMs) {
                 boss.shieldMs = 0;
             }
-            // After getting up the boss has a chance to finish one telegraphed attack.
-            if (boss === battle.boss) {
-                boss.steady = true;
-                battle.events = battle.events.filter((event) => event.type !== 'warning' && event.type !== 'release');
+            if (guardian) {
+                breakGuardian(battle);
+            } else {
+                boss.parried = false;
+                boss.combo = boss.waveRadius = 0;
+                boss.attackHit = true;
+                boss.state = 'recovery';
+                boss.timerMs = boss.durationMs = REACTION_MS[REACTION.knock] + REACTION_MS[REACTION.rise];
             }
-            boss.parried = false;
-            boss.combo = boss.waveRadius = 0;
-            boss.attackHit = true;
-            boss.state = 'recovery';
-            boss.timerMs = boss.durationMs = REACTION_MS[REACTION.knock] + REACTION_MS[REACTION.rise];
         }
     }
     emit(
@@ -857,6 +929,8 @@ function damageTarget(battle, amount, heavy, move, boss) {
         {
             damage,
             critical,
+            ...(burst ? { burst: true } : {}),
+            ...(h.attack?.roll ? { roll: true } : {}),
             ...(blocked ? { blocked: true } : {}),
             heavy,
             move,
@@ -1033,6 +1107,13 @@ function parryBoss(battle, boss = battle.boss) {
 function updateBoss(battle, dtMs, motor) {
     const boss = battle.boss,
         hero = battle.hero;
+    boss.normalCooldownMs = M.max(0, boss.normalCooldownMs - dtMs);
+    boss.specialCooldownMs = M.max(0, boss.specialCooldownMs - dtMs);
+    const oldBurst = boss.burstMs;
+    boss.burstMs = M.max(0, oldBurst - dtMs);
+    if (oldBurst && !boss.burstMs && boss.reaction < REACTION.knock) {
+        boss.poise = boss.maxPoise;
+    }
     boss.hurtMs = M.max(0, boss.hurtMs - dtMs);
     boss.shieldMs = M.max(0, boss.shieldMs - dtMs);
     boss.shieldCooldownMs = M.max(0, boss.shieldCooldownMs - dtMs);
@@ -1043,15 +1124,14 @@ function updateBoss(battle, dtMs, motor) {
         emit(battle, 'phase', boss.x, boss.y, { phase: boss.phase });
     }
     boss.enraged = boss.phase > 1;
-    const phase = BOSS_PHASES[boss.phase - 1];
     const remainingMs = boss.timerMs;
     boss.timerMs = M.max(0, boss.timerMs - dtMs);
     if (boss.reaction >= REACTION.knock) {
         return;
     }
     if (boss.pattern === 'smash' && boss.state === 'windup') {
-        const f = clamp((1 - boss.timerMs / boss.durationMs - 0.16) / 0.84, 0, 1);
-        const prior = clamp((1 - (boss.timerMs + dtMs) / boss.durationMs - 0.16) / 0.84, 0, 1);
+        const f = clamp((1 - boss.timerMs / boss.durationMs - 0.55) / 0.45, 0, 1);
+        const prior = clamp((1 - (boss.timerMs + dtMs) / boss.durationMs - 0.55) / 0.45, 0, 1);
         motor.z = ((3.25 * 4 * f * (1 - f) - boss.z) * 1000) / dtMs;
         motor.x = ((boss.targetX - boss.originX) * (f - prior) * 1000) / dtMs;
         motor.y = ((boss.targetY - boss.originY) * (f - prior) * 1000) / dtMs;
@@ -1066,10 +1146,19 @@ function updateBoss(battle, dtMs, motor) {
             boss.shieldCooldownMs = 10000;
         }
         if (!boss.reaction && remainingMs <= boss.durationMs) {
-            approach(boss, hero, motor, ARENA);
+            const d = distance(boss, hero);
+            const speed = 145 * (boss.shieldMs ? 0.5 : 1);
+            if (d > boss.radius + hero.radius + 20) {
+                motor.x = M.cos(angle) * speed;
+                motor.y = M.sin(angle) * speed;
+            }
         }
         if (boss.timerMs === 0) {
-            beginBossAttack(battle);
+            const pattern = BossPatterns.choose(boss, hero, BOSS_ATTACKS);
+            if (pattern) {
+                motor.x = motor.y = 0;
+                beginBossAttack(battle, pattern);
+            }
         }
     } else if (boss.state === 'windup' && boss.timerMs === 0) {
         boss.state = 'active';
@@ -1077,6 +1166,7 @@ function updateBoss(battle, dtMs, motor) {
         boss.durationMs =
             boss.pattern === 'rush' ? M.max(80, M.round((1000 * boss.rushDistance) / attack.speed)) : attack.activeMs;
         boss.timerMs = boss.durationMs;
+        BossPatterns.spawn(battle, attack);
         emit(battle, 'release', boss.x, boss.y, { pattern: boss.pattern });
     } else if (boss.state === 'active') {
         const attack = attackSpec(boss, BOSS_ATTACKS);
@@ -1084,22 +1174,20 @@ function updateBoss(battle, dtMs, motor) {
             const fraction = M.min(dtMs, remainingMs) / boss.durationMs;
             motor.x = ((boss.targetX - boss.originX) * fraction * 1000) / dtMs;
             motor.y = ((boss.targetY - boss.originY) * fraction * 1000) / dtMs;
-        } else if (boss.pattern === 'wave') {
+        } else if (boss.pattern === 'wave' && boss.variantId) {
             boss.waveRadius = ((boss.durationMs - boss.timerMs) * attack.speed) / 1000;
         }
     } else if (boss.state === 'recovery' && boss.timerMs === 0) {
         boss.state = 'idle';
         boss.plan = null;
         boss.parried = false;
-        boss.durationMs = phase.idleMs;
-        boss.timerMs = boss.durationMs;
+        boss.durationMs = boss.timerMs = 0;
     }
 }
 
 // Contact tests use the resolved positions of both bodies, including their height.
 function resolveBoss(battle, previous, impacts) {
     const { boss, hero } = battle;
-    const phase = BOSS_PHASES[boss.phase - 1];
     const attack = attackSpec(boss, BOSS_ATTACKS);
     let struck = false;
     if (boss.pattern === 'cleave') {
@@ -1109,7 +1197,7 @@ function resolveBoss(battle, previous, impacts) {
             boss.variantId === 4
                 ? sweptHits({ x: previous.x, y: previous.y }, boss, attack.radius, hero)
                 : impacts.get(boss) === hero;
-    } else if (boss.pattern === 'wave') {
+    } else if (boss.pattern === 'wave' && boss.variantId) {
         struck = waveHits(
             boss.variantId === 3 ? { x: boss.originX, y: boss.originY } : boss,
             previous,
@@ -1130,8 +1218,29 @@ function resolveBoss(battle, previous, impacts) {
                 struck = true;
             }
         }
+    } else {
+        struck = BossPatterns.strikes(boss, hero, attack, previous);
+    }
+    const group = BossPatterns.group(boss);
+    if (group >= 0 && ['double', 'marks'].includes(boss.pattern)) {
+        boss.attackHit = Boolean(boss.patternHitMask & (1 << group));
     }
     resolveIncoming(battle, boss, attack, struck);
+    if (group >= 0 && boss.attackHit && ['double', 'marks'].includes(boss.pattern)) {
+        boss.patternHitMask |= 1 << group;
+    }
+    if (boss.pattern === 'rush' && boss.state === 'active') {
+        const boundary = ARENA.radius - boss.radius;
+        const nearWall = M.hypot(boss.x - ARENA.x, boss.y - ARENA.y) >= boundary - 6;
+        const wallContact = impacts.has(boss) && impacts.get(boss) === null;
+        if (nearWall && (wallContact || boss.timerMs === 0)) {
+            damagePatternBoss(battle, 50, 40, 'rush', {
+                x: boss.x + M.cos(boss.angle) * 40,
+                y: boss.y + M.sin(boss.angle) * 40,
+            });
+            return;
+        }
+    }
     if (boss.state === 'active' && boss.timerMs === 0) {
         boss.steady = false;
         if (followUp(boss, hero)) {
@@ -1142,24 +1251,29 @@ function resolveBoss(battle, previous, impacts) {
             });
             return;
         }
-        const follow = nextStrike(boss, hero, BOSS_ATTACKS);
-        const variant = offeredVariant(follow, battle.offerings);
-        // Extra blades and shockwaves consume two slots. Never cut off
-        // their promised hit or silently stretch a three-hit sequence.
-        if (follow && (boss.combo >= 2 || (variant !== 1 && variant !== 3))) {
-            beginBossAttack(battle, follow);
-        } else {
-            boss.combo = 0;
-            boss.state = 'recovery';
-            boss.durationMs = M.round(attack.recoveryMs * phase.recoveryScale);
-            boss.timerMs = boss.durationMs;
-        }
+        boss.combo = 0;
+        boss.state = 'recovery';
+        boss.durationMs = attack.recoveryMs;
+        boss.timerMs = boss.durationMs;
     }
 }
 
 function resolveIncoming(battle, boss, attack, struck) {
     const { hero } = battle;
-    const top = { wave: 0.57, cross: 0.85, cleave: 1.45, rush: 2.6, smash: 5 }[boss.pattern];
+    const top =
+        {
+            wave: 0.57,
+            cross: 0.85,
+            cleave: 1.45,
+            rush: 2.6,
+            smash: 5,
+            jab: 1.45,
+            slam: 2.6,
+            donut: 2.6,
+            double: 2.6,
+            beam: 2.6,
+            marks: 5,
+        }[boss.pattern] ?? 5;
     if (struck && hero.z > top && !boss.evaded) {
         boss.evaded = true;
         emit(battle, 'airClear', hero.x, hero.y, {}, boss);
@@ -1177,6 +1291,60 @@ function resolveIncoming(battle, boss, attack, struck) {
     }
 }
 
+function resolveBossHazards(battle, dtMs) {
+    const { hero, boss } = battle;
+    for (const hazard of battle.hazards) {
+        if (battle.status !== 'fighting') {
+            break;
+        }
+        if (hazard.type === 'orb' && BossPatterns.canStrikeOrb(hazard, hero)) {
+            BossPatterns.reflect(hazard, hero);
+            emit(battle, 'evade', hazard.x, hazard.y, { pattern: 'volley', reflected: true });
+        }
+        const contact = BossPatterns.stepHazard(hazard, hero, boss, dtMs);
+        if (contact === 'boss') {
+            hazard.lifeMs = 0;
+            damagePatternBoss(battle, 120, 55, 'volley', { x: hazard.prevX, y: hazard.prevY });
+        } else if (contact === 'hero') {
+            const pattern = hazard.type === 'orb' ? 'volley' : hazard.type === 'ring' ? 'wave' : 'wall';
+            const spec = BOSS_ATTACKS[pattern];
+            if (hazard.type === 'orb' && hero.weapon === 0 && facingGuard(hero, hazard)) {
+                hero.parryMs = hero.parryRecoveryMs = 0;
+                hero.parryFlashMs = PARRY_FLASH_MS;
+                battle.parries++;
+                BossPatterns.reflect(hazard, hero, true);
+                emit(battle, 'parrySuccess', hero.x, hero.y, { pattern, bossX: boss.x, bossY: boss.y });
+                continue;
+            }
+            if (hazard.type === 'ring' && hero.z > 0.57) {
+                hazard.hit = true;
+                emit(battle, 'airClear', hero.x, hero.y, { pattern });
+                continue;
+            }
+            const origin =
+                hazard.type === 'wall'
+                    ? hazard.axis
+                        ? { x: hero.x, y: hero.y - hazard.direction * 40 }
+                        : { x: hero.x - hazard.direction * 40, y: hero.y }
+                    : hazard.type === 'orb'
+                      ? { x: hazard.x - (hazard.vx * dtMs) / 1000, y: hazard.y - (hazard.vy * dtMs) / 1000 }
+                      : hazard;
+            const hit = hurtHero(battle, spec.damage, pattern, boss, origin);
+            if (hit || (hero.dodgeMs && hero.invulnerableMs)) {
+                if (hazard.type === 'orb') {
+                    hazard.lifeMs = 0;
+                } else {
+                    hazard.hit = true;
+                }
+                if (!hit) {
+                    emit(battle, 'evade', hero.x, hero.y, { pattern });
+                }
+            }
+        }
+    }
+    battle.hazards = battle.hazards.filter((hazard) => hazard.lifeMs > 0);
+}
+
 function stepBattle(battle, input, dtMs, physics) {
     battle.events = [];
     if (battle.status !== 'fighting') {
@@ -1191,12 +1359,12 @@ function stepBattle(battle, input, dtMs, physics) {
                   dx: (boss.variantId === 3 ? boss.originX : boss.x) - hero.x,
                   dy: (boss.variantId === 3 ? boss.originY : boss.y) - hero.y,
                   waveRadius: boss.waveRadius,
+                  elapsed: boss.durationMs - boss.timerMs,
               }
             : null;
     battle.timeMs += dtMs;
     const motors = physics.begin(battle);
-    readOpponent(boss, hero, BOSS_PHASES[boss.phase - 1].idleMs);
-    updateHero(battle, input, dtMs, motors.get(hero));
+    updateHero(battle, input, dtMs, motors.get(hero), true);
     updateBoss(battle, dtMs, motors.get(boss));
     const targets = [boss];
     for (const s of battle.shadows) {
@@ -1214,6 +1382,7 @@ function stepBattle(battle, input, dtMs, physics) {
     if (previous && boss.state === 'active' && battle.status === 'fighting') {
         resolveBoss(battle, previous, impacts);
     }
+    resolveBossHazards(battle, dtMs);
     for (const s of battle.shadows) {
         if (battle.status !== 'fighting') {
             break;
