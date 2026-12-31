@@ -20,6 +20,7 @@ from policy_training.checkpoint import GenerationStore
 from policy_training.ppo import RecurrentPPO
 from policy_training.evaluation import EvaluationSchedule
 from league_ppo import init, export
+from league_strategy_ppo import LongHorizonPPO
 import torch
 
 SOURCE = Path(__file__).resolve().parents[1]
@@ -59,7 +60,10 @@ def policy(root, generation):
 
 
 def inference(model):
-    return {**export(model), "itemStats": True}
+    result = {**export(model), "itemStats": True}
+    if getattr(model, "combat_options", None) is not None and model.combat_options.item():
+        result["combatOptions"] = True
+    return result
 
 
 def warm_start(model, source):
@@ -155,7 +159,8 @@ def train(root, previous, model, optimizer, config, folder):
 
         recovery = folder / "recovery.bin"
         race = collect("race", models, learn, ticks=config["ticks"],
-                       saveRecovery=str(recovery), revisitTicks=96)
+                       saveRecovery=str(recovery), revisitTicks=96,
+                       **({"longHorizon": True} if config.get("long_horizon") else {}))
         if race.get("recovery"):
             race["recovery"]["file"] = recovery.name
         if config["practice"]:
@@ -174,7 +179,8 @@ def train(root, previous, model, optimizer, config, folder):
             for ep in episodes[len(learn):]:
                 ep["weight"] = ratio * race_ticks / drill_ticks
             record["practiceTickWeight"] = episodes[-1]["weight"]
-        record["update"] = RecurrentPPO(model, optimizer).update(episodes, config["epochs"], rng.randrange(2**31))
+        trainer = LongHorizonPPO(model, optimizer) if config.get("long_horizon") else RecurrentPPO(model, optimizer)
+        record["update"] = trainer.update(episodes, config["epochs"], rng.randrange(2**31))
     print("Update", n, record["update"], flush=True)
     return record
 
@@ -225,6 +231,11 @@ def check(root, record):
 
 def run(root, config, generations, warm=None, home=None):
     model, optimizer = init(config["seed"], config["device"])
+    if config.get("combat_options"):
+        model.register_buffer("combat_options", torch.tensor(True, device=config["device"]))
+    if config.get("long_horizon"):
+        LongHorizonPPO.attach(model)
+        optimizer.add_param_group({"params": model.strategy_values.parameters()})
     previous = restore(root, model, optimizer, config, warm)
     if home:
         write(home / "active.json", {"run": root.name})
@@ -293,7 +304,14 @@ def main():
     cli.add_argument("--evaluate-every", type=int, default=8)
     cli.add_argument("--seeds", type=int, default=12)
     cli.add_argument("--practice", action=argparse.BooleanOptionalAction, default=True)
+    cli.add_argument("--long-horizon", action="store_true", help="research full-race auxiliary critics")
+    cli.add_argument("--combat-options", action="store_true", help="same action contract as encounter study")
+    cli.add_argument("--warm-model", type=Path, help="explicit compatible initial policy for a new research run")
     args = cli.parse_args()
+    if args.long_horizon and args.practice:
+        cli.error("Long-horizon ablation uses ordinary races only; specify --no-practice")
+    if args.warm_model and args.auto:
+        cli.error("Use either explicit warm model or automatic continuation")
     if args.generations < 0 or min(args.ticks, args.epochs, args.evaluate_every, args.seeds) < 1:
         cli.error("All counts must be positive")
     if not 0 <= args.seed < 2**31:
@@ -302,7 +320,9 @@ def main():
         cli.error("Select a GPU runtime or explicitly request --device cpu")
     root = args.run.resolve()
     root.mkdir(parents=True, exist_ok=True)
-    config = {k:v for k,v in vars(args).items() if k not in ("run","generations","auto")}
+    config = {k:v for k,v in vars(args).items() if k not in ("run","generations","auto","warm_model") and not (k in ("long_horizon","combat_options") and not v)}
+    if args.warm_model:
+        config["warm_model_sha256"] = GenerationStore.digest(args.warm_model)
     config["rules"] = rules()
     config["torch"] = str(torch.__version__)
     config["node"] = subprocess.check_output(["node","--version"],text=True).strip()
@@ -317,7 +337,7 @@ def main():
             import msvcrt
             guard.seek(0)
             msvcrt.locking(guard.fileno(), msvcrt.LK_NBLCK, 1)
-        root, warm = select_run(home, config) if args.auto else (home, None)
+        root, warm = select_run(home, config) if args.auto else (home, args.warm_model)
         print("Training", root, config, flush=True)
         run(root, config, args.generations, warm, home if args.auto else None)
 

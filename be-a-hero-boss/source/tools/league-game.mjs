@@ -392,11 +392,13 @@ try {
         const trace = traces.get(i);
         if (trace) {
             trace.flush();
-            const bootstrap = game.ended ? 0 : controllers[i].trace(game.tick, view, view.state, memories[i]).ctx.value;
+            const final = game.ended ? null : controllers[i].trace(game.tick, view, view.state, memories[i]).ctx;
+            const bootstrap = final?.value ?? 0;
             Object.assign(trace.info, trace.episode.finish({ tick: game.tick, bootstrap }));
             if (trace.strategy) {
                 trace.info.auxiliaryChannels = LongHorizonOutcomes.channels;
                 trace.info.auxiliaryTotals = trace.strategy.totals();
+                trace.info.auxiliaryBootstrapHidden = final ? [...final.nextHidden] : null;
             }
             assert.equal(trace.info.count, game.tick - start.tick);
             assert.equal(trace.info.terminal, game.ended);
