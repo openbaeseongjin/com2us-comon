@@ -288,9 +288,14 @@ const metrics = seats.map(() => ({
 const hits = seats.map(() => new Map());
 const encounters = seats.map(() => ({ id: null, startHp: 0 }));
 const traces = new Map((focusOnly ? [start.seat] : learn).map((i) => [i, recorder(i)]));
-const controllers = models.map((path) =>
-    path === null ? null : new ContentPolicyController(JSON.parse(readFileSync(path, 'utf8')), { seed }),
-);
+const controllers = models.map((path, i) => {
+    if (path === null) {
+        return null;
+    }
+    const manifest = JSON.parse(readFileSync(path, 'utf8'));
+    assert.ok(!manifest.goalPrefixOptions || !learn.includes(i), 'Goal-prefix option ablation is inference-only');
+    return new ContentPolicyController(manifest, { seed });
+});
 // The controller XORs this shared seed with the player ID hash, then indexes
 // stateless draws by tick and factor. No sequential RNG is shared across seats.
 const memories = controllers.map((c) => c?.initial());
@@ -358,6 +363,9 @@ const game = createSessionHost({
         }
         memories[i] = result.memory;
         metrics[i].decisions += Number(!!result.selection);
+        if (result.goalReactive) {
+            metrics[i].goalReactiveTicks = (metrics[i].goalReactiveTicks ?? 0) + 1;
+        }
         requested[i] = !!result.command;
         return result.command;
     },

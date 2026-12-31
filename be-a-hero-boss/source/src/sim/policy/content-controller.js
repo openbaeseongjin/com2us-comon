@@ -67,6 +67,7 @@ export class ContentPolicyController {
     #longTravel;
     #itemStats;
     #combatOptions;
+    #goalPrefixOptions;
     static createModel({ seed = 1, hybrid = false } = {}) {
         const policy = new ContentPolicy({ seed });
         const [gw, gh] = SemanticRaster.globalShape,
@@ -110,6 +111,8 @@ export class ContentPolicyController {
             manifest.schema !== ContentPolicyController.schema ||
             (manifest.longTravel !== undefined && typeof manifest.longTravel !== 'boolean') ||
             (manifest.combatOptions !== undefined && typeof manifest.combatOptions !== 'boolean') ||
+            (manifest.goalPrefixOptions !== undefined && typeof manifest.goalPrefixOptions !== 'boolean') ||
+            (manifest.goalPrefixOptions === true && manifest.combatOptions !== true) ||
             (manifest.itemStats !== undefined && typeof manifest.itemStats !== 'boolean') ||
             !Number.isSafeInteger(seed) ||
             !!manifest.global !== !!manifest.local
@@ -147,6 +150,7 @@ export class ContentPolicyController {
         this.#longTravel = manifest.longTravel === true;
         this.#itemStats = manifest.itemStats === true;
         this.#combatOptions = manifest.combatOptions === true;
+        this.#goalPrefixOptions = manifest.goalPrefixOptions === true;
         this.identity =
             ContentPolicyController.schema +
             '-' +
@@ -258,7 +262,44 @@ export class ContentPolicyController {
         if (trace) {
             Object.assign(trace, { observation: obs, ctx, rows });
         }
+        const uniforms = () => {
+            const playerHash = hashBytes(encoder.encode(view.id));
+            return Array.from(
+                { length: 6 },
+                (_, i) => statelessRandom(this.#seed ^ playerHash, tick * 6 + i) / 2 ** 32,
+            );
+        };
         if (own.remaining > 0 && !shouldReplan(view, own, rows)) {
+            // Research-only inference ablation: the network chooses a semantic
+            // combat intent/target/span at the option boundary. During that
+            // span re-decide direction/ability/variant from the same neural
+            // conditional heads and currently legal tuples, without a script.
+            // A vanished target or lost legal prefix returns to ordinary choice.
+            if (this.#goalPrefixOptions && own.lastFactors[0] === INTENT.combat) {
+                const legal = rows.filter((row) => {
+                    const factors = ContentPolicy.factors(row);
+                    return (
+                        factors[0] === own.lastFactors[0] &&
+                        factors[1] === own.lastFactors[1] &&
+                        factors[4] === own.lastFactors[4]
+                    );
+                });
+                if (legal.length) {
+                    const reactive = this.#policy.select(ctx, legal, uniforms(), this.#greedy);
+                    const next = {
+                        ...own,
+                        hidden: ctx.nextHidden,
+                        lastFactors: reactive.factors,
+                        remaining: own.remaining - 1,
+                    };
+                    if (!this.validate(next)) {
+                        throw new Error('Invalid goal prefix continuation');
+                    }
+                    // Not an on-policy training record: the behavior probability
+                    // and masks need a separate learner contract before training.
+                    return { command: reactive.candidate.command, memory: next, goalReactive: true };
+                }
+            }
             const continuation = rows.find((row) =>
                 ContentPolicy.factors(row).every((value, i) => value === own.lastFactors[i]),
             );
@@ -272,12 +313,7 @@ export class ContentPolicyController {
         if (!rows.length) {
             return { command: null, memory: { ...this.initial(), hidden: ctx.nextHidden, phase, regionMemoryById } };
         }
-        const playerHash = hashBytes(encoder.encode(view.id));
-        const uniforms = Array.from(
-            { length: 6 },
-            (_, i) => statelessRandom(this.#seed ^ playerHash, tick * 6 + i) / 2 ** 32,
-        );
-        const selection = this.#policy.select(ctx, rows, uniforms, this.#greedy),
+        const selection = this.#policy.select(ctx, rows, uniforms(), this.#greedy),
             duration = this.#duration(phase, selection.factors);
         const next = {
             hidden: ctx.nextHidden,
