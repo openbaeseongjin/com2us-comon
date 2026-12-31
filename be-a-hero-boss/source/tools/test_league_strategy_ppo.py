@@ -6,13 +6,13 @@ from league_ppo import init
 from league_strategy_ppo import LongHorizonPPO
 from league_strategy_returns import CHANNELS
 from policy_training.ppo import RecurrentPPO
-from test_league_ppo import LeagueTests
+import test_league_ppo
 
 
 class LongHorizonTests(unittest.TestCase):
     def test_zero_auxiliary_matches_baseline(self):
         model, opt = init(78, "cpu")
-        episodes = LeagueTests.rollout(model)
+        episodes = test_league_ppo.LeagueTests.rollout(model)
         for ep in episodes:
             ep.update(auxiliaryChannels=CHANNELS, auxiliaryTotals=[0.2,0.4], auxiliaryBootstrapHidden=None)
             for row in ep["steps"]: row["auxiliaryRewards"]=[0,0]
