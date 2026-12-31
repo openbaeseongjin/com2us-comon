@@ -52,7 +52,9 @@ export class ManualForkComparison {
         for (const k of ['matchId', 'seed', 'localId', 'seat', 'ids', 'tickRate']) {
             assert.deepEqual(a[k], b[k]);
         }
-        for (const k of ['version', 'sourceBase', 'gameKit']) assert.equal(a.product[k], b.product[k]);
+        for (const k of ['version', 'sourceBase', 'gameKit']) {
+            assert.equal(a.product[k], b.product[k]);
+        }
         assert.equal(source.cert.verifierCommit, fork.cert.verifierCommit);
         assert.ok(Number.isSafeInteger(cut) && cut > 0 && cut < Math.min(source.records.length, fork.records.length));
         for (let i = 0; i < cut; i++) {
