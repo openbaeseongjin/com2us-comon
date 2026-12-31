@@ -26,4 +26,6 @@ GameKit [#436](https://github.com/byh-playground/bloom-gamekit/pull/436)에서 �
 
 Comon의 0.87.3 후보(rollback.js sha256 `ca716c7f87bc7ee422c469bbdbb506331541a01b82bbdb399a1d80bc083f30f2`)에서 실제 사용자 진입 화면과 나머지 두 Worker-only 브라우저로 세 사람+봇1 경기를 열었다. 원래 호스트 seat1: 확정 tick219(마을)에서 reload, tick695(사냥터)로 복귀, epoch3/active3, D 입력 실제 이동 92.28 world units/확정 tick719, 오류0. 일반 참가자 seat2: tick216(마을)에서 reload, tick737(보스전)으로 복귀, epoch3/active3, D 입력 후 x560→672/확정 tick757, 오류0. 두 경로에서 signer, seat, match ID를 유지하고 남은 참가자들도 epoch3에서 진행했다. 단절 동안 실제 AI 대행이 이동한 장소로 돌아오며 초기화하지 않는다. 이는 후보 로컬 검수이며 공개 배포 전 공식 태그를 고정하고 같은 두 경로를 다시 검증한다.
 
+공식 GameKit v0.87.3은 [main CI 및 dist 배포](https://github.com/byh-playground/bloom-gamekit/actions/runs/52927247832)에서 통과했으며, 실제 태그의 rollback 번들이 위 후보와 byte-exact 일치한다. Comon은 16개 모듈의 공식 manifest SHA를 검증한 pin과 `build`, `build:single`, `check:release`를 통과한 0.16.0·12c8ec1a3de2 배포물을 생성했다. 공식 pin의 실제 UI 재검수는 사용자 PC가 한가할 때 수행한다.
+
 [기술 구조](../architecture/peer-sync.md) · [남은 검증](../management/todo.md).
