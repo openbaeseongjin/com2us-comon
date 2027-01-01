@@ -3,11 +3,10 @@ import { ARENA, BOSS_ATTACKS, createBattle, equip, stepBattle } from '../src/sim
 import { createHunt, disposeHunt, stepHunt } from '../src/sim/hunt.js';
 import { createPhysics, PHYSICS_HZ, SUBSTEPS } from '../src/sim/physics.js';
 import { STEP_MS } from '../src/sim/frame.js';
-import { WALLS } from '../src/sim/world-map.js';
+import { GATES, fieldLayout } from '../src/sim/world-map.js';
 
 assert.equal(PHYSICS_HZ, 60);
 assert.equal(SUBSTEPS, 3);
-const solid = { shortcut: false, treasure: false };
 // Rapier permits contact slop. At 40px/m, 1px is 2.5cm.
 const slop = 1;
 const worlds = new Set();
@@ -23,7 +22,7 @@ function run(hunt, players) {
     let tick = 0;
     function advance(input = {}) {
         players[0].input = input;
-        stepHunt(hunt, players, ++tick, (event) => events.push(event), solid);
+        stepHunt(hunt, players, ++tick, (event) => events.push(event));
     }
     return { advance, events };
 }
@@ -155,9 +154,9 @@ try {
         // The second player is a solid obstacle to a monster even when not its victim.
         const hunt = createHunt(),
             wolf = hunt.monsters[0];
-        const rear = player('target', 560, 1220),
-            front = player('other', 560, 1140);
-        charge(wolf, rear, 560, 1050, 560, 1265, STEP_MS);
+        const rear = player('target', wolf.x, wolf.y + 170),
+            front = player('other', wolf.x, wolf.y + 90);
+        charge(wolf, rear, wolf.x, wolf.y, wolf.x, wolf.y + 215, STEP_MS);
         const { advance } = run(hunt, [rear, front]);
         advance();
         ordered(wolf, front.battle.hero, 'bystander');
@@ -170,8 +169,8 @@ try {
         // and the back attacker must not pass through the front one.
         const hunt = createHunt();
         const [first, second] = hunt.monsters;
-        const west = WALLS.find((w) => w.kind === 'ridge');
-        const y = west.y + 130;
+        const west = fieldLayout(hunt.seed).walls.find((w) => w.kind === 'ridge');
+        const y = west.y + west.h / 2;
         const pinned = player('A', west.x - 12, y);
         const h = pinned.battle.hero;
         charge(first, pinned, west.x - 105, y, west.x + 110, y);
@@ -189,32 +188,33 @@ try {
         // A one-tick displacement longer than the entire cliff width must not jump across it.
         const hunt = createHunt(),
             wolf = hunt.monsters[0];
-        const wall = WALLS.find((w) => w.kind === 'seal');
+        const wall = fieldLayout(hunt.seed).walls.find((w) => w.kind === 'ridge');
         const y = wall.y + wall.h / 2;
         const target = player('A', wall.x + wall.w + 52, y);
         charge(wolf, target, wall.x - 48, y, wall.x + wall.w + 80, y, STEP_MS);
         const { advance } = run(hunt, [target]);
         advance();
-        assert.ok(wolf.x > wall.x - 48, 'charge moved toward the seal');
+        assert.ok(wolf.x > wall.x - 48, 'charge moved toward the ridge');
         assert.ok(wolf.x <= wall.x - wolf.radius + slop, 'wall tunnelling');
         assert.equal(target.battle.hero.hp, 100);
     }
     {
         const hunt = createHunt();
-        const a = player('A', 530, 1350),
-            b = player('B', 590, 1350);
+        const { x, y } = GATES[0];
+        const a = player('A', x - 30, y - 100),
+            b = player('B', x + 30, y - 100);
         const { advance } = run(hunt, [a, b]);
         for (let i = 0; i < 14; i++) {
             advance({ moveX: 1 });
         }
         assert.ok(a.battle.hero.x > b.battle.hero.x + 24);
-        assert.ok(Math.abs(b.battle.hero.x - 590) < 0.01, 'no horizontal push between heroes');
+        assert.ok(Math.abs(b.battle.hero.x - (x + 30)) < 0.01, 'no horizontal push between heroes');
         assert.equal(b.battle.hero.hp, 100);
     }
     {
         const hunt = createHunt(),
             wolf = hunt.monsters[0];
-        const target = player('A', 560, 1175);
+        const target = player('A', wolf.x, wolf.y + 125);
         const h = target.battle.hero;
         const { advance } = run(hunt, [target]);
         for (let i = 0; i < 33; i++) {
@@ -224,24 +224,18 @@ try {
         assert.ok(wolf.y > h.y, 'actual vertical clearance permits crossing');
     }
     {
-        // The same static collider must be removed as soon as the shortcut opens.
-        const hunt = createHunt();
-        const wall = WALLS.find((w) => w.kind === 'seal');
+        // A second live world must use its own generated collider positions.
+        const hunt = createHunt(273);
+        const wall = fieldLayout(hunt.seed).walls.find((w) => w.kind === 'grove');
         const target = player('A', wall.x - 25, wall.y + wall.h / 2);
         const hero = target.battle.hero;
         target.input = { moveX: 1 };
         worlds.add(hunt);
-        const open = { ...solid };
         for (let tick = 1; tick <= 24; tick++) {
-            if (tick === 6) {
-                open.shortcut = true;
-            }
-            stepHunt(hunt, [target], tick, () => {}, open);
-            if (!open.shortcut) {
-                assert.ok(hero.x <= wall.x - hero.radius + slop, 'closed seal');
-            }
+            stepHunt(hunt, [target], tick, () => {});
+            assert.ok(hero.x <= wall.x - hero.radius + slop, 'generated grove blocked movement');
         }
-        assert.ok(hero.x > wall.x + wall.w + hero.radius, 'opened seal');
+        assert.ok(hero.x > wall.x - 25, 'hero approached the grove');
     }
     {
         // Catch rush trajectories that are projected onto the rim after the hero has

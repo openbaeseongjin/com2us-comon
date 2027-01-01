@@ -2,18 +2,16 @@ import { canEquip, createBattle, equip } from './core.js';
 import {
     UNARMED,
     MATERIALS,
-    materialValue,
     changeGear,
     createGear,
     gearActionValid,
     gearStats,
-    gearValue,
     updateMaxHealth,
     validGear,
 } from './gear.js';
 import { createHunt, stepHunt, saveHunt, loadHunt, disposeHunt } from './hunt.js';
 import { EXITS } from './village.js';
-import { GATES, nearbyField, regionAt, returnGate, GATE_WAIT_MS } from './world-map.js';
+import { GATES, regionAt, returnGate, GATE_WAIT_MS } from './world-map.js';
 import { statelessRandom } from '../../vendor/gamekit/deterministic.js';
 import { trackCombat } from './shadows.js';
 import { settleLoot } from './shadow-loot.js';
@@ -40,44 +38,19 @@ function enter(p, gate, tick, slot) {
     Object.assign(battle.hero, combatGear(p, slot, tick), { x: gate.x, y: gate.y - 100, angle: -Math.PI / 2 });
     Object.assign(p, { place: 'field', battle, input: {}, lastInput: tick, region: gate.region });
 }
-function lose(p, source, open, emit) {
+function lose(p, source, emit) {
     const timeMs = p.battle?.timeMs ?? 0;
-    const value = materialValue(p.bag) + gearValue(p);
     Object.assign(p, {
         place: 'dead',
-        pending: true,
-        loss: value,
         bag: emptyBag(),
         gear: createGear(),
         weapon: UNARMED,
-        blessing: 0,
         hp: 100,
         hpDebt: 0,
         input: {},
         battle: null,
     });
-    emit({ type: 'world-fall', id: p.id, source, value, timeMs });
-    // Hunting has already resolved this tick. Only later kills gain the bonus.
-    if (!open.soul) {
-        open.soul = true;
-        emit({ type: 'world-unlock', id: p.id, option: 'soul' });
-    }
-}
-function choose(p, option, world, emit) {
-    if (!p.pending) {
-        return;
-    }
-    const { open } = world;
-    if (!open[option]) {
-        open[option] = true;
-        if (option === 'treasure') {
-            open.bonus = 10 + Math.min(10, p.loss);
-        }
-        emit({ type: 'world-unlock', id: p.id, option });
-    } else if (!open.shortcut || !open.treasure) {
-        return;
-    }
-    p.pending = false;
+    emit({ type: 'world-fall', id: p.id, source, timeMs });
 }
 export function neutralField(p) {
     p.input = {};
@@ -88,7 +61,7 @@ export function neutralField(p) {
     }
 }
 function manageGear(p, actor, action, emit) {
-    if (p.pending || actor.state !== 'title') {
+    if (actor.state !== 'title') {
         return;
     }
     if (action.intent === 'forge') {
@@ -133,8 +106,8 @@ function waitAt(p, gate, dtMs) {
 function travel(p, slot, world, dtMs, emit, requestChallenge) {
     const hero = p.battle?.hero;
     const at = slot.actor.location;
-    p.altarTicks = p.place === 'village' && !p.pending && at?.nearby === 'altar' && !at.walk ? p.altarTicks + 1 : 0;
-    if (p.place === 'village' && !p.pending && slot.actor.state === 'title' && at) {
+    p.altarTicks = p.place === 'village' && at?.nearby === 'altar' && !at.walk ? p.altarTicks + 1 : 0;
+    if (p.place === 'village' && slot.actor.state === 'title' && at) {
         const exit = EXITS.find((g) => g.id === at.nearby);
         const stopped = exit && !at.walk && !p.blockTravel && (!p.lockBoss || exit.id !== 'boss');
         if (!waitAt(p, stopped ? exit.id : null, dtMs)) {
@@ -180,7 +153,7 @@ export const worldRule = {
     checkpoint: (world) => saveHunt(world.hunt),
     restore: (world, solver) => loadHunt(world.hunt, solver),
     dispose: (world) => disposeHunt(world.hunt),
-    validate(value, ids) {
+    validate(value, ids, seed) {
         return (
             (!value?.solver ||
                 (value.solver.bytes instanceof Uint8Array &&
@@ -189,14 +162,13 @@ export const worldRule = {
                     value.solver.handles.length <= ids.length + value.hunt.monsters.length)) &&
             value?.players?.length === ids.length &&
             validOfferings(value.offerings) &&
-            typeof value.open?.soul === 'boolean' &&
+            value.hunt?.seed === seed &&
             value.players.every(
                 (p, i) =>
                     p.id === ids[i] &&
                     Object.keys(p.bag ?? {}).length === materials.length &&
                     materials.every((k) => Number.isSafeInteger(p.bag?.[k]) && p.bag[k] >= 0) &&
                     validGear(p.gear, p.weapon) &&
-                    (value.open.soul || (!p.bag.soul && p.gear.levels.wolfStone < 0)) &&
                     Number.isSafeInteger(p.hpDebt) &&
                     p.hpDebt >= 0 &&
                     (p.hpDebt === 0 || p.hp === 1) &&
@@ -209,18 +181,15 @@ export const worldRule = {
             ) &&
             Array.isArray(value.hunt?.monsters) &&
             Array.isArray(value.hunt?.drops) &&
-            value.hunt.drops.every(
-                (drop) => materials.includes(drop?.item) && (value.open.soul || drop.item !== 'soul'),
-            )
+            value.hunt.drops.every((drop) => materials.includes(drop?.item))
         );
     },
-    create(ids) {
+    create(ids, seed) {
         return {
             tick: 0,
             lastLoot: null,
             offerings: emptyOfferings(),
-            open: { soul: false, shortcut: false, treasure: false, claimed: false, bonus: 0 },
-            hunt: createHunt(),
+            hunt: createHunt(seed),
             players: ids.map((id) => ({
                 id,
                 place: 'village',
@@ -235,9 +204,6 @@ export const worldRule = {
                 weapon: UNARMED,
                 gear: createGear(),
                 bag: emptyBag(),
-                blessing: 0,
-                loss: 0,
-                pending: false,
                 battle: null,
                 input: {},
                 lastInput: 0,
@@ -250,13 +216,11 @@ export const worldRule = {
         };
     },
     valid(action) {
-        return action.intent === 'choose'
-            ? ['shortcut', 'treasure'].includes(action.option)
-            : action.intent === 'interact' || gearActionValid(action) || validOffer(action);
+        return gearActionValid(action) || validOffer(action);
     },
     step(world, commands, { tick, dtMs, emit, slots, requestChallenge }) {
         world.tick = tick;
-        const { open, players, hunt } = world;
+        const { players, hunt } = world;
         for (const p of players) {
             const slot = slots.get(p.id);
             const { actor } = slot;
@@ -282,33 +246,6 @@ export const worldRule = {
                 offers.push({ id, action });
             } else if (gearActionValid(action)) {
                 manageGear(p, slot.actor, action, emit);
-            } else if (action.intent === 'choose') {
-                if (!p.pending) {
-                    continue;
-                }
-                choose(p, action.option, world, emit);
-                if (p.pending) {
-                    continue;
-                }
-                if (p.place === 'dead' && p.region) {
-                    slot.lifeId++;
-                    slot.epoch++;
-                    p.place = 'village';
-                    p.region = null;
-                    slot.actor.command({ type: 'walk', id: slot.walkId, scene: 'village', graves: slot.graves });
-                    emit({ type: 'world-return', id });
-                }
-            } else if (action.intent === 'interact' && p.place === 'field') {
-                const hero = p.battle.hero;
-                if (hero.reaction || hero.air || hero.attack) {
-                    continue;
-                }
-                const near = nearbyField(hero, open);
-                if (near === 'treasure') {
-                    open.claimed = true;
-                    p.blessing += open.bonus;
-                    emit({ type: 'world-treasure', id, bonus: open.bonus });
-                }
             }
         }
         if (offers.length) {
@@ -318,7 +255,7 @@ export const worldRule = {
         for (const p of hunters) {
             syncGear(p);
         }
-        stepHunt(hunt, hunters, tick, emit, open);
+        stepHunt(hunt, hunters, tick, emit);
         for (const p of hunters) {
             trackCombat(world, p);
             const h = p.battle.hero;
@@ -328,7 +265,14 @@ export const worldRule = {
                 p.input[k] = false;
             }
             if (h.hp <= 0) {
-                lose(p, 'field', open, emit);
+                lose(p, 'field', emit);
+                const slot = slots.get(p.id);
+                slot.lifeId++;
+                slot.epoch++;
+                p.place = 'village';
+                p.region = null;
+                slot.actor.command({ type: 'walk', id: slot.walkId, scene: 'village', graves: slot.graves });
+                emit({ type: 'world-return', id: p.id });
                 for (const other of players) {
                     if (other.place === 'castle') {
                         const arena = slots.get(other.id).actor.arena;
@@ -345,7 +289,7 @@ export const worldRule = {
             const { actor } = slots.get(p.id);
             if (actor.state === 'dead') {
                 settleLoot(world, slots, p, actor.arena, emit);
-                lose(p, 'castle', open, emit);
+                lose(p, 'castle', emit);
             }
         }
         for (const p of players) {

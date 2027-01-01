@@ -129,11 +129,7 @@ export class ShadowUI {
         const challenger = playing && m.challenge.playerId === m.localId;
         const watch = playing && m.arena && !challenger && current !== modes.shadow;
         this.watch.update(watch ? m : null, watch ? modes.shadow.joinReason : '', preview);
-        const canRead =
-            !gear.active &&
-            !modes.village.ui.busy &&
-            !modes.hunt.choosing &&
-            (current === modes.village || current === modes.hunt);
+        const canRead = !gear.active && !modes.village.ui.busy && (current === modes.village || current === modes.hunt);
         if (this.unread && canRead) {
             this.unread = false;
             this.until = performance.now() + 3000;

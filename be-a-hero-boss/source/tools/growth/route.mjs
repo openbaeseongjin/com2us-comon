@@ -8,7 +8,6 @@ const sword = ITEMS.find((item) => item.id === 'sword');
 const helm = ITEMS.find((item) => item.id === 'helm');
 const plans = new Map([
     ['bare', []],
-    ['wolfStone', [[ITEMS.find((item) => item.id === 'wolfStone'), 0]]],
     ['sword', [[sword, 0]]],
     ['upgrade', [[sword, 1]]],
     [
@@ -29,12 +28,9 @@ export function createRoute(name) {
     let last, path, field, recipe, smithTicks;
     return (view, p) => {
         const world = view.content.world;
-        if (p.place === 'dead' || p.pending) {
+        if (view.state === 'dead') {
             last = recipe = null;
-            if (view.state === 'dead') {
-                return { type: 'respawn' };
-            }
-            return { type: 'world', intent: 'choose', option: world.open.shortcut ? 'treasure' : 'shortcut' };
+            return { type: 'respawn' };
         }
         // Finish the sword before deciding whether to take a second trip.
         const [item] = plan.find(([gear, goal]) => levelOf(p, gear) < goal) ?? [];

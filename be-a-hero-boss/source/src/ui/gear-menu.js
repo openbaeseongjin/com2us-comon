@@ -48,7 +48,6 @@ export class GearMenu {
         const p = hunt.self;
         return (
             p &&
-            !p.pending &&
             ((current === village && village.walking && p.place === 'village') || (current === hunt && hunt.fighting))
         );
     }
@@ -83,12 +82,7 @@ export class GearMenu {
             return;
         }
         const p = hunt.self;
-        if (
-            !p ||
-            p.pending ||
-            !['field', 'village'].includes(p.place) ||
-            (this.forge && village.scene.nearby?.id !== 'smith')
-        ) {
+        if (!p || !['field', 'village'].includes(p.place) || (this.forge && village.scene.nearby?.id !== 'smith')) {
             this.close(false);
             return;
         }

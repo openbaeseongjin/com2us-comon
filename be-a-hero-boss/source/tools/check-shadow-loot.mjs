@@ -150,16 +150,15 @@ function fieldCases(before) {
     assert.ok(game.validate(game.save()));
     death.content.world.players[1].battle.hero.hp = 0;
     game.load(death);
-    step();
-    assert.equal(player('b').place, 'dead');
-    const fallen = game.save();
     killChallenger();
+    assert.equal(player('b').place, 'village');
     assert.deepEqual(
         loot().entries.map((e) => e.id),
         ['c'],
+        'a field death on the settlement tick forfeits the previous life’s contribution',
     );
-    game.load(fallen);
-    step({ b: { type: 'world', intent: 'choose', option: 'shortcut' } });
+    game.load(death);
+    step();
     assert.equal(game.life('b'), 2);
     killChallenger();
     assert.deepEqual(

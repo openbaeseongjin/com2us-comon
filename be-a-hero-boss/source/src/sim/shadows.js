@@ -18,9 +18,6 @@ export function trackCombat(world, p) {
 
 // Evaluate after the hunting tick, so a hit or acquisition on the request tick wins.
 export function shadowBlock(world, p, tick = world.tick) {
-    if (p?.pending) {
-        return '유산 선택 중';
-    }
     if (p?.place === 'dead' || p?.hp === 0) {
         return '재시작 대기 중';
     }

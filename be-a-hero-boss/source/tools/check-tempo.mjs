@@ -32,7 +32,7 @@ function duel(weapon, kind, power = 0) {
     try {
         while (m.hp && h.hp && tick < 300) {
             p.input = drive(h, m, 'mix', tick);
-            stepHunt(hunt, [p], ++tick, () => {}, { shortcut: false });
+            stepHunt(hunt, [p], ++tick, () => {});
         }
         assert.equal(m.hp, 0, 'Unable to defeat ' + kind + ' with ' + weapon);
         return (tick * STEP_MS) / 1000;

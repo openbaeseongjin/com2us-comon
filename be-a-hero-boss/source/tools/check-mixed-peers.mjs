@@ -8,6 +8,7 @@ import { STEP_MS } from '../src/sim/frame.js';
 const ids = ['A', 'B', 'C', 'D'];
 const matchId = 'mixed-peers';
 const finish = process.argv.includes('--finish');
+const mapSeed = Number(process.argv.find((arg) => arg.startsWith('--seed='))?.slice(7) ?? 1);
 const limit = 65;
 const codec = createValueCodec({ omitUndefined: true });
 
@@ -41,7 +42,7 @@ async function check(humanCount) {
         isolate = false;
     function create(id, local) {
         const history = new Map();
-        const options = { id, ids, matchId, local, ...(local ? {} : { humanCount }) };
+        const options = { id, ids, matchId, mapSeed, local, ...(local ? {} : { humanCount }) };
         const world = createReplicaWorld({
             ...options,
             inputDelayTicks: finish ? 0 : 2,

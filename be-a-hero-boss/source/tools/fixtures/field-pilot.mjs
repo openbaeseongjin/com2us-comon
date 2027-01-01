@@ -11,7 +11,7 @@ export function createFieldPilot(item) {
     let nextStrike = 0;
     return (world, p) => {
         const h = p.battle.hero;
-        const { monsters, drops } = world.hunt;
+        const { monsters, drops, seed } = world.hunt;
         const need = (key) => p.bag[key] < item.craft[key];
         const home = !Object.keys(item.craft).some(need);
         if (home && returnGate(h)) {
@@ -45,7 +45,7 @@ export function createFieldPilot(item) {
             return {};
         }
         const d = distance(h, goal);
-        if (goal === target && d < 75 && hasLine(h, goal, world.open)) {
+        if (goal === target && d < 75 && hasLine(h, goal, seed)) {
             const attack = world.tick >= nextStrike && d <= goal.radius + goal.halfLength + 34 && !h.reaction;
             if (attack) {
                 nextStrike = world.tick + 3;
@@ -62,7 +62,7 @@ export function createFieldPilot(item) {
         if (goal === drop && d < 30) {
             return {};
         }
-        const point = waypoint(h, goal, world.open);
+        const point = waypoint(h, goal, seed);
         return { ...toward(h, point), dodge: distance(h, point) > 250 && h.stamina >= 75 && !h.dodgeCooldownMs };
     };
 }

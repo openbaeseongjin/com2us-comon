@@ -153,7 +153,7 @@ export class Game {
             return;
         }
         this.race.update();
-        this.modes.hunt.sync(dt, this.#name);
+        this.modes.hunt.sync(dt);
         this.modes.shadow.sync();
         this.current.frame(dt);
         this.gear.update();

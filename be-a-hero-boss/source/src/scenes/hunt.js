@@ -54,7 +54,15 @@ export class HuntScene {
         this.#peers = new VillagePeers(stage, this.#group);
         this.#labels.className = 'texts';
         this.#labels.setAttribute('aria-hidden', 'true');
-        stage.signal.addEventListener('abort', () => this.exit(), { once: true });
+        stage.signal.addEventListener(
+            'abort',
+            () => {
+                this.exit();
+                this.#field?.dispose();
+                this.#creatures?.dispose();
+            },
+            { once: true },
+        );
         this.project = this.project.bind(this);
     }
     enter(world, id) {
@@ -67,8 +75,12 @@ export class HuntScene {
         this.#elapsed = 0;
         this.#since = 0;
         this.#sample = -1;
-        if (!this.#field) {
-            this.#field = createHuntTerrain();
+        if (this.#field?.seed !== world.hunt.seed) {
+            this.#field?.dispose();
+            this.#creatures?.dispose();
+            this.#creatures?.group.removeFromParent();
+            this.#monsters.clear();
+            this.#field = createHuntTerrain(world.hunt.seed);
             this.#creatures = createHuntCreatures();
             this.#group.add(this.#field.group, this.#creatures.group);
             this.stage.scene.add(this.#group);
@@ -203,8 +215,8 @@ export class HuntScene {
                 }
             }
         }
-        this.#field.update(world.open, this.#elapsed);
-        this.#creatures.update({ ...hunt, monsters }, this.#elapsed, elapsed, world.open);
+        this.#field.update(this.#elapsed);
+        this.#creatures.update({ ...hunt, monsters }, this.#elapsed, elapsed, hero);
         const peers = [];
         for (const [index, p] of world.players.entries()) {
             if (p.id === id || p.place !== 'field' || !p.battle) {

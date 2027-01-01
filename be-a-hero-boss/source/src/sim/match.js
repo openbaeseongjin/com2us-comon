@@ -54,7 +54,7 @@ function valid(action) {
 }
 
 // The only world clock. Participants have no timers or knowledge of who drives a seat.
-export function createMatch({ matchId, ids, output = () => silent, clockMs = 0, latency = false }) {
+export function createMatch({ matchId, ids, mapSeed = 1, output = () => silent, clockMs = 0, latency = false }) {
     if (
         !matchId ||
         ids.length !== 4 ||
@@ -63,7 +63,10 @@ export function createMatch({ matchId, ids, output = () => silent, clockMs = 0, 
     ) {
         throw new Error('Four unique seats required');
     }
-    const features = createContent(gameContent, ids);
+    if (!Number.isInteger(mapSeed) || mapSeed < 0 || mapSeed > 0xffffffff) {
+        throw new RangeError('Invalid map seed');
+    }
+    const features = createContent(gameContent, ids, mapSeed);
     const accepts = (action) => valid(action) || features.valid(action);
     const slots = new Map();
     const drawSeed = hashBytes(new TextEncoder().encode(matchId));

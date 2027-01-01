@@ -173,7 +173,7 @@ export class GearPanel {
     }
     update(player) {
         this.player = player;
-        const signature = JSON.stringify([player.gear, player.weapon, player.bag, player.blessing, busy(player)]);
+        const signature = JSON.stringify([player.gear, player.weapon, player.bag, busy(player)]);
         if (this.signature !== signature) {
             this.signature = signature;
             this.render();

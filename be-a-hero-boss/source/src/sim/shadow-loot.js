@@ -76,7 +76,7 @@ export function settleLoot(world, slots, challenger, arena, emit) {
     const player = (id) => world.players.find((p) => p.id === id);
     const eligible = arena.contributions.filter((e) => {
         const p = player(e.id);
-        return p && e.id !== challenger.id && slots.get(e.id)?.lifeId === e.lifeId && p.place !== 'dead' && !p.pending;
+        return p && e.id !== challenger.id && slots.get(e.id)?.lifeId === e.lifeId && p.place !== 'dead';
     });
     const entries = standings({ contributions: eligible, lootSeed: arena.lootSeed }).map((row) => ({
         ...row,

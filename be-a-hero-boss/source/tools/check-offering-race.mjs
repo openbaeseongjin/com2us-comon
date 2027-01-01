@@ -218,12 +218,6 @@ function run(index, withShadow) {
                 p = v.content.world.players[0];
             if (v.state === 'dead') {
                 step({ type: 'respawn' });
-            } else if (p.pending) {
-                step({
-                    type: 'world',
-                    intent: 'choose',
-                    option: v.content.world.open.shortcut ? 'treasure' : 'shortcut',
-                });
             } else if (v.state === 'playing') {
                 assert.equal(v.battle.hero.weapon, UNARMED);
                 deaths += Number(!attempt(game, read, step).won);

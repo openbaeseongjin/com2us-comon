@@ -4,6 +4,7 @@ import { createSessionHost } from '../src/session/inputs.js';
 import { createReplicaWorld } from '../src/session/replica.js';
 import { soloSeats } from '../src/session/roster.js';
 import { STEP_MS } from '../src/sim/frame.js';
+import { fieldLayout } from '../src/sim/world-map.js';
 import { createValueCodec, hashBytes } from '../vendor/gamekit/deterministic.js';
 import { equipSword } from './fixtures/sword.mjs';
 
@@ -11,6 +12,7 @@ const seats = soloSeats('hunter');
 const ids = seats.map((s) => s.id),
     [hunter, challenger] = ids;
 const matchId = 'world-rollback';
+const mapSeed = 234241;
 const tape = new Map();
 // W to the village crossroads, D to the gate. Continue fighting while a second player enters the castle.
 function action(t, seat) {
@@ -31,7 +33,7 @@ function action(t, seat) {
     }
     return tape.get(t);
 }
-const solo = createSessionHost({ seats, matchId, decide: (n, i) => action(n + 1, i) });
+const solo = createSessionHost({ seats, matchId, mapSeed, decide: (n, i) => action(n + 1, i) });
 equipSword(solo, hunter);
 const codec = createValueCodec();
 function digest(state) {
@@ -72,6 +74,12 @@ function record() {
 
         if (t === 61) {
             assert.equal(a.content.world.players[0].place, 'field');
+            const { hunt } = a.content.world;
+            assert.equal(hunt.seed, mapSeed);
+            assert.deepEqual(
+                hunt.monsters.map(({ id, x, y, kind, region }) => ({ id, x, y, kind, region })),
+                fieldLayout(mapSeed).spawns,
+            );
         }
         if (t === limit) {
             const { players, hunt } = a.content.world;
@@ -95,6 +103,7 @@ function peer(id) {
         id,
         ids,
         matchId,
+        mapSeed,
         onEvent(event) {
             if (event.type === 'content') {
                 events.push(...event.events);
