@@ -1,4 +1,5 @@
 import { Arsenal } from './arsenal.js';
+import { seatColors } from './rival-labels.js';
 import { UNARMED } from '../sim/gear.js';
 import { HUNT_TYPES } from '../sim/hunt.js';
 import { REGIONS, fieldLayout, castleGate, villageGate, atCastle, toMetres, hasLine } from '../sim/world-map.js';
@@ -185,9 +186,9 @@ export class HuntUI {
         for (const drop of hunt.drops) {
             dot(ctx, project(drop), 9, '#c5f097', 'drop');
         }
-        for (const p of players) {
+        for (const [seat, p] of players.entries()) {
             if (p.place === 'field' && p.id !== id) {
-                dot(ctx, project(p.battle.hero), 9, '#ddd9ff');
+                dot(ctx, project(p.battle.hero), 9, seatColors[seat]);
             }
         }
         dot(ctx, { x, y, angle: hero.angle }, 16, '#7df4ed', 'hero');

@@ -3,6 +3,7 @@ import { OVERWORLD } from '../view/looks.js';
 import { approach, placeInto, place } from '../view/space.js';
 import { VillagePeers } from '../view/village-peers.js';
 import { LeapWind } from '../view/leap-wind.js';
+import { RivalSignals } from '../view/rival-signals.js';
 import { getHuntTerrain } from '../view/hunt-terrain.js';
 import { createHuntCreatures } from '../view/hunt-creatures.js';
 import { STEP_MS } from '../sim/frame.js';
@@ -46,6 +47,7 @@ export class HuntScene {
     #grade = 0;
     #flight = 0;
     #wind;
+    #signals;
     #arc = null;
     #since = 0;
     #sample = -1;
@@ -64,6 +66,7 @@ export class HuntScene {
         this.stage = stage;
         this.cameraRig = battleScene;
         this.#wind = new LeapWind(this.#group, stage.signal);
+        this.#signals = new RivalSignals(this.#group, stage.signal);
         this.#peers = new VillagePeers(stage, this.#group);
         this.#labels.className = 'texts';
         this.#labels.setAttribute('aria-hidden', 'true');
@@ -77,7 +80,7 @@ export class HuntScene {
         );
         this.project = this.project.bind(this);
     }
-    enter(world, id) {
+    enter(world, id, online) {
         const self = world.players.find((p) => p.id === id);
         if (!self?.battle) {
             return;
@@ -88,6 +91,7 @@ export class HuntScene {
         this.#grade = 0;
         this.#flight = 0;
         this.#wind.reset();
+        this.#signals.enter(online);
         this.#arc = null;
         this.#since = 0;
         this.#sample = -1;
@@ -127,6 +131,7 @@ export class HuntScene {
         this.#labels.remove();
         this.#labels.replaceChildren();
         this.#peers.sleep();
+        this.#signals.exit();
         this.#monsters.clear();
         this.#view = null;
         this.cameraRig.exit();
@@ -335,6 +340,7 @@ export class HuntScene {
         this.#field.avoidCamera(at, cam.position);
         cam.lookAt(at.x, eye, at.z);
         cam.updateMatrixWorld();
+        this.#signals.draw(cam, peers, hero, world.tick);
         this.#wind.draw(cam);
 
         this.#field.update(hero, this.#elapsed, this.stage.camera);
