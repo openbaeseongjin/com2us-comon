@@ -71,7 +71,10 @@ async function check(humanCount) {
                 },
             },
         });
+        // A coordinator change may replay already sealed input ticks. GameKit carries
+        // those commands over. Only read from the tape at a new input boundary.
         let sent = -1;
+        let reached = 0;
         return {
             sync,
             world,
@@ -79,9 +82,14 @@ async function check(humanCount) {
             advance() {
                 const tick = sync.status().tick;
                 const action =
-                    tick === sent ? null : finish ? tape[tick]?.[ids.indexOf(id)] : move(tick, ids.indexOf(id));
+                    tick === sent || tick < reached
+                        ? null
+                        : finish
+                          ? tape[tick]?.[ids.indexOf(id)]
+                          : move(tick, ids.indexOf(id));
                 sent = tick;
-                sync.advance(frame * STEP_MS, action ? [action] : []);
+                const status = sync.advance(frame * STEP_MS, action ? [action] : []);
+                reached = Math.max(reached, status.tick);
             },
         };
     }
@@ -148,7 +156,16 @@ async function check(humanCount) {
         }
         if (finish) {
             const winner = local.world.summary().winner;
-            await run(winner.tick - limit + 10);
+            // An election uses control frames but never counts as progress in the game.
+            // Wait for the actual confirmed game tick; keep the game-time limit above.
+            let stagnant = 0;
+            let through = 0;
+            while (through < winner.tick && stagnant < 120) {
+                await run(1);
+                const next = Math.min(...statuses().map((s) => s.confirmedTick));
+                stagnant = next > through ? 0 : stagnant + 1;
+                through = next;
+            }
             for (const [id, peer] of peers) {
                 assert.ok(peer.sync.status().confirmedTick >= winner.tick);
                 assert.deepEqual(peer.world.summary().winner, winner);
