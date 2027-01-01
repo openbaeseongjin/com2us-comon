@@ -3,8 +3,15 @@ import { HuntUI } from '../ui/hunt-ui.js';
 
 import { POWERS } from '../sim/offerings.js';
 import { MATERIALS } from '../sim/gear.js';
+import { SCALE } from '../sim/world-map.js';
 
-const sounds = { 'hunt-hit': 'hit', 'hunt-hurt': 'hurt', 'hunt-parry': 'parrySuccess' };
+const sounds = {
+    'hunt-hit': 'hit',
+    'hunt-hurt': 'hurt',
+    'hunt-parry': 'parrySuccess',
+    leap: 'leap',
+    leapLand: 'leapLand',
+};
 export class HuntMode {
     walking = false;
     #arrival = null;
@@ -19,6 +26,7 @@ export class HuntMode {
         this.note.hidden = true;
         document.body.append(this.note);
         game.contentEvents.addEventListener('confirmed', ({ detail }) => this.handle(detail));
+        game.stage.signal.addEventListener('abort', () => game.sound.flight(null), { once: true });
     }
     get world() {
         return this.game.battle.match?.world;
@@ -112,6 +120,7 @@ export class HuntMode {
     }
     exit() {
         this.#active = false;
+        this.game.sound.flight(null);
         this.#hintMs = 0;
         this.note.hidden = true;
         this.ui.exit();
@@ -134,6 +143,8 @@ export class HuntMode {
         }
     }
     frame(dt) {
+        const hero = this.fighting && this.self.battle?.hero;
+        this.game.sound.flight(hero?.leapPower ? Math.hypot(hero.vx / SCALE, hero.vy / SCALE, hero.vz) : null);
         if (!this.fighting) {
             return;
         }

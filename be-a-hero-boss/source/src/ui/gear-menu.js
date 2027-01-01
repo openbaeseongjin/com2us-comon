@@ -61,7 +61,7 @@ export class GearMenu {
         walk.stop();
         if (modes.hunt.fighting) {
             controls.leaveBattle();
-            this.game.submit({ type: 'input', value: { blockTravel: true } });
+            this.game.submit({ type: 'input', value: { blockTravel: true, jumpCancel: true } });
         }
         this.panel.open(modes.hunt.self, forge);
     }

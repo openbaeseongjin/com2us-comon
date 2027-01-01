@@ -2,13 +2,21 @@ import * as THREE from 'three';
 import { OVERWORLD } from '../view/looks.js';
 import { approach, placeInto, place } from '../view/space.js';
 import { VillagePeers } from '../view/village-peers.js';
+import { LeapWind } from '../view/leap-wind.js';
 import { getHuntTerrain } from '../view/hunt-terrain.js';
 import { createHuntCreatures } from '../view/hunt-creatures.js';
 import { STEP_MS } from '../sim/frame.js';
 import { toScreen } from '../ui/parts.js';
 
 import { groundHeight, villageToField, hasLine, fieldLayout } from '../sim/world-map.js';
-const EVENTS = { 'hunt-hit': 'hit', 'hunt-kill': 'impact', 'hunt-hurt': 'hurt', 'hunt-parry': 'parrySuccess' };
+const EVENTS = {
+    'hunt-hit': 'hit',
+    'hunt-kill': 'impact',
+    'hunt-hurt': 'hurt',
+    'hunt-parry': 'parrySuccess',
+    leap: 'leap',
+    leapLand: 'leapLand',
+};
 
 // Only smooth displayed poses. Respawns and portals snap directly to the new point.
 function follow(out, src, blend) {
@@ -36,6 +44,9 @@ export class HuntScene {
     #dot = new THREE.Vector3();
     #elapsed = 0;
     #grade = 0;
+    #flight = 0;
+    #wind;
+    #arc = null;
     #since = 0;
     #sample = -1;
     #monsters = new Map();
@@ -52,6 +63,7 @@ export class HuntScene {
     constructor(stage, battleScene) {
         this.stage = stage;
         this.cameraRig = battleScene;
+        this.#wind = new LeapWind(this.#group, stage.signal);
         this.#peers = new VillagePeers(stage, this.#group);
         this.#labels.className = 'texts';
         this.#labels.setAttribute('aria-hidden', 'true');
@@ -74,6 +86,9 @@ export class HuntScene {
         this.#view = { ...self.battle, hero: { ...self.battle.hero }, status: 'fighting', state: 'playing' };
         this.#elapsed = 0;
         this.#grade = 0;
+        this.#flight = 0;
+        this.#wind.reset();
+        this.#arc = null;
         this.#since = 0;
         this.#sample = -1;
         if (this.#field?.seed !== world.hunt.seed) {
@@ -107,6 +122,7 @@ export class HuntScene {
             return;
         }
         this.#group.visible = false;
+        this.stage.setLens(this.stage.camera.aspect < 1 ? 70 : 56);
         this.stage.setVisible('villageProps', false);
         this.#labels.remove();
         this.#labels.replaceChildren();
@@ -206,12 +222,25 @@ export class HuntScene {
         const first = this.#sample < 0,
             blend = first ? 1 : approach(31, elapsed);
         const battle = local.battle;
-        const hero = follow(this.#view.hero, battle.hero, blend);
+        const hero = this.#view.hero;
         if (this.#sample !== world.tick) {
+            // Full power covers five metres per tick, beyond the normal
+            // teleport threshold. Interpolate the actual path in world space.
+            this.#arc =
+                battle.hero.leapPower || hero.leapPower
+                    ? { x: hero.x, y: hero.y, height: hero.ground + hero.z, phase: 0 }
+                    : null;
             this.#sample = world.tick;
             this.#since = 0;
         } else {
             this.#since = Math.min(STEP_MS, this.#since + elapsed * 1000);
+        }
+        follow(hero, battle.hero, blend);
+        if (this.#arc) {
+            const arc = this.#arc;
+            arc.phase = Math.min(1, arc.phase + (elapsed * 1000) / STEP_MS);
+            hero.x = THREE.MathUtils.lerp(arc.x, battle.hero.x, arc.phase);
+            hero.y = THREE.MathUtils.lerp(arc.y, battle.hero.y, arc.phase);
         }
         if (hero.attack) {
             hero.attack = {
@@ -237,6 +266,13 @@ export class HuntScene {
             }
         }
         hero.ground = groundHeight(hero.x, hero.y, hunt.seed);
+        if (this.#arc) {
+            // The arc is smooth in world space, even above steep drops. Blending
+            // height relative to the ground would copy bumps into the camera.
+            const h = battle.hero;
+            const height = groundHeight(h.x, h.y, hunt.seed) + h.z;
+            hero.z = Math.max(0, THREE.MathUtils.lerp(this.#arc.height, height, this.#arc.phase) - hero.ground);
+        }
         this.#creatures.update({ ...hunt, monsters }, this.#elapsed, elapsed, hero);
         const peers = villagers
             .map((p) => {
@@ -274,12 +310,20 @@ export class HuntScene {
         );
         const ascent = THREE.MathUtils.clamp(Math.atan2(ahead - hero.ground, 12) - 0.055, 0, 0.34);
         this.#grade += (ascent - this.#grade) * approach(3.2, elapsed);
-        const pitch = THREE.MathUtils.degToRad(this.cameraRig.pitch) - this.#grade,
-            distance = this.cameraRig.distance;
+        const lift = this.#arc ? hero.z : Math.max(0, hero.z - 0.75) * 0.13;
+        const flight = this.#arc ? THREE.MathUtils.smoothstep(hero.z, 0, 18) : 0;
+        this.#flight += (flight - this.#flight) * approach(7, elapsed);
+        const pitch = THREE.MathUtils.lerp(
+                THREE.MathUtils.degToRad(this.cameraRig.pitch) - this.#grade,
+                THREE.MathUtils.degToRad(30 + this.cameraRig.pitch * 0.65),
+                this.#flight,
+            ),
+            distance = this.cameraRig.distance + 2.6 * this.#flight;
         const span = distance * Math.cos(pitch),
             dx = -Math.sin(this.cameraRig.yaw) * span,
             dz = Math.cos(this.cameraRig.yaw) * span;
-        const eye = hero.ground + 1.62 + Math.max(0, hero.z - 0.75) * 0.13;
+        at.y += lift;
+        const eye = at.y + 1.62 + this.#wind.lens(this.stage, hero, elapsed);
         let rise = distance * Math.sin(pitch);
         for (let n = 1; n <= 14; n++) {
             const t = n / 14,
@@ -291,6 +335,7 @@ export class HuntScene {
         this.#field.avoidCamera(at, cam.position);
         cam.lookAt(at.x, eye, at.z);
         cam.updateMatrixWorld();
+        this.#wind.draw(cam);
 
         this.#field.update(hero, this.#elapsed, this.stage.camera);
         this.stage.lights.aimShadow(placeInto(this.#dot, hero.x, hero.y, hero.ground));

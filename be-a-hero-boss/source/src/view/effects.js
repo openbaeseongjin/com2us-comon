@@ -157,6 +157,7 @@ export class Effects {
     /** 영상 장면에서는 조작 표시와 예고를 그리지 않습니다. */
     cinematic = false;
     #flash = 0;
+    #pressure = null;
     #random;
     #blade = new BladeTrail();
 
@@ -175,6 +176,7 @@ export class Effects {
         this.texts.length = 0;
         this.particles.clear(['sparks', 'dust']);
         this.#flash = 0;
+        this.#pressure = null;
     }
 
     #sparks(at, count, speed, color, size = 0.07) {
@@ -233,6 +235,18 @@ export class Effects {
         const AT = place(event.x, event.y, event.ground ?? 0);
         const HANDLERS = {
             jump: () => this.#dust(AT, 14, 0.45, 2, 0.7),
+            leap: () => {
+                const force = Math.sqrt(event.power);
+                this.#pressure = { at: AT, age: 0, force };
+                this.#dust(AT, 18 + 26 * force, 0.6, 3 + 9 * force, 0.8 + force);
+                this.#flashAt(above(AT, 0.5), [0.54, 1, 0.86], 14 * force);
+            },
+            leapLand: () => {
+                const force = Math.sqrt(event.power);
+                this.#pressure = { at: AT, age: 0, force };
+                this.#sparks(above(AT, 0.24), 22 * force, 6, [0.79, 0.72, 0.57], 0.09);
+                this.#dust(AT, 18 + 28 * force, 0.6 + force, 3 + 5 * force, 0.7 + 0.6 * force);
+            },
             land: () => this.#dust(AT, 18, 0.5, 2, 0.7),
             impact: () => {
                 this.#sparks(above(AT, 0.2), 54, 10, [0.36, 0.95, 1]);
@@ -347,6 +361,19 @@ export class Effects {
         this.particles.update(dt, camera, airDt);
 
         this.paint.begin();
+        if (this.#pressure) {
+            const pulse = this.#pressure;
+            pulse.age += dt;
+            const t = clamp01(pulse.age / 0.36);
+            const radius = 0.72 + (2 + pulse.force * 5) * (1 - (1 - t) ** 2);
+            const center = above(pulse.at, 0.14 + 0.28 * t);
+            const bright = withAlpha(EDGE, (1 - t) ** 2 * pulse.force * 0.84);
+            this.paint.arc(center, radius * 0.66, radius, 0, TAU, withAlpha(EDGE, 0), bright);
+            this.paint.circle(center, radius, radius + 0.055, bright);
+            if (t >= 1) {
+                this.#pressure = null;
+            }
+        }
         if (view.status !== 'dead' && !this.cinematic) {
             this.#heroMarker(view.hero, aim);
             const h = view.hero,
@@ -354,7 +381,11 @@ export class Effects {
                 cyan = paintColor(0.3, 1, 0.92);
             if (h.air) {
                 this.paint.circle(p, 0.42, 0.5, cyan);
-                this.paint.line(p, above(p, h.z), 0.035, withAlpha(cyan, 0.55));
+                if (h.leapPower) {
+                    this.#slipstream(h, p);
+                } else {
+                    this.paint.line(p, above(p, h.z), 0.035, withAlpha(cyan, 0.55));
+                }
                 if (h.air === 2) {
                     const radius = metres(weaponAttack(h, true, 7).radius);
                     this.paint.circle(p, radius - 0.09, radius, cyan);
@@ -376,6 +407,39 @@ export class Effects {
             this.#blade.reset();
         }
         this.paint.end();
+    }
+
+    #slipstream(h, ground) {
+        // Short, tapered wakes trace the actual launch direction. At the
+        // apex they stream behind the shoulders, on descent they lift up.
+        const flow = new THREE.Vector3(metres(h.vx), h.vz, metres(h.vy));
+        const strength = clamp01((flow.length() - 30) / 155);
+        if (!strength) {
+            return;
+        }
+        flow.normalize();
+        const side = directionOf(h.angle + Math.PI / 2);
+        for (const sign of [-1, 1]) {
+            const origin = above(ground, h.z + 1.16);
+            let lastA, lastB, lastColor;
+            for (let i = 0; i <= 12; i++) {
+                const t = i / 12;
+                const swell = Math.sin(Math.PI * t);
+                const span = 0.36 + 0.45 * t + swell * 0.12;
+                const mid = along(origin, flow, -t * (1.4 + 4 * strength));
+                mid.y += 0.12 * t * Math.sin(h.moveTimeMs / 65 - 8 * t + sign);
+                const width = (0.025 + 0.036 * strength) * swell;
+                const a = along(mid, side, sign * (span - width));
+                const b = along(mid, side, sign * (span + width));
+                const color = withAlpha(SLASH, 0.76 * strength * swell * (1 - t));
+                if (i) {
+                    this.paint.quad(lastA, lastB, b, a, lastColor, lastColor, color, color);
+                }
+                lastA = a;
+                lastB = b;
+                lastColor = color;
+            }
+        }
     }
 
     #driftEmbers(dt) {

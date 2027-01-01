@@ -8,7 +8,9 @@ export function createSessionDriver(io, peer) {
     const actions = [];
     const held = (action) =>
         (action?.type === 'input' || (action?.type === 'shadow' && action.intent === 'control')) &&
-        Object.keys(action.value).every((key) => ['heading', 'moveX', 'moveY', 'aimBoss', 'heavyHeld'].includes(key));
+        Object.keys(action.value).every((key) =>
+            ['heading', 'moveX', 'moveY', 'aimBoss', 'heavyHeld', 'jumpHeld'].includes(key),
+        );
     let previousHold = '',
         age = 0;
     // Refresh held controls before the common simulation's input timeout.
@@ -132,11 +134,16 @@ export function createSessionDriver(io, peer) {
                 }
                 break;
             case 'input':
+                // A tap can start and end in one tick. Its release can look identical to the previous idle sample.
+                if (m.value.jump && m.value.jumpHeld) {
+                    previousHold = '';
+                }
                 // Keep button edges in order; the newest aiming sample replaces a held sample.
                 if (
                     !actions.at(-1)?.trace &&
                     held(actions.at(-1)) &&
-                    actions.at(-1).value.heavyHeld === m.value.heavyHeld
+                    actions.at(-1).value.heavyHeld === m.value.heavyHeld &&
+                    actions.at(-1).value.jumpHeld === m.value.jumpHeld
                 ) {
                     actions.pop();
                 }

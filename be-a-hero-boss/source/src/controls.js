@@ -244,12 +244,23 @@ function createCameraInput(canvas, scene, isFighting, pause) {
  * @param {HTMLCanvasElement} options.canvas
  * @param {HTMLElement} options.touchLayer 터치 조작 버튼이 있는 요소
  * @param {() => boolean} options.isFighting
+ * @param {() => boolean} options.isField
  * @param {import('./scenes/battle.js').BattleScene} options.scene
  * @param {(input: object) => void} options.send 전투 입력 보내기
  * @param {(action: string) => void} options.onCommand 확인, 취소, 말 걸기 같은 명령. 화면을 누르면 'tap'입니다.
  * @param {() => void} options.onGesture 소리를 켤 수 있는 실제 입력
  */
-export function createControls({ canvas, touchLayer, isFighting, scene, send, onCommand, onGesture, latency }) {
+export function createControls({
+    canvas,
+    touchLayer,
+    isFighting,
+    isField,
+    scene,
+    send,
+    onCommand,
+    onGesture,
+    latency,
+}) {
     const STATE = new ActionState();
     const HELD = {};
     const CAMERA = createCameraInput(canvas, scene, isFighting, () => onCommand('cancel'));
@@ -268,6 +279,19 @@ export function createControls({ canvas, touchLayer, isFighting, scene, send, on
     }
     setTouch(matchMedia('(pointer: coarse)').matches);
 
+    const isHeld = (action) => STATE.sampleInto(action, HELD).held;
+    // GameKit releases held keys on focus loss. Mark that release before its DOM handlers run.
+    let jumpCancelled = false;
+    function cancelJump() {
+        jumpCancelled = isHeld('jump');
+    }
+    addEventListener('blur', cancelJump);
+    addEventListener('pagehide', cancelJump);
+    document.addEventListener('visibilitychange', () => {
+        if (document.hidden) {
+            cancelJump();
+        }
+    });
     createDOMInput({
         target: canvas,
         state: STATE,
@@ -278,8 +302,6 @@ export function createControls({ canvas, touchLayer, isFighting, scene, send, on
         onRelease: releaseTouch,
     });
 
-    const isHeld = (action) => STATE.sampleInto(action, HELD).held;
-
     const move = () => ({
         x: Number(isHeld('right')) - Number(isHeld('left')) || STICK.value.x,
         y: Number(isHeld('down')) - Number(isHeld('up')) || STICK.value.y,
@@ -288,7 +310,11 @@ export function createControls({ canvas, touchLayer, isFighting, scene, send, on
 
     function sample() {
         const { x: moveX, y: moveY } = move();
-        return { moveX, moveY, aimBoss: touch, heavyHeld: isHeld('heavy') };
+        const value = { moveX, moveY, aimBoss: touch, heavyHeld: isHeld('heavy') };
+        if (isField()) {
+            value.jumpHeld = isHeld('jump');
+        }
+        return value;
     }
     function press(action) {
         if (Object.hasOwn(PRESS_FIELDS, action)) {
@@ -299,7 +325,14 @@ export function createControls({ canvas, touchLayer, isFighting, scene, send, on
     STATE.subscribe(({ action, kind }) => {
         if (kind === 'released') {
             if (isFighting()) {
-                send(sample());
+                const value = sample();
+                if (action === 'jump' && jumpCancelled && isField()) {
+                    value.jumpCancel = true;
+                }
+                send(value);
+            }
+            if (action === 'jump') {
+                jumpCancelled = false;
             }
             return;
         }
@@ -331,7 +364,12 @@ export function createControls({ canvas, touchLayer, isFighting, scene, send, on
             hold(true);
         });
         for (const TYPE of ['pointerup', 'pointercancel', 'lostpointercapture']) {
-            BUTTON.addEventListener(TYPE, () => hold(false));
+            BUTTON.addEventListener(TYPE, () => {
+                if (TYPE !== 'pointerup' && BUTTON.dataset.action === 'jump' && BUTTON.classList.contains('down')) {
+                    cancelJump();
+                }
+                hold(false);
+            });
         }
     }
 

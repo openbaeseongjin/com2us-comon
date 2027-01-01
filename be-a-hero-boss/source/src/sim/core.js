@@ -7,6 +7,7 @@ import { deterministicMath as M, statelessRandom } from '../../vendor/gamekit/de
 import { weaponAttack } from './weapons.js';
 import { recordContribution } from './shadow-loot.js';
 import { UNARMED } from './gear.js';
+import { launchLeap, steerLeap } from './leap.js';
 import {
     SHADOW_ATTACKS,
     finishShadow,
@@ -22,6 +23,7 @@ export function canEquip(h) {
         h.attack ||
         h.recoveryMs ||
         h.charging ||
+        h.leapMs ||
         h.reaction ||
         h.hurtMs ||
         h.air ||
@@ -334,6 +336,9 @@ function hurtHero(battle, amount, source, boss = battle.boss, origin = boss) {
             0;
     const knock = breakPoise(hero, damage);
     hero.hurtMs = HERO_HURT_MS;
+    if (hero.leapMs || hero.leapPower) {
+        hero.leapMs = hero.leapPower = 0;
+    }
     clearCombo(hero);
     hero.attack = null;
     hero.air = hero.vz = hero.parryMs = hero.parryFlashMs = hero.recoveryMs = 0;
@@ -458,7 +463,7 @@ function updateHero(battle, input, dtMs, motor, guardianCombat = false) {
         Number.isFinite(input.aimX) && Number.isFinite(input.aimY)
             ? M.atan2(input.aimY - hero.y, input.aimX - hero.x)
             : hero.angle;
-    if (!hero.attack && hero.dodgeMs <= 0) {
+    if (!hero.attack && hero.dodgeMs <= 0 && !hero.leapPower) {
         hero.angle = aimAngle;
     }
     hero.landingMs = M.max(0, hero.landingMs - dtMs);
@@ -541,11 +546,18 @@ function updateHero(battle, input, dtMs, motor, guardianCombat = false) {
         hero.vx = mx * 250;
         hero.vy = my * 250;
         hero.moveTimeMs = 0;
-        emit(battle, 'jump', hero.x, hero.y);
+        if (input.leapPower) {
+            launchLeap(hero, input.leapPower, mx, my);
+            emit(battle, 'leap', hero.x, hero.y, { power: hero.leapPower });
+        } else {
+            emit(battle, 'jump', hero.x, hero.y);
+        }
     }
     if (hero.air) {
         hero.moveTimeMs += dtMs;
-        if (hero.air === 1 || hero.air === 5) {
+        if (hero.leapPower) {
+            steerLeap(hero, mx, my, dtMs);
+        } else if (hero.air === 1 || hero.air === 5) {
             hero.angle = aimAngle;
             const steer = (dtMs * 5) / 1000;
             hero.vx += (mx * 245 - hero.vx) * steer;
@@ -606,7 +618,7 @@ function updateHero(battle, input, dtMs, motor, guardianCombat = false) {
         motor.x += hero.vx;
         motor.y += hero.vy;
 
-        hero.gravity = hero.air === 3 && hero.moveTimeMs < 240 ? 6 : 30;
+        hero.gravity = hero.leapPower ? 0 : hero.air === 3 && hero.moveTimeMs < 240 ? 6 : 30;
         return;
     }
     hero.dodgeBufferMs = M.max(0, hero.dodgeBufferMs - dtMs);
@@ -960,7 +972,12 @@ function resolveHero(battle, targets = [battle.boss], hit = damageTarget) {
             hero.landingMs = slam ? 320 : 140;
             hero.recoveryMs = slam ? LANDING_MS : 60;
             hero.air = hero.vz = 0;
-            emit(battle, 'land', hero.x, hero.y);
+            if (hero.leapPower) {
+                emit(battle, 'leapLand', hero.x, hero.y, { power: hero.leapPower });
+                hero.leapPower = 0;
+            } else {
+                emit(battle, 'land', hero.x, hero.y);
+            }
         }
         return;
     }

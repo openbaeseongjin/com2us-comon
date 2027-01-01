@@ -7,6 +7,7 @@ import { updateHero, resolveHero, damageTarget, hurtHero, advanceReaction, canPa
 import { createCombatSpace } from './physics.js';
 import { diskHits } from './attack-shapes.js';
 import { STEP_MS } from './frame.js';
+import { prepareLeap } from './leap.js';
 import { REGIONS, fieldLayout, clampField, hasLine } from './world-map.js';
 
 export const HUNT_TYPES = {
@@ -165,6 +166,7 @@ function collect(hunt, hunters, tick, emit, seed) {
         const owner = hunters.find(
             ({ id, battle: { hero } }) =>
                 hero.hp > 0 &&
+                !hero.leapPower &&
                 (age >= CLAIM_MS || id === drop.owner) &&
                 distance(hero, drop) <= 60 &&
                 hasLine(hero, drop, seed),
@@ -199,7 +201,16 @@ function planHunter(hunt, hunter, tick, seed, motor) {
         value.aimY = h.y - M.cos(input.heading) * 300;
     }
     const moving = input.moveX || input.moveY;
-    if (moving || input.jump || input.dodge || input.parryPressed || h.charging || h.reaction) {
+    if (
+        moving ||
+        input.jump ||
+        h.leapMs ||
+        h.leapPower ||
+        input.dodge ||
+        input.parryPressed ||
+        h.charging ||
+        h.reaction
+    ) {
         battle.queued = null;
     } else if (input.heavyPressed || input.attackPressed) {
         battle.queued = { key: input.heavyPressed ? 'heavyPressed' : 'attackPressed', until: tick * STEP_MS + 140 };
@@ -211,6 +222,7 @@ function planHunter(hunt, hunter, tick, seed, motor) {
     }
 
     battle.boss.reaction = target && distance(target, h) < 145 ? target.reaction : 0;
+    prepareLeap(h, value);
     updateHero(battle, value, STEP_MS, motor);
 }
 function resolveHunter(hunt, hunter, tick, emit, seed) {
@@ -445,6 +457,11 @@ export function stepHunt(hunt, hunters, tick, emit) {
             const impacts = space.advance();
             for (const hunter of hunters) {
                 resolveHunter(hunt, hunter, tick, emit, seed);
+                for (const event of hunter.battle.events) {
+                    if (event.type === 'leap' || event.type === 'leapLand') {
+                        emit({ ...event, id: hunter.id });
+                    }
+                }
             }
             for (const m of living) {
                 resolveMonster(m, hunters, seed, emit, impacts);

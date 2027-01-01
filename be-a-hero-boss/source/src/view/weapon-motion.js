@@ -89,7 +89,7 @@ export class WeaponMotion {
         rPole.fromArray(pose.rPole);
         lPole.fromArray(pose.lPole);
         basis(face.fromArray(pose.face), shaft.fromArray(pose.shaft), targetQ);
-        if (pose.influence) {
+        if (pose.influence && !h.leapMs) {
             basis(tmp.fromArray(pose.torsoX), other.fromArray(pose.torsoY), torso);
             j.torso.quaternion.slerp(torso, pose.influence * 0.9);
             j.head.quaternion.slerp(local.copy(torso).invert(), pose.influence * 0.54);
