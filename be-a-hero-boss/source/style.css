@@ -2815,3 +2815,193 @@ body.touch[data-mode='hunt'] > #raid-watch {
 #wait-practice select {
     max-width: 128px;
 }
+
+#hunt-ui .rival-marker {
+    position: absolute;
+    top: 0;
+    left: 0;
+    pointer-events: none;
+    white-space: nowrap;
+    font:
+        700 clamp(10px, 1vw, 14px)/1.4 'Malgun Gothic',
+        sans-serif;
+    padding: 1px 6px;
+    background: #080a10d9;
+    border-radius: 3px;
+    color: var(--seat);
+    border-bottom: 2px solid var(--seat);
+    font-variant-numeric: tabular-nums;
+}
+#hunt-ui .rival-marker::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 100%;
+    transform: translateX(-50%);
+    border: 5px solid transparent;
+    border-top-color: var(--seat);
+}
+#race-strip {
+    position: fixed;
+    top: calc(8px + env(safe-area-inset-top));
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 6;
+    pointer-events: none;
+    width: clamp(270px, 36vw, 510px);
+    font-size: 12px;
+    text-align: center;
+    color: #ffe1a4;
+}
+#race-strip section {
+    display: flex;
+    align-items: center;
+    gap: 28px;
+    padding: 0 9px;
+    height: 46px;
+    background: linear-gradient(#0e1319e8, #161b20c9);
+    border: 1px solid #deb87780;
+    border-radius: 5px;
+    box-shadow: 0 2px 7px #0003;
+    font-weight: 700;
+}
+#race-strip section > div {
+    position: relative;
+    flex: 1;
+    height: 2px;
+    background: #cbb489;
+    top: 13px;
+}
+#race-strip section > div > div {
+    position: absolute;
+    top: -9px;
+    left: 0;
+}
+#race-strip i {
+    position: absolute;
+    left: -0.75px;
+    top: 0;
+    width: 1.5px;
+    transform-origin: 50% 0;
+    background: currentColor;
+}
+#race-strip i::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 100%;
+    transform: translate(-50%, -50%);
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+    box-shadow: 0 0 0 1px #151719;
+}
+#race-strip b {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    width: 40px;
+    height: 22px;
+    border: 1px solid currentColor;
+    border-radius: 4px;
+    background: #141a21;
+}
+#race-strip .mine b {
+    background: white;
+    border-color: white;
+    color: #101720;
+    box-shadow: 0 0 5px #fff7;
+}
+#race-strip svg {
+    width: 17px;
+    height: 17px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+#race-strip output:not([hidden]) {
+    display: inline-block;
+    margin-top: 5px;
+    padding: 5px 10px;
+    border-left: 3px solid var(--accent);
+    background: #101317ea;
+    color: white;
+    font-weight: 700;
+    white-space: nowrap;
+}
+body:has(#race-strip)[data-mode='hunt'] #mute {
+    left: auto;
+    right: calc(clamp(144px, 17vw, 280px) + 14px + env(safe-area-inset-right));
+    top: 8px;
+    margin-top: 0;
+}
+body.online[data-mode='hunt'] #room {
+    top: calc(61px + env(safe-area-inset-top));
+}
+body.online[data-mode='hunt'] #race-strip output {
+    margin-top: 40px;
+}
+@media (max-width: 940px), (pointer: coarse), (max-height: 520px) {
+    #race-strip {
+        font-size: 11px;
+        width: clamp(248px, 38vw, 370px);
+    }
+    #race-strip section {
+        gap: 23px;
+        padding: 0 6px;
+        height: 40px;
+    }
+    #race-strip b {
+        height: 19px;
+        width: 36px;
+    }
+    #race-strip svg {
+        width: 15px;
+        height: 15px;
+    }
+    body:has(#race-strip)[data-mode='hunt'] #mute {
+        right: calc(149px + env(safe-area-inset-right));
+    }
+}
+@media (max-width: 829px) {
+    #race-strip {
+        top: calc(50px + env(safe-area-inset-top));
+    }
+    body[data-mode='village'] #race-strip {
+        top: calc(110px + env(safe-area-inset-top));
+    }
+    body.online[data-mode='hunt'] #room {
+        top: 8px;
+    }
+    body.online[data-mode='hunt'] #race-strip output {
+        margin-top: 4px;
+    }
+}
+@media (orientation: portrait) and (max-width: 829px) {
+    body[data-mode='hunt'] #race-strip {
+        top: calc(110px + env(safe-area-inset-top));
+    }
+    body.online[data-mode='hunt'] #room {
+        top: auto;
+    }
+}
+
+@media (min-width: 830px) and (max-width: 1050px) {
+    body[data-mode='village'] #race-strip {
+        top: calc(4px + env(safe-area-inset-top));
+    }
+}
+@media (max-width: 829px) and (orientation: landscape) {
+    body[data-mode='hunt'] #race-strip {
+        top: calc(53px + env(safe-area-inset-top));
+        width: 248px;
+    }
+}

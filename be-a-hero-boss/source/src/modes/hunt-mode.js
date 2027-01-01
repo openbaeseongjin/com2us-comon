@@ -114,7 +114,7 @@ export class HuntMode {
     }
     enter() {
         this.#active = true;
-        this.scene.enter(this.world, this.id);
+        this.scene.enter(this.world, this.id, !!this.game.online);
         this.ui.enter();
         this.game.controls.enterBattle();
     }

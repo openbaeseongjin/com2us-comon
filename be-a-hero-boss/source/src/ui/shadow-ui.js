@@ -3,7 +3,7 @@ import { RaidWatch } from './raid-watch.js';
 import { STEP_MS } from '../sim/frame.js';
 import { ITEMS, MATERIALS } from '../sim/gear.js';
 import { lootPool, standings } from '../sim/shadow-loot.js';
-import { rivals } from './solo-race.js';
+import { rivalName } from './rival-labels.js';
 import { POWERS } from '../sim/offerings.js';
 import { attackLabel } from '../view/offer-cue.js';
 
@@ -101,7 +101,7 @@ export class ShadowUI {
                 .filter((entry) => entry.reward)
                 .map(({ id, reward }) => {
                     const seat = battle.match.world.players.findIndex((p) => p.id === id);
-                    const recipient = online ? `${seat + 1}번 용사` : rivals[seat - 1];
+                    const recipient = rivalName(seat, online);
                     const item = `${itemNames.get(reward.item)} +${reward.originalLevel}`;
                     const received = reward.material
                         ? `${MATERIALS[reward.material].name} ${reward.amount}개`

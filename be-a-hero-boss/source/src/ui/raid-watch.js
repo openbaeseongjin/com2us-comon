@@ -1,7 +1,7 @@
 import { RaidCamera } from '../view/raid-camera.js';
-import { rivals } from './solo-race.js';
+import { rivalName, seatColors } from './rival-labels.js';
 
-const colors = [0x85e9a0, 0xff7378, 0x75cfff, 0xffd354];
+const colors = seatColors.map((color) => parseInt(color.slice(1), 16));
 const meter = '<span><span></span><b></b><i></i></span>';
 
 function health(row, name, actor, percent) {
@@ -67,7 +67,7 @@ export class RaidWatch {
         }
         const { arena, world, challenge } = match;
         const seat = world.players.findIndex((p) => p.id === challenge.playerId);
-        const name = this.game.online ? seat + 1 + '번 용사' : rivals[seat - 1];
+        const name = rivalName(seat, this.game.online);
         if (this.challenge !== challenge.id) {
             this.challenge = challenge.id;
             this.equipment.textContent = preview(world.players[seat]);

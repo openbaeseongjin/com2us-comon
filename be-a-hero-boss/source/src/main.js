@@ -14,6 +14,7 @@ import { FilmUi } from './ui/film-ui.js';
 import { GearMenu } from './ui/gear-menu.js';
 import { Altar } from './ui/altar.js';
 import { SoloRace } from './ui/solo-race.js';
+import { RaceStrip } from './ui/race-strip.js';
 import { ShadowMode } from './modes/shadow-mode.js';
 import { ShadowUI } from './ui/shadow-ui.js';
 import { InputLatency } from './ui/input-latency.js';
@@ -95,6 +96,7 @@ export class Game {
         this.gear = new GearMenu(this);
         this.altar = new Altar(this);
         this.race = new SoloRace(this);
+        this.strip = new RaceStrip();
         this.shadowUI = new ShadowUI(this);
         this.muteButton = document.querySelector('#mute');
         this.muteButton.addEventListener('click', () => this.toggleMute());
@@ -160,6 +162,7 @@ export class Game {
         this.gear.update();
         this.altar.update();
         this.shadowUI.update();
+        this.strip.update(this);
         this.#dressPage();
         this.stage.render();
         this.latency?.rendered(this.battle);
