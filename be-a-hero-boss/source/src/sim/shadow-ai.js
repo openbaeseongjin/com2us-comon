@@ -1,6 +1,6 @@
 import { deterministicMath as M } from '../../vendor/gamekit/deterministic.js';
 import { UNARMED } from './gear.js';
-import { shadowCanMove, shadowHeavyPattern } from './shadow-combat.js';
+import { SHADOW_ATTACKS, attackSpec, shadowCanMove, shadowHeavyPattern } from './shadow-combat.js';
 import { shadowBlock } from './shadows.js';
 import { offeringFor } from './village-ai.js';
 
@@ -49,7 +49,8 @@ function steer(s, hero, tick, offerings) {
     const dx = hero.x - s.x,
         dy = hero.y - s.y;
     const d = M.hypot(dx, dy);
-    if (d > 65) {
+    const reach = s.radius + hero.radius + 20;
+    if (d > reach) {
         value.moveX = dx / d;
         value.moveY = dy / d;
     }
@@ -63,10 +64,10 @@ function steer(s, hero, tick, offerings) {
     ) {
         return value;
     }
-    const piercing = offerings?.special === 'spear';
-    if (!s.rushCooldownMs && d < (piercing ? 290 : 205) && shadowHeavyPattern(s, hero) === 'rush') {
+    const rush = attackSpec({ pattern: 'rush', variantId: offerings?.special === 'spear' ? 4 : 0 }, SHADOW_ATTACKS);
+    if (!s.rushCooldownMs && d < rush.range && shadowHeavyPattern(s, hero) === 'rush') {
         value.heavyPressed = true;
-    } else if (d <= 65) {
+    } else if (d <= reach) {
         if (hero.attack?.heavy && !s.dodgeCooldownMs && d) {
             value.dodge = true;
             value.moveX = -dy / d;

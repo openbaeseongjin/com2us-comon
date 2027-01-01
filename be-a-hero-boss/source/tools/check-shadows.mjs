@@ -177,7 +177,7 @@ function checkReturns() {
         const battle = nearAndFar.match.slots[0].actor.battle;
         for (const [id, gap] of [
             ['c', 86],
-            ['d', 180],
+            ['d', 400],
         ]) {
             Object.assign(
                 battle.shadows.find((s) => s.id === id),

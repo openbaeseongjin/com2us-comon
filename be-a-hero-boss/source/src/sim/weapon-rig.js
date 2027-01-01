@@ -127,7 +127,7 @@ function dimensions(w, short) {
 // Enemy cleaves use the committed telegraph to drive the same arm.
 function cleaveTarget(row, remainingMs) {
     const h = row.actor,
-        large = row.kind === 'boss';
+        large = row.kind === 'boss' || row.kind === 'shadow';
     const f = M.max(0, 1 - (h.timerMs + remainingMs) / h.durationMs);
     // Shadows act on the release tick. Include that first sweep so the arc
     // reaches the starting direction again before the shadow recovers.
@@ -153,9 +153,9 @@ function cleaveTarget(row, remainingMs) {
     };
 }
 function profile(row) {
-    return row.kind === 'boss'
+    return row.kind === 'boss' || row.kind === 'shadow'
         ? 5
-        : row.kind === 'challenger' || row.kind === 'shadow'
+        : row.kind === 'challenger'
           ? 6
           : row.actor.weapon === UNARMED
             ? RIGHT_FIST

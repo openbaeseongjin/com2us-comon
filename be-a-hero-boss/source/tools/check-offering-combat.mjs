@@ -56,7 +56,7 @@ for (const shadow of [false, true]) {
         }
         assert.equal(b.hitsTaken, 1, 'spin must also cover the rear once');
     });
-    trial(shadow, { special: 'spear' }, 'rush', 180, (b, a, tick, physics) => {
+    trial(shadow, { special: 'spear' }, 'rush', shadow ? 400 : 180, (b, a, tick, physics) => {
         assert.equal(a.variantId, 4);
         while (a.state === 'windup') {
             tick();
@@ -77,7 +77,7 @@ for (const shadow of [false, true]) {
     });
     for (const jump of [false, true]) {
         trial(shadow, { heavy: 'hammer' }, 'smash', 86, (b, a, tick) => {
-            b.hero.x = a.targetX + (shadow ? 120 : BOSS_ATTACKS.smash.radius + 30);
+            b.hero.x = a.targetX + BOSS_ATTACKS.smash.radius + 30;
             assert.equal(a.variantId, 3);
             let warned = false,
                 cleared = false;
@@ -92,11 +92,11 @@ for (const shadow of [false, true]) {
             }
             assert.ok(warned);
             assert.equal(cleared, jump);
-            assert.equal(b.hero.hp, jump ? 100 : shadow ? 94 : 88);
+            assert.equal(b.hero.hp, jump ? 100 : 88);
         });
     }
     for (const front of [false, true]) {
-        trial(shadow, { special: 'sword' }, shadow ? 'rush' : 'cleave', shadow ? 180 : 60, (b, a, tick) => {
+        trial(shadow, { special: 'sword' }, shadow ? 'rush' : 'cleave', shadow ? 400 : 60, (b, a, tick) => {
             assert.equal(a.shieldMs, 2000);
             b.hero.y = a.y + (front ? 1 : -1) * (a.radius + b.hero.radius + 8);
             tick({ attackPressed: true, aimX: a.x, aimY: a.y });
