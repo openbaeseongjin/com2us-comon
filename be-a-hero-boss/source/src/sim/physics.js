@@ -205,13 +205,27 @@ function streamTerrain(world, seed, saved) {
             if (kind !== 'hero') {
                 continue;
             }
-            const cell = 4 * GRID_STEP,
-                x = M.round((actor.x - ARENA.x) / cell) * cell + ARENA.x,
-                y = M.round((actor.y - ARENA.y) / cell) * cell + ARENA.y;
-            const key = 'surface/' + x + '/' + y;
-            keep.add(key);
-            if (!handles.has(key)) {
-                handles.set(key, world.createCollider(floor(x, y)).handle);
+            const cell = cols * GRID_STEP;
+            // An adjacent player must not create a second contact on the same terrain.
+            // Give the active tiles a guard band of 6m around each moving body.
+            for (
+                let i = M.floor((actor.x - ARENA.x - 240) / cell);
+                i <= M.floor((actor.x - ARENA.x + 240) / cell);
+                i++
+            ) {
+                for (
+                    let j = M.floor((actor.y - ARENA.y - 240) / cell);
+                    j <= M.floor((actor.y - ARENA.y + 240) / cell);
+                    j++
+                ) {
+                    const x = (i + 0.5) * cell + ARENA.x,
+                        y = (j + 0.5) * cell + ARENA.y;
+                    const key = 'surface/' + x + '/' + y;
+                    keep.add(key);
+                    if (!handles.has(key)) {
+                        handles.set(key, world.createCollider(floor(x, y)).handle);
+                    }
+                }
             }
             for (const o of nearbyObstacles(actor.x, actor.y, 480, seed)) {
                 keep.add(o.id);

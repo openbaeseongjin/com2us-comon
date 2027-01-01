@@ -12,6 +12,8 @@ import {
     groundHeight,
     roadX,
 } from '../src/sim/world-map.js';
+import { planJourney } from '../src/sim/overworld/journey.js';
+import { generate } from '../src/sim/overworld/terrain.js';
 import { N, R, STEP } from '../src/sim/overworld/terrain.js';
 import { distance, waypoint } from '../src/sim/field-route.js';
 
@@ -23,6 +25,13 @@ function describe(seed) {
     const { terrain, spawns, spawnById, obstacles } = fieldLayout(seed);
     const gate = villageGate(seed),
         castle = castleGate(seed);
+    // Reconstruct the view exactly as the local worker's terrain-ready event does.
+    const { H, wet, flow } = terrain;
+    const frame = generate(seed, structuredClone({ H, wet, flow }));
+    const view = planJourney(frame, true);
+    assert.ok(Math.abs(view.castle.y - terrain.journey.castle.y) < 0.001, 'view and simulation disagree on the summit');
+    assert.ok(Math.abs(view.castle.y - groundHeight(castle.x, castle.y, seed)) < 0.001, 'the gate must meet the road');
+    assert.deepEqual(frame.H, H, 'display must never reshape an already generated grid');
     assert.equal(terrain.H.length, N * N);
     assert.ok(terrain.H.every(Number.isFinite));
     assert.ok(distance(gate, castle) > 900 * px);
@@ -74,7 +83,7 @@ function describe(seed) {
     return { spawns, castle, gate, obstacles, heights: terrain.H };
 }
 const baseline = describe(1);
-for (const seed of [0, 451]) {
+for (const seed of [0, 451, 4721]) {
     const current = describe(seed);
     assert.notDeepEqual(current.spawns, baseline.spawns);
     assert.notDeepEqual(current.obstacles, baseline.obstacles);
