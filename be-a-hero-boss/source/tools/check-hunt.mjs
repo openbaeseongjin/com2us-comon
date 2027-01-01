@@ -218,7 +218,7 @@ console.log('Hunt: 18 weapon/species duels, parry, dodge, jump, power, loot prio
     const { gate, terrain } = fieldLayout(seed);
     const { yaw } = terrain.journey;
     const forward = { moveX: Math.sin(yaw), moveY: -Math.cos(yaw) };
-    function jump(ticks, direction = forward, cancel = false) {
+    function jump(ticks, direction = forward, { cancel = false, steer = 0 } = {}) {
         const hunt = createHunt(seed);
         hunt.monsters = [];
         const p = actor('A', gate, UNARMED);
@@ -246,9 +246,29 @@ console.log('Hunt: 18 weapon/species duels, parry, dodge, jump, power, loot prio
                 loadHunt(replica.hunt, saveHunt(hunt));
             }
             peak = Math.max(peak, h.z + groundHeight(h.x, h.y, seed) - groundHeight(x, y, seed));
-            step(ticks <= 3 ? direction : {});
+            // Use the same movement samples as a player or AI. Turn only after the apex.
+            const turning = steer && h.moveTimeMs >= 1500;
+            const input = turning
+                ? { moveX: -forward.moveY * steer, moveY: forward.moveX * steer }
+                : ticks <= 3
+                  ? direction
+                  : {};
+            step(input);
+            if (turning && h.air) {
+                const speed = Math.hypot(h.vx, h.vy) / SCALE;
+                if (direction.moveX || direction.moveY) {
+                    assert.ok(Math.abs(speed - 100) < 0.01, 'turning preserves launch speed');
+                } else {
+                    assert.ok(speed > 0 && speed <= 12.001, 'vertical takeoff allows limited drift');
+                    if (h.moveTimeMs === 1500 + STEP_MS) {
+                        assert.ok(speed < 3, 'drift builds gradually');
+                    } else if (h.moveTimeMs >= 1900) {
+                        assert.ok(speed >= 11.99, 'full drift after 400 ms');
+                    }
+                }
+            }
             if (replica) {
-                replica.p.input = {};
+                replica.p.input = { ...input };
                 stepHunt(replica.hunt, [replica.p], tick, () => {});
                 assert.deepEqual(replica.p.battle.hero, h);
             }
@@ -259,7 +279,8 @@ console.log('Hunt: 18 weapon/species duels, parry, dodge, jump, power, loot prio
         disposeHunt(hunt);
         assert.ok(!h.air && !h.leapPower && !h.leapMs && h.z === 0);
         assert.deepEqual(events, cancel || ticks <= 3 ? [] : ['leap', 'leapLand']);
-        return { distance: distance(), peak };
+        const lateral = ((h.y - y) * forward.moveX - (h.x - x) * forward.moveY) / SCALE;
+        return { distance: distance(), peak, lateral };
     }
     const downhill = jump(60);
     assert.ok(downhill.distance > 300 && downhill.distance < 350);
@@ -273,7 +294,14 @@ console.log('Hunt: 18 weapon/species duels, parry, dodge, jump, power, loot prio
         assert.ok(Math.abs(full - 300) < 0.5 && Math.abs(distances[3].peak - 150) < 0.1);
         assert.equal(extra, full);
         assert.ok(jump(60, {}).distance < 0.01);
-        assert.ok(jump(60, {}, true).peak === 0);
+        assert.ok(jump(60, {}, { cancel: true }).peak === 0);
+        const left = jump(60, forward, { steer: -1 }).lateral;
+        const right = jump(60, forward, { steer: 1 }).lateral;
+        const drift = jump(60, {}, { steer: 1 }).lateral;
+        console.log('Steering from apex (m)', { left, right, drift });
+        assert.ok(Math.abs(distances[3].lateral) < 0.1, 'no input preserves heading');
+        assert.ok(right > 55 && right < 85 && Math.abs(left + right) < 2, 'mirrored steering');
+        assert.ok(drift > 5 && drift <= 18, 'vertical drift cannot match a directional launch');
     } finally {
         terrain.ground = ground;
     }

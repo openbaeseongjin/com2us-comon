@@ -46,6 +46,8 @@ function race() {
     const weapons = new Map(rivals.map((id) => [id, new Set()]));
     const shadowGear = new Map(rivals.map((id) => [id, new Set()]));
     const attempts = [];
+    const fullLeaps = new Set();
+    const returns = new Set();
     const opening = new Map(rivals.map((id) => [id, { entry: 0, hit: 0, pickup: 0, forge: 0 }]));
     let beforeGate, entry, recent, previous;
     while (!game.ended && game.tick < 21600) {
@@ -63,6 +65,14 @@ function race() {
         for (const event of events) {
             const first = opening.get(event.id);
             if (first) {
+                if (event.type === 'leap') {
+                    if (event.power === 1) {
+                        fullLeaps.add(event.id);
+                    }
+                    if (first.pickup && !first.forge) {
+                        returns.add(event.id);
+                    }
+                }
                 if (event.type === 'world-enter') {
                     first.entry ||= game.tick;
                 } else if (event.type === 'hunt-hit') {
@@ -128,6 +138,8 @@ function race() {
     console.log('Competition: opening (ticks)', Object.fromEntries(opening));
     console.log('Competition: challenges', attempts);
     assert.ok(game.ended, 'No AI winner after eighteen minutes');
+    assert.ok(returns.size > 0, 'hunters use leaps to bank their materials');
+    assert.ok(fullLeaps.has(attempts[0][1]), 'the first challenger uses a full charge for long travel');
     // Real inputs, no granted gear: all three rivals sharing the village exit must
     // get through, damage a monster, collect material and forge independently.
     for (const [id, first] of opening) {

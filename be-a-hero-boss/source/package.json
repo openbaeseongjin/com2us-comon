@@ -1,6 +1,6 @@
 {
     "name": "bearo-html",
-    "version": "0.20.2",
+    "version": "0.20.3",
     "private": true,
     "type": "module",
     "description": "BE A HERO in the browser: village, boss fight, opening and ending",

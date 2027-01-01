@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { createSessionHost } from '../src/session/inputs.js';
+import { createSessionHost, defaultDecisions } from '../src/session/inputs.js';
 import { soloSeats } from '../src/session/roster.js';
 import { EXITS } from '../src/sim/village.js';
 import { shouldReturn } from '../src/sim/village-ai.js';
@@ -8,6 +8,48 @@ import { castleGate, GATE_WAIT_MS, villageGate, atCastle } from '../src/sim/worl
 import { STEP_MS } from '../src/sim/frame.js';
 
 const seats = soloSeats('player');
+// Re-submit the AI's actual inputs through local seats. Include the windup,
+// takeoff and landing in the comparison, with the same two-tick input delay.
+function compareLeaps() {
+    const options = { matchId: 'leap-parity', mapSeed: 4721, inputDelayTicks: 2 };
+    const ai = createSessionHost({
+        ...options,
+        seats,
+        decide(tick, seat, read, state) {
+            const action = defaultDecisions(tick, seat, read, state);
+            if (action) {
+                assert.ok(local.send('local', seats[seat].id, action));
+            }
+            return action;
+        },
+    });
+    const local = createSessionHost({ ...options, seats: seats.map((s) => ({ ...s, source: 'local' })) });
+    const launches = new Set(),
+        landed = new Set();
+    try {
+        for (let i = 0; i < 155; i++) {
+            ai.step();
+            local.step();
+            const result = local.snapshot(seats[0].id).snapshot;
+            assert.deepEqual(result.content.world.players, ai.snapshot(seats[0].id).snapshot.content.world.players);
+            for (const event of result.events) {
+                if (event.type === 'leap') {
+                    assert.ok(event.power > 0 && event.power < 1);
+                    launches.add(event.id);
+                }
+                if (event.type === 'leapLand') {
+                    landed.add(event.id);
+                }
+            }
+        }
+        assert.deepEqual(launches, new Set(seats.slice(1).map((s) => s.id)));
+        assert.deepEqual(landed, launches);
+    } finally {
+        ai.close();
+        local.close();
+    }
+}
+compareLeaps();
 const game = createSessionHost({ matchId: 'smith-roundtrip', seats });
 const snapshot = (i) => game.snapshot(seats[i].id).snapshot;
 function arrival(state, seat, bag, hp = 100) {
