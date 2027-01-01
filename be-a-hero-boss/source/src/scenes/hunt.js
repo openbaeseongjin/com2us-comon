@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { OVERWORLD } from '../view/looks.js';
 import { approach, placeInto, place } from '../view/space.js';
 import { VillagePeers } from '../view/village-peers.js';
+import { LeapWind } from '../view/leap-wind.js';
 import { getHuntTerrain } from '../view/hunt-terrain.js';
 import { createHuntCreatures } from '../view/hunt-creatures.js';
 import { STEP_MS } from '../sim/frame.js';
@@ -44,6 +45,7 @@ export class HuntScene {
     #elapsed = 0;
     #grade = 0;
     #flight = 0;
+    #wind;
     #arc = null;
     #since = 0;
     #sample = -1;
@@ -61,6 +63,7 @@ export class HuntScene {
     constructor(stage, battleScene) {
         this.stage = stage;
         this.cameraRig = battleScene;
+        this.#wind = new LeapWind(this.#group, stage.signal);
         this.#peers = new VillagePeers(stage, this.#group);
         this.#labels.className = 'texts';
         this.#labels.setAttribute('aria-hidden', 'true');
@@ -84,6 +87,7 @@ export class HuntScene {
         this.#elapsed = 0;
         this.#grade = 0;
         this.#flight = 0;
+        this.#wind.reset();
         this.#arc = null;
         this.#since = 0;
         this.#sample = -1;
@@ -118,6 +122,7 @@ export class HuntScene {
             return;
         }
         this.#group.visible = false;
+        this.stage.setLens(this.stage.camera.aspect < 1 ? 70 : 56);
         this.stage.setVisible('villageProps', false);
         this.#labels.remove();
         this.#labels.replaceChildren();
@@ -318,7 +323,7 @@ export class HuntScene {
             dx = -Math.sin(this.cameraRig.yaw) * span,
             dz = Math.cos(this.cameraRig.yaw) * span;
         at.y += lift;
-        const eye = at.y + 1.62;
+        const eye = at.y + 1.62 + this.#wind.lens(this.stage, hero, elapsed);
         let rise = distance * Math.sin(pitch);
         for (let n = 1; n <= 14; n++) {
             const t = n / 14,
@@ -330,6 +335,7 @@ export class HuntScene {
         this.#field.avoidCamera(at, cam.position);
         cam.lookAt(at.x, eye, at.z);
         cam.updateMatrixWorld();
+        this.#wind.draw(cam);
 
         this.#field.update(hero, this.#elapsed, this.stage.camera);
         this.stage.lights.aimShadow(placeInto(this.#dot, hero.x, hero.y, hero.ground));
