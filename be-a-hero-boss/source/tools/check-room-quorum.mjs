@@ -121,6 +121,26 @@ class Network {
 }
 const four = new Network(4);
 try {
+    // Three workers finish terrain generation first. Their majority cannot
+    // start the game or time out the fourth before its first checkpoint.
+    const buffered = [];
+    for (; four.now < 25000; four.now += STEP_MS) {
+        const due = four.packets;
+        four.packets = [];
+        for (const { from, to, bytes } of due) {
+            if (to === 'D') {
+                buffered.push({ from, to, bytes });
+            } else {
+                four.peers.get(to).sync.receive(from, bytes);
+            }
+        }
+        for (const id of ['A', 'B', 'C']) {
+            four.peers.get(id).sync.advance(four.now, []);
+            assert.equal(four.status(id).tick, 0);
+        }
+    }
+    assert.deepEqual(four.failures, []);
+    four.packets.unshift(...buffered);
     await four.pump(100);
     const before = four.humans.map((id) => four.status(id).confirmedTick);
     const tickBefore = four.humans.map((id) => four.status(id).tick);

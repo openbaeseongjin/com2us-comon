@@ -1,3 +1,4 @@
+import { atCastleGate, atField } from './fixtures/castle.mjs';
 import assert from 'node:assert/strict';
 import { createMatch } from '../src/sim/match.js';
 import { ARENA } from '../src/sim/core.js';
@@ -27,7 +28,8 @@ function start() {
     Object.assign(hero.gear.worn, { head: 'helm', feet: 'boots', charm: 'ring' });
     hero.weapon = 0;
     game.load(setup);
-    step({ a: { type: 'challenge' } });
+    atCastleGate(game, ['a']);
+    step();
     game.host('a', {
         type: 'arrange',
         boss: { x: 560, y: 380, state: 'recovery', timerMs: 200000, durationMs: 200000 },
@@ -120,9 +122,7 @@ function fieldCases(before) {
     b.gear.levels.sword = 0;
     c.gear.levels.sword = 3;
     game.load(equipped);
-    for (let i = 0; i < 16; i++) {
-        step({ b: { type: 'move', x: 0, y: i < 10 ? 1 : 0 } });
-    }
+    atField(game, ['b']);
     assert.equal(player('b').place, 'field');
     assert.equal(player('b').battle.hero.power, 0);
     const death = game.save();

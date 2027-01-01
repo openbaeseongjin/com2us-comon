@@ -1,3 +1,4 @@
+import { atCastleGate } from './fixtures/castle.mjs';
 import assert from 'node:assert/strict';
 import { createBattle, equip, stepBattle } from '../src/sim/core.js';
 import { createPhysics } from '../src/sim/physics.js';
@@ -154,7 +155,8 @@ function advance(...actions) {
 }
 try {
     advance({ type: 'world', intent: 'equip', item: 'greatsword', level: 0 });
-    host({ type: 'start' });
+    atCastleGate(game, ['a']);
+    advance();
     advance({ type: 'input', value: { ...heavy, heavyHeld: true } });
     advance();
     assert.ok(view.hero.charging);
@@ -175,7 +177,8 @@ try {
     advance({ type: 'world', intent: 'equip', item: 'spear', level: 0 });
     assert.equal(view.hero.weapon, 1);
     host({ type: 'leave' });
-    host({ type: 'start' });
+    atCastleGate(game, ['a']);
+    advance();
     assert.equal(view.hero.weapon, 1);
 } finally {
     game.close();

@@ -1,3 +1,5 @@
+import { atCastleGate } from './fixtures/castle.mjs';
+import { fieldToVillage } from '../src/sim/world-map.js';
 import assert from 'node:assert/strict';
 import { BattleScene } from '../src/scenes/battle.js';
 import { createMatch } from '../src/sim/match.js';
@@ -27,7 +29,7 @@ try {
         const stick = input(0.3, -0.4).value;
         near(Math.hypot(stick.moveX, stick.moveY), 0.5);
     }
-    // Walk diagonally, release one direction, and enter the ruins.
+    // Walk diagonally, release one direction, and enter the field.
     const start = view().walk;
     walk(1, 1);
     const diagonal = view().walk;
@@ -36,16 +38,17 @@ try {
     near(diagonal.x - start.x, diagonal.y - start.y);
     near(straight.x, diagonal.x);
     near(Math.hypot(diagonal.x - start.x, diagonal.y - start.y), straight.y - diagonal.y);
-    const village = game.save();
-    for (let i = 0; i < 6; i++) {
-        walk(0, 1);
+    for (let i = 0; i < 60 && view().content.world.players[0].place === 'village'; i++) {
+        walk(0, -1);
     }
-    for (let i = 0; i < 6; i++) {
-        walk(0, 0);
-    }
+    const arrival = view().content.world.players[0];
+    assert.equal(arrival.place, 'field');
+    near(fieldToVillage(arrival.battle.hero, view().content.world.hunt.seed).x, straight.x);
+    frame({ type: 'input', value: { moveY: -1 } });
+    assert.ok(view().content.world.players[0].battle.hero.y < arrival.battle.hero.y);
     const field = game.save();
-    game.load(village);
-    frame({ type: 'challenge' });
+    atCastleGate(game, ['a']);
+    frame();
     const castle = game.save();
     scene.yaw = Math.PI / 4;
     for (const checkpoint of [field, castle]) {

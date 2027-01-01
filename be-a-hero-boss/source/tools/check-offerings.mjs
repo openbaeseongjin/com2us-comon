@@ -1,3 +1,4 @@
+import { atCastleGate, atField } from './fixtures/castle.mjs';
 import assert from 'node:assert/strict';
 import { createSessionHost } from '../src/session/inputs.js';
 import { UNARMED } from '../src/sim/gear.js';
@@ -5,7 +6,6 @@ import { UNARMED } from '../src/sim/gear.js';
 const ids = ['a', 'b', 'c', 'd'];
 const blank = { normal: null, heavy: null, special: null };
 const offer = (item, level = 0) => ({ type: 'world', intent: 'offer', item, level });
-const challenge = { type: 'challenge' };
 const move = (x, y) => ({ type: 'move', x, y });
 const create = (source, decide) =>
     createSessionHost({
@@ -62,17 +62,15 @@ try {
     step({ a: offer('sword', 2) });
     assert.deepEqual(world().offerings, blank, 'village spawn is not an altar');
     assert.equal(player('a').gear.levels.sword, 2);
-    walk(['d'], 10, 0, 1);
-    walk(['d'], 6, 0, 0);
+    atField(game, ['d']);
     assert.equal(player('d').place, 'field');
     step({ d: offer('spear') });
     assert.deepEqual(world().offerings, blank);
     assert.equal(player('d').gear.levels.spear, 0);
     game.load(initial);
 
-    walk(ids, 16, 0, -1);
-    walk(ids, 29, 1, 0);
-    walk(ids, 7, 0, -1);
+    walk(ids, 31, 0, -1);
+    walk(ids, 10, 1, 0);
     walk(ids, 1, 0, 0);
     for (const id of ids) {
         assert.equal(view(id).walk.nearby, 'altar');
@@ -107,9 +105,10 @@ try {
     step({ a: offer('sword', 2) });
     assert.equal(world().offerings.special, 'spear');
     assert.equal(player('a').gear.levels.sword, 2, 'occupied special slot cannot consume another item');
+    atCastleGate(ready, ['d']);
     game.load(ready);
     const tape = [
-        { d: challenge },
+        {},
         { d: offer('spear') },
         { c: offer('axe', 1), b: offer('greatsword') },
         { a: offer('hammer') },
@@ -220,7 +219,8 @@ try {
     );
 
     game.control('d', { type: 'leave' });
-    step({ a: challenge });
+    atCastleGate(game, ['a']);
+    step({});
     assert.deepEqual(view().battle.offerings, full, 'the donor must face the same attacks');
     game.control('a', {
         type: 'arrange',
@@ -241,14 +241,12 @@ try {
     step({ a: { type: 'respawn' } });
     assert.equal(view().lifeId, 2);
     assert.deepEqual(world().offerings, full);
-    step({ a: challenge });
+    atCastleGate(game, ['a']);
+    step({});
     assert.deepEqual(view().battle.offerings, full);
 
     game.load(after);
-    walk(['a'], 7, 0, 1);
-    walk(['a'], 40, -1, 0);
-    walk(['a'], 12, 0, -1);
-    walk(['a'], 16, -1, 0);
+    walk(['a'], 20, -1, 0);
     walk(['a'], 1, 0, 0);
     assert.equal(view().walk.nearby, 'smith');
     step({ a: { type: 'world', intent: 'forge', item: 'sword', level: -1 } });

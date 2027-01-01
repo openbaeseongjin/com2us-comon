@@ -66,6 +66,7 @@ export class WeaponMotion {
     #position = V();
     #rotation = Q();
     #weapon = -1;
+    #slopeLean = 0;
     #elbows = [V(), V()];
     #support = V();
     apply(rig, h, dt, applyLean) {
@@ -75,6 +76,7 @@ export class WeaponMotion {
         const airStrike = weight > 0 && [2, 3, 4, 6].includes(h.air);
         if (!Number.isInteger(w) || h.reaction || h.dodgeMs > 0 || (h.air && !airStrike) || h.landingMs > 0) {
             this.#weapon = -1;
+            this.#slopeLean = 0;
             applyLean?.();
             return;
         }
@@ -91,6 +93,12 @@ export class WeaponMotion {
             basis(tmp.fromArray(pose.torsoX), other.fromArray(pose.torsoY), torso);
             j.torso.quaternion.slerp(torso, pose.influence * 0.9);
             j.head.quaternion.slerp(local.copy(torso).invert(), pose.influence * 0.54);
+        }
+        const dip = w === UNARMED && h.attack ? (h.guardDrop ?? 0) : 0;
+        this.#slopeLean += (dip - this.#slopeLean) * (1 - Math.exp(-dt * 43));
+        if (this.#slopeLean > 0.001) {
+            j.torso.rotateX(-this.#slopeLean * 1.42);
+            j.head.rotateX(this.#slopeLean * 0.53);
         }
         applyLean?.();
         // The body can turn independently from the target aim direction. Undo its

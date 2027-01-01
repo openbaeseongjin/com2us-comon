@@ -1,3 +1,4 @@
+import { atCastleGate } from './fixtures/castle.mjs';
 import assert from 'node:assert/strict';
 import { BOSS_ATTACKS } from '../src/sim/core.js';
 import { createHash } from 'node:crypto';
@@ -19,9 +20,6 @@ const trace = (tick, i) => {
     if (i !== 0) {
         return { type: 'move', x: i === 1 ? 1 : 0, y: i === 2 ? -1 : 0 };
     }
-    if (tick === 0 || tick === 7) {
-        return { type: 'challenge' };
-    }
     if (tick === 6) {
         return { type: 'respawn' };
     }
@@ -34,6 +32,9 @@ function simulate(seats) {
     const view = (id) => match.snapshot(id).snapshot;
     try {
         for (let tick = 0; tick < 20 && !match.ended; tick++) {
+            if (tick === 0 || tick === 7) {
+                atCastleGate(match, [a]);
+            }
             // Same physical fixtures on all paths: one lethal cleave and one kill.
             if (tick === 1 || tick === 8) {
                 match.control(a, {
@@ -87,7 +88,7 @@ function simulate(seats) {
                         seq: 99,
                         generation: 0,
                         lifeId: 1,
-                        action: { type: 'challenge' },
+                        action: { type: 'input', value: { attackPressed: true } },
                     }),
                     false,
                 );
@@ -96,7 +97,7 @@ function simulate(seats) {
         }
         assert.ok(match.ended);
         assert.deepEqual(view(a).winner, { playerId: a, lifeId: 2, tick: match.tick });
-        assert.equal(match.send(seats[1].source, b, { type: 'challenge' }), false);
+        assert.equal(match.send(seats[1].source, b, { type: 'move', x: 1, y: 0 }), false);
         match.step();
         assert.equal(history.at(-1), sum(ids.map(view)));
         return history;
@@ -106,9 +107,10 @@ function simulate(seats) {
 }
 const expected = simulate(local);
 function simultaneous(seats) {
-    const action = { type: 'challenge' };
+    const action = { type: 'input', value: { moveX: 0, moveY: 0 } };
     const game = createSessionHost({ matchId: online.matchId, seats, decide: () => action });
     try {
+        atCastleGate(game, ids);
         for (const { source, id } of [...seats].reverse()) {
             if (source !== 'ai') {
                 assert.ok(game.send(source, id, action));
@@ -138,6 +140,7 @@ const host = createSessionHost({ ...online, decide: () => null });
 try {
     const packet = { matchId: online.matchId, lifeId: 1, generation: 0, seq: 1, action: { type: 'move', x: 1, y: 0 } };
     for (const action of [
+        { type: 'challenge' },
         { type: 'clear' },
         { type: 'arrange' },
         { type: 'input', value: { hp: 800 } },
@@ -171,8 +174,7 @@ console.log('Four sources, identical tick hashes, independent death, respawn, ha
 // A death screen must not unlock someone else's active challenge.
 const next = createSessionHost({ ...online });
 try {
-    const command = (id, type) => assert.ok(next.send('remote', id, { type }));
-    command(a, 'challenge');
+    atCastleGate(next, [a]);
     next.step();
     next.control(a, {
         type: 'arrange',
@@ -190,9 +192,9 @@ try {
     });
     next.step();
     assert.equal(next.snapshot(a).snapshot.state, 'dead');
-    command(b, 'challenge');
+    atCastleGate(next, [b]);
     next.step();
-    command(ids[2], 'challenge');
+    atCastleGate(next, [ids[2]]);
     next.step();
     assert.equal(next.summary().challenge.playerId, b);
     assert.equal(next.snapshot(ids[2]).snapshot.state, 'title');

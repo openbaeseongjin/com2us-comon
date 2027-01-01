@@ -1,3 +1,6 @@
+import { atCastleGate, atField } from './fixtures/castle.mjs';
+import { profiles } from '../vendor/gamekit/rollback.js';
+import { createReplicaWorld } from '../src/session/replica.js';
 import assert from 'node:assert/strict';
 import { createValueCodec, hashBytes } from '../vendor/gamekit/deterministic.js';
 import { createMatch } from '../src/sim/match.js';
@@ -51,7 +54,8 @@ try {
     player.weapon = 0;
     game.load(initial);
     game.stepInputs(frame([{ type: 'world', intent: 'equip', item: 'axe', level: 0 }]));
-    game.stepInputs(frame([{ type: 'challenge' }]));
+    atCastleGate(game, ['a']);
+    game.stepInputs(frame([]));
     battle(game);
     game.stepInputs(frame([input({ attackPressed: true, aimBoss: true })]));
     game.stepInputs(frame([input({ attackPressed: true, aimBoss: true })]));
@@ -108,7 +112,8 @@ try {
 
     game.load(initial);
     game.stepInputs(frame([{ type: 'world', intent: 'equip', item: 'axe', level: 0 }]));
-    game.stepInputs(frame([{ type: 'challenge' }]));
+    atCastleGate(game, ['a']);
+    game.stepInputs(frame([]));
     battle(game, 1);
     const beforeWin = game.save();
     const attack = frame([input({ aimBoss: true, attackPressed: true })]);
@@ -138,4 +143,38 @@ try {
 } finally {
     game.close();
     replica.close();
+}
+
+// Exercise four disjoint physics neighbourhoods. The rollback adapter retains
+// one encoded checkpoint per tick, including all solver and membership data.
+const field = createReplicaWorld({ id: ids[0], ids, matchId, mapSeed });
+try {
+    const start = field.save();
+    atField(start, ids);
+    const { players, hunt } = start.match.content.world;
+    const locations = [];
+    for (const p of players) {
+        const site = hunt.monsters.find((m) => locations.every((s) => Math.hypot(s.x - m.x, s.y - m.y) > 1200));
+        assert.ok(site, 'expected separate hunting areas');
+        locations.push(site);
+        p.region = site.region;
+        Object.assign(p.battle.hero, { x: site.x, y: site.y + 80 });
+    }
+    field.load(start);
+    field.step(new Map(), 1);
+    const transport = createValueCodec();
+    const bytes = transport.encode(field.save()).slice();
+    const { maxSnapshotBytes, maxHistoryBytes, stateHistorySize } = profiles.action;
+    assert.ok(bytes.length <= maxSnapshotBytes);
+    assert.ok(bytes.length * stateHistorySize <= maxHistoryBytes, 'field exceeds rollback history budget');
+    field.step(new Map(), 2);
+    const expected = field.hash();
+    const restored = transport.decode(bytes);
+    assert.ok(field.validate(restored));
+    field.load(restored);
+    field.step(new Map(), 2);
+    assert.equal(field.hash(), expected);
+    console.log('Four separated hunters:', bytes.length, 'bytes per checkpoint;', stateHistorySize, 'retained.');
+} finally {
+    field.close();
 }

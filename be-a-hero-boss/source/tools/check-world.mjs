@@ -3,12 +3,21 @@ import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import * as THREE from 'three';
 import { VillagePeers } from '../src/view/village-peers.js';
-import { EXITS } from '../src/sim/village.js';
+import { isolatedObstacle } from './fixtures/obstacle.mjs';
 import { createMatch } from '../src/sim/match.js';
 import { createSessionHost, defaultDecisions } from '../src/session/inputs.js';
 import { soloSeats } from '../src/session/roster.js';
-import { GATES, fieldLayout, clampField, hasLine } from '../src/sim/world-map.js';
-import { toward, waypoint } from '../src/sim/field-route.js';
+import {
+    villageToField,
+    villageGate,
+    castleGate,
+    regionAt,
+    fieldLayout,
+    clampField,
+    hasLine,
+} from '../src/sim/world-map.js';
+import { atCastleGate } from './fixtures/castle.mjs';
+import { castleStep, villageStep } from '../src/sim/field-route.js';
 const ids = ['a', 'b', 'c', 'd'];
 const match = createMatch({ matchId: 'world-walk', ids });
 const frame = (actions) => match.stepInputs(new Map(Object.entries(actions).map(([id, value]) => [id, [value]])));
@@ -17,84 +26,97 @@ const me = () => view().players[0];
 const act = (intent, params = {}) => ({ type: 'world', intent, ...params });
 const gate = act('enter', { region: 'forest' });
 const go = (x, y) => ({ type: 'move', x, y });
-function checkNorthGate() {
+const input = (moveX, moveY) => ({ type: 'input', value: { moveX, moveY } });
+function checkCastleGate() {
     const game = createMatch({ matchId: 'draw', ids });
-    const walk = (n, x, y) => {
-        for (let i = 0; i < n; i++) {
-            game.stepInputs(new Map(['a', 'b'].map((id) => [id, [go(x, y)]])));
-        }
-    };
-    try {
-        walk(10, 1, 0);
-        walk(40, 0, -1);
-        walk(10, -1, 0);
-        walk(5, 0, 0);
-        assert.equal(game.summary().challenge, null);
-        const before = game.save();
-        const request = { type: 'challenge' };
-        for (const extra of [[], [request, request]]) {
-            game.load(before);
-            game.stepInputs(
-                new Map([
-                    ['a', [go(0, 0), ...extra]],
-                    ['b', [go(0, 0)]],
-                ]),
-            );
-            assert.equal(game.summary().challenge.playerId, 'b');
-            for (const id of ['a', 'b']) {
-                const view = game.snapshot(id).snapshot;
-                assert.equal(view.state, id === 'b' ? 'playing' : 'title');
-                assert.deepEqual(
-                    view.events.filter((event) => event.id === id),
-                    [{ type: id === 'b' ? 'world-boss' : 'world-busy', id }],
-                );
-            }
-        }
-        game.host('b', { type: 'leave' });
-        walk(7, 0, 0);
-        assert.equal(game.summary().challenge, null);
-        walk(1, 1, 0);
-        walk(6, 0, 0);
-        assert.equal(game.summary().challenge.playerId, 'a');
-        game.load(before);
+    const step = (a = input(0, 0), b = input(0, 0)) =>
         game.stepInputs(
             new Map([
-                ['a', [go(0, 0)]],
-                ['b', [go(1, 0)]],
+                ['a', [a]],
+                ['b', [b]],
             ]),
         );
-        game.stepInputs(new Map([['b', [request]]]));
+    try {
+        assert.equal(game.accepts({ type: 'challenge' }), false, 'no direct village challenge');
+        for (const type of ['start', 'confirm']) {
+            game.host('a', { type });
+            assert.equal(game.summary().challenge, null);
+            assert.equal(game.snapshot('a').snapshot.state, 'title');
+        }
+        const village = game.save();
+        for (const flag of ['blockTravel', 'attackPressed', 'dodge', 'jump']) {
+            game.load(village);
+            atCastleGate(game, ['a']);
+            step({ type: 'input', value: { [flag]: true } });
+            assert.equal(game.summary().challenge, null, flag + ' cannot complete a gate request');
+            assert.equal(game.summary().world.players[0].waitMs, 0);
+        }
+        game.load(village);
+        for (let i = 0; i < 12; i++) {
+            game.stepInputs(new Map());
+        }
+        const stale = atCastleGate(game.save(), ['a']);
+        stale.content.world.players[0].lastInput = 0;
+        game.load(stale);
+        game.stepInputs(new Map());
+        assert.equal(game.summary().challenge, null, 'expired inputs cannot complete admission');
+        game.load(village);
+        atCastleGate(game, ['a', 'b'], 0);
+        for (let i = 0; i < 5; i++) {
+            step();
+        }
+        assert.equal(game.summary().challenge, null);
+        const before = game.save();
+        step();
+        const first = game.summary().challenge.playerId;
+        const loser = first === 'a' ? 'b' : 'a';
+        const after = game.save();
+        game.load(before);
+        step();
+        assert.deepEqual(game.save(), after, 'simultaneous gate draw must replay exactly');
+        const others = game.summary().world.players;
+        assert.equal(others.find((p) => p.id === loser).place, 'field');
+        assert.equal(game.snapshot(first).snapshot.state, 'playing');
+        assert.ok(game.snapshot(loser).snapshot.events.some((e) => e.type === 'world-busy' && e.id === loser));
+        // Leaving the field as a shadow must not re-arm a spent gate request.
+        const join = { type: 'shadow', intent: 'join', challengeId: game.summary().challenge.id };
+        game.stepInputs(new Map([[loser, [join]]]));
+        assert.equal(game.summary().world.players.find((p) => p.id === loser).place, 'shadow');
+        game.host(first, { type: 'leave' });
+        for (let i = 0; i < 8; i++) {
+            step();
+        }
+        assert.equal(game.summary().world.players.find((p) => p.id === loser).place, 'field');
+        assert.equal(game.summary().challenge, null, 'returning from a shadow does not request admission');
+        game.load(after);
+        game.host(first, { type: 'leave' });
+        for (let i = 0; i < 7; i++) {
+            step();
+        }
+        assert.equal(game.summary().challenge, null, 'no queued admission');
+        game.stepInputs(new Map([[loser, [input(1, 0)]]]));
+        for (let i = 0; i < 6; i++) {
+            step();
+        }
+        assert.equal(game.summary().challenge.playerId, loser);
+        game.load(before);
+        step(input(0, 0), input(1, 0));
         assert.equal(game.summary().challenge.playerId, 'a');
-        assert.deepEqual(game.snapshot('b').snapshot.events, [{ type: 'world-busy', id: 'b' }]);
+        for (let i = 0; i < 6; i++) {
+            step();
+        }
+        assert.ok(game.snapshot('b').snapshot.events.some((e) => e.type === 'world-busy' && e.id === 'b'));
     } finally {
         game.close();
     }
 }
-checkNorthGate();
-const input = (moveX, moveY) => ({ type: 'input', value: { moveX, moveY } });
+checkCastleGate();
 function walkToGate() {
-    for (let i = 0; i < 16; i++) {
+    for (let i = 0; i < 60 && me().place === 'village'; i++) {
         frame({ a: go(0, -1) });
     }
-    for (let i = 0; i < 37; i++) {
-        frame({ a: go(1, 0) });
-    }
-    assert.equal(match.snapshot('a').snapshot.walk.nearby, 'hunt');
-    for (let i = 0; i < 5; i++) {
-        frame({ a: go(0, 0) });
-    }
-    assert.equal(me().place, 'village');
-    assert.equal(me().waitMs, 250);
-    const partial = match.save();
-    frame({ a: go(1, 0) });
-    assert.equal(me().waitMs, 0);
-    for (let i = 0; i < 5; i++) {
-        frame({ a: go(0, 0) });
-    }
-    assert.equal(me().place, 'village');
-    match.load(partial);
-    frame({ a: go(0, 0) });
     assert.equal(me().place, 'field');
+    assert.equal(match.summary().challenge, null);
     for (let i = 0; i < 10; i++) {
         frame({ a: input(0, 0) });
     }
@@ -114,64 +136,54 @@ try {
         false,
         'no menu travel',
     );
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < 20; i++) {
         frame({ d: go(0, 1) });
     }
-    for (let i = 0; i < 7; i++) {
-        frame({ d: { ...go(0, 0), blockTravel: true } });
-    }
-    assert.equal(view().players[3].place, 'village');
-    for (let i = 0; i < 6; i++) {
-        frame({ d: go(0, 0) });
-    }
-    assert.equal(view().players[3].region, 'ruins');
-    assert.equal(me().place, 'village', 'must reach a real gate');
-    walkToGate();
-    assert.equal(me().region, 'forest');
-    const { seed } = view().hunt;
-    const { walls, spawns } = fieldLayout(seed);
-    assert.equal(view().hunt.monsters.length, spawns.length);
-    // Walk from one exit to the other, no portal or map reload.
-    const destination = { x: GATES[1].x, y: GATES[1].y - 100 };
-    for (let i = 0; i < 360; i++) {
-        const hero = me().battle.hero;
-        if (Math.hypot(hero.x - destination.x, hero.y - destination.y) < 15) {
-            break;
-        }
-        frame({ a: { type: 'input', value: toward(hero, waypoint(hero, destination, seed)) } });
-    }
-    assert.equal(me().region, 'ruins');
-    assert.ok(Math.abs(me().battle.hero.x - destination.x) < 15);
-    for (let i = 0; i < 12; i++) {
-        frame({ a: input(0, 1) });
-    }
-    assert.equal(me().place, 'field');
-    for (let i = 0; i < 5; i++) {
-        frame({ a: input(0, 0) });
-    }
-    assert.equal(me().place, 'field');
-    frame({ a: input(0, 0) });
+    assert.equal(view().players[3].place, 'village', 'old south exit is closed');
     assert.equal(me().place, 'village');
     walkToGate();
-    // The same generated wall is used for collision and vision.
-    const wall = walls.find((w) => w.kind === 'ridge');
-    const from = { x: wall.x - 50, y: wall.y + wall.h / 2 },
-        to = { x: wall.x + wall.w + 50, y: from.y };
+    const { seed } = view().hunt;
+    assert.equal(me().region, regionAt(me().battle.hero.x, me().battle.hero.y, seed));
+    const { spawns } = fieldLayout(seed);
+    // A subpixel round-trip through the physics engine must preserve both ends of the exit.
+    const arrival = match.save();
+    for (const x of [380, 740]) {
+        const field = villageToField({ x, y: 61, angle: Math.PI / 2 }, seed);
+        warp(field.x, field.y);
+        for (let t = 0; t < 4 && me().place === 'field'; t++) {
+            frame({ a: input(Math.cos(field.angle), Math.sin(field.angle)) });
+        }
+        assert.equal(me().place, 'village');
+        const walk = match.snapshot('a').snapshot.walk;
+        assert.ok(Math.abs(walk.x - x) < 0.1);
+        assert.equal(walk.y, 83);
+        match.load(arrival);
+    }
+    assert.equal(view().hunt.monsters.length, spawns.length);
+    for (let i = 0; i < 10 && me().place === 'field'; i++) {
+        frame({ a: { type: 'input', value: villageStep(me().battle.hero, seed) } });
+    }
+    assert.equal(me().place, 'village');
+    walkToGate();
+    // The same generated tree is used for collision and vision.
+    const wall = isolatedObstacle(seed);
+    const from = { x: wall.left - 50, y: wall.y },
+        to = { x: wall.right + 50, y: from.y };
     assert.equal(hasLine(from, to, seed), false);
     warp(from.x, from.y);
     for (let i = 0; i < 10; i++) {
         frame({ a: input(1, 0) });
     }
-    assert.ok(me().battle.hero.x > from.x && me().battle.hero.x < wall.x);
-    for (const x of [...GATES, ...spawns]) {
+    assert.ok(me().battle.hero.x > from.x && me().battle.hero.x < wall.left);
+    for (const x of [villageGate(seed), castleGate(seed), ...spawns]) {
         const body = { ...x, radius: 20 };
         clampField(body, seed);
         assert.equal(body.x, x.x, x.id);
         assert.equal(body.y, x.y, x.id);
     }
-    assert.ok(walls.every((w) => w.kind !== 'seal'));
     // B loses a real boss attempt while A remains in the forest.
-    frame({ b: { type: 'challenge' } });
+    atCastleGate(match, ['b']);
+    frame({});
     match.host('b', {
         type: 'arrange',
         hero: { x: 560, y: 450, hp: 1 },
@@ -209,13 +221,20 @@ try {
         w.players[0].battle.hero.hp = 76;
         w.players[0].bag.fang = 2;
     });
-    warp(GATES[0].x, GATES[0].y);
-    for (let i = 0; i < 6; i++) {
-        frame({ a: input(0, 0) });
+    // Complete the journey from the field entrance without teleporting or granting gear.
+    let arrivalHP;
+    for (let i = 0; i < 9000; i++) {
+        const player = me();
+        if (player.place !== 'field') {
+            break;
+        }
+        arrivalHP = player.battle.hero.hp;
+        frame({ a: { type: 'input', value: castleStep(player, seed) } });
     }
-    frame({ a: { type: 'challenge' } });
+    assert.equal(me().place, 'castle');
     const { hero } = match.snapshot('a').snapshot.battle;
-    assert.equal(hero.hp, 76);
+    assert.ok(arrivalHP > 0 && arrivalHP <= 76);
+    assert.equal(hero.hp, arrivalHP, 'entry preserves any damage taken on the road');
     assert.equal(hero.power, 0, 'death and unspent materials do not grant attack power');
     assert.equal(view().hunt.monsters.length, spawns.length);
 } finally {
@@ -267,28 +286,37 @@ try {
         }
     };
     assert.deepEqual(render(trip.summary().players), [1, 2, 3]);
-    advance(go(0, -1), 16);
-    advance(go(1, 0), 37);
-    advance(go(0, 0), 6);
-    advance(input(0, 0), 69);
-    advance(input(0, 1), 10);
+    advance(go(0, -1), 46);
+    for (let i = 0; i < 100 && trip.summary().world.players[1].place === 'village'; i++) {
+        advance(input(0, 0), 1);
+    }
     const before = trip.save();
     const otherPlayers = () => trip.summary().world.players.slice(1);
-    advance(input(0, -1), 6);
+    for (let i = 0; i < 6 && trip.summary().world.players[0].place === 'field'; i++) {
+        const { players, hunt } = trip.summary().world;
+        advance({ type: 'input', value: villageStep(players[0].battle.hero, hunt.seed) }, 1);
+    }
+    const steps = trip.tick - before.match.tick;
+    const arrived = trip.summary();
+    const event = trip.snapshot('local').snapshot.events.find((e) => e.type === 'world-return');
+    trip.load(before);
+    advance(input(0, -1), steps);
     assert.equal(trip.summary().world.players[0].place, 'field');
     const expected = otherPlayers();
-    trip.load(before);
-    advance(input(0, 0), 6);
-    const arrived = trip.summary();
-    assert.deepEqual(otherPlayers(), expected, 'returning must not move or reset another hunter');
+    assert.deepEqual(arrived.world.players.slice(1), expected, 'returning must not move or reset another hunter');
     assert.equal(expected[0].place, 'field');
     assert.deepEqual(
         arrived.players.map((p) => p.seat),
         [1, 3, 4],
     );
-    const event = trip.snapshot('local').snapshot.events.find((e) => e.type === 'world-return');
-    assert.equal(event.region, 'forest');
-    assert.equal(arrived.players[0].x, EXITS.find((exit) => exit.region === event.region).arrival.x);
+    trip.load(before);
+    for (let t = 0; t < steps; t++) {
+        const { players, hunt } = trip.summary().world;
+        advance({ type: 'input', value: villageStep(players[0].battle.hero, hunt.seed) }, 1);
+    }
+    assert.deepEqual(trip.summary(), arrived, 'replaying return must reproduce the village state');
+    assert.ok(event);
+    assert.ok(Math.abs(arrived.players[0].x - 560) < 1);
     assert.deepEqual(render(arrived.players, true), [2, 3], 'the absent hunter keeps their cloak');
     waitingPeersDepart = true;
     // A faster hunter may already be back at the forge by a fixed tick.
@@ -302,9 +330,18 @@ try {
 }
 const demo = createSessionHost({ matchId: 'solo', seats: soloSeats('local') });
 try {
-    demo.send('local', 'local', { type: 'challenge' });
-    for (let i = 0; i < 390; i++) {
+    atCastleGate(demo, ['local']);
+    for (let i = 0; i < 900; i++) {
         demo.step();
+        if (
+            i % 5 === 0 &&
+            demo
+                .summary()
+                .world.players.slice(1)
+                .some((p) => p.bag.fang + p.bag.shard + p.bag.heart > 0)
+        ) {
+            break;
+        }
     }
     const w = demo.summary().world;
     assert.ok(w.players.slice(1).some((p) => p.bag.fang + p.bag.shard + p.bag.heart > 0));

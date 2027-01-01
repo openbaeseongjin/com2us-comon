@@ -1,3 +1,4 @@
+import { atCastleGate } from './fixtures/castle.mjs';
 import assert from 'node:assert/strict';
 import { createBattle, stepBattle } from '../src/sim/core.js';
 import { STEP_MS } from '../src/sim/frame.js';
@@ -154,7 +155,7 @@ function command(value) {
 }
 const actor = () => game.snapshot('b').snapshot.arena.shadows[0];
 try {
-    assert.ok(game.send('local', 'a', { type: 'challenge' }));
+    atCastleGate(game, ['a']);
     game.step();
     game.control('a', { type: 'arrange', boss: { state: 'recovery', timerMs: 60000, durationMs: 60000 } });
     assert.ok(game.send('local', 'b', { type: 'shadow', intent: 'join', challengeId: 1 }));

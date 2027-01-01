@@ -1,5 +1,6 @@
 import { alignEnemyBlade } from './enemy-blade.js';
 import * as T from 'three';
+import { groundHeight } from '../sim/world-map.js';
 import { placeInto, metres } from './space.js';
 
 const PI = Math.PI,
@@ -359,7 +360,7 @@ function outline(kind, radius, extent) {
     g.addGroup(inner.length, outer.length, 1);
     return g;
 }
-function warning(group) {
+function warning(group, seed) {
     const styles = [0.16, 0.93].map(
         (opacity) => new T.MeshBasicMaterial({ side: T.DoubleSide, transparent: true, depthWrite: false, opacity }),
     );
@@ -393,7 +394,17 @@ function warning(group) {
             }
             styles[0].opacity = m.state === 'active' ? 0.47 : 0.105 + p * 0.207;
             mesh.rotation.y = wolf ? Math.atan2(dx, dy) : PI / 2 - m.angle;
-            placeInto(mesh.position, x, y, 0.062);
+            placeInto(mesh.position, x, y, 0.1);
+            const points = mesh.geometry.getAttribute('position');
+            const cosA = cos(mesh.rotation.y),
+                sinA = sin(mesh.rotation.y);
+            for (let i = 0; i < points.count; i++) {
+                const u = points.getX(i) * 40,
+                    v = points.getZ(i) * 40;
+                points.setY(i, groundHeight(x + u * cosA + v * sinA, y + v * cosA - u * sinA, seed));
+            }
+            points.needsUpdate = true;
+            mesh.frustumCulled = false;
         },
         dispose() {
             mesh.removeFromParent();
@@ -404,7 +415,7 @@ function warning(group) {
 }
 
 const creators = { wolf, challenger, ember };
-function rigFor(m, group) {
+function rigFor(m, group, seed) {
     const root = joint(),
         model = joint(root),
         animate = creators[m.kind](model);
@@ -414,8 +425,8 @@ function rigFor(m, group) {
             shapes.push({ ...p, node });
         }
     });
-    const cue = warning(group);
-    const position = placeInto(root.position, m.x, m.y, m.z);
+    const cue = warning(group, seed);
+    const position = placeInto(root.position, m.x, m.y, groundHeight(m.x, m.y, seed) + m.z);
     const dest = new T.Vector3();
     const lean = new T.Vector3(),
         axis = new T.Vector3();
@@ -435,7 +446,8 @@ function rigFor(m, group) {
                 dead = true;
                 return;
             }
-            placeInto(dest, m.x, m.y, m.z);
+            const floor = groundHeight(m.x, m.y, seed);
+            placeInto(dest, m.x, m.y, floor + m.z);
             const delta = position.distanceTo(dest);
             const snap = (dead && !death) || delta > 2.6;
             dead = death;
@@ -467,7 +479,8 @@ function rigFor(m, group) {
             // Pre-multiply the facing so a turned animal still reacts to the hit direction.
             axis.set(m.rigLeanZ ?? 0, 0, -(m.rigLeanX ?? 0));
             lean.lerp(axis, snap ? 1 : 1 - Math.exp(-30 * dt));
-            const magnitude = lean.length();
+            // Emphasise the measured glancing impulse without changing contact timing or reach.
+            const magnitude = Math.min(0.72, lean.length() * (1 + 0.38 * hurt));
             if (magnitude > 1e-6) {
                 root.quaternion.premultiply(tilt.setFromAxisAngle(axis.copy(lean).normalize(), magnitude));
             }
@@ -492,7 +505,7 @@ function rigFor(m, group) {
                 piles[shape].push(matrix.multiplyMatrices(node.matrixWorld, local), tint);
             }
             const size = (m.kind === 'ember' ? 0.92 : m.kind === 'wolf' ? 0.68 : 0.55) * model.scale.x;
-            compose.position.set(position.x, 0.024, position.z);
+            compose.position.set(position.x, floor + 0.024, position.z);
             compose.rotation.set(-PI / 2, 0, angle);
             compose.scale.set(size, m.kind === 'wolf' ? model.scale.x : size, 1);
             compose.updateMatrix();
@@ -503,15 +516,16 @@ function rigFor(m, group) {
 }
 
 const glowColors = { fang: 0xd8efff, shard: 0x6ff8ea, heart: 0xff8835 };
-function showDrop(drop, t, piles) {
+function showDrop(drop, t, piles, seed) {
     const c = tint.setHex(glowColors[drop.item]).multiplyScalar(1.65);
     const y = 0.3 + 0.052 * sin(t * 2.6 + drop.id);
-    placeInto(compose.position, drop.x, drop.y, Math.max(y, drop.z));
+    const floor = groundHeight(drop.x, drop.y, seed);
+    placeInto(compose.position, drop.x, drop.y, floor + Math.max(y, drop.z));
     compose.rotation.set(0.32, drop.id + 1.74 * t, drop.item === 'fang' ? 0.48 : -0.18);
     compose.scale.set(0.132, 0.27, 0.12);
     compose.updateMatrix();
     piles[drop.item === 'fang' ? 'fang' : 'spark'].push(compose.matrix, c);
-    compose.position.y = 0.051;
+    compose.position.y = floor + 0.051;
     compose.rotation.set(-PI / 2, 0, 0);
     compose.scale.setScalar(0.17);
     compose.updateMatrix();
@@ -538,12 +552,12 @@ export function createHuntCreatures() {
         update(hunt, timeSeconds, dtSeconds, focus) {
             revision++;
             for (const m of hunt.monsters) {
-                // The fog is opaque at 48 m; leave room for the camera boom and attack cues.
+                // Keep animated rigs in the playable foreground.
                 if (focus && (m.x - focus.x) ** 2 + (m.y - focus.y) ** 2 > 2600 ** 2) {
                     continue;
                 }
                 if (!rigs.has(m.id)) {
-                    rigs.set(m.id, rigFor(m, group));
+                    rigs.set(m.id, rigFor(m, group, hunt.seed));
                 }
                 const rig = rigs.get(m.id);
                 rig.seen = revision;
@@ -556,7 +570,7 @@ export function createHuntCreatures() {
                 }
             }
             for (const drop of hunt.drops) {
-                showDrop(drop, timeSeconds, piles);
+                showDrop(drop, timeSeconds, piles, hunt.seed);
             }
             for (const pile of all) {
                 pile.flush();

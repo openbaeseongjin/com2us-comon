@@ -32,7 +32,7 @@ export class SoloRace {
         }
         if (!challenge && !winner && this.previous) {
             this.openUntil = match.tick + 4 / STEP_SECONDS;
-            this.notice = `${this.previous} 패배 · 북문 입장 가능`;
+            this.notice = `${this.previous} 패배 · 마왕성 도전 가능`;
         }
         this.previous = rival;
         if (winner && winner.playerId !== localId) {
@@ -61,7 +61,7 @@ export class SoloRace {
                 text = `${rivals[ready - 1]} · 마왕전 준비 중`;
             } else if (current === modes.village) {
                 const armed = world.players.filter((p) => p.id !== localId && p.weapon !== UNARMED).length;
-                text = armed ? `무장한 경쟁자 ${armed}/3 · 북문 입장 가능` : 'AI 용사 3명과 경쟁 중';
+                text = armed ? `무장한 경쟁자 ${armed}/3 · 마왕성 도전 가능` : 'AI 용사 3명과 경쟁 중';
             }
         }
         this.panel.hidden = !text;

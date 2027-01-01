@@ -5,8 +5,8 @@ import { soloSeats } from '../src/session/roster.js';
 import { shadowHeavyPattern } from '../src/sim/shadow-combat.js';
 import { STEP_MS } from '../src/sim/frame.js';
 import { ITEMS, UNARMED } from '../src/sim/gear.js';
-import { GATE_WAIT_MS } from '../src/sim/world-map.js';
-import { villageRoute } from '../src/sim/village-ai.js';
+import { toSmith, visitAltar } from '../src/sim/village-ai.js';
+import { castleAction } from './fixtures/field-pilot.mjs';
 import { createBossPilot } from './fixtures/boss-pilot.mjs';
 
 const player = 'player';
@@ -35,26 +35,10 @@ function prepare(game, offerings, read, step) {
     }
     Object.assign(p.bag, sword.craft);
     game.load(start);
-    function visit(target, path) {
-        for (let i = 0; i < 180; i++) {
-            const { walk } = read();
-            if (walk.nearby === target) {
-                return;
-            }
-            if (path.length > 1 && Math.hypot(path[0][0] - walk.x, path[0][1] - walk.y) < 7) {
-                path.shift();
-            }
-            const dx = path[0][0] - walk.x,
-                dy = path[0][1] - walk.y,
-                d = Math.hypot(dx, dy);
-            step({ type: 'move', x: dx / d, y: dy / d });
-        }
-        assert.fail('Cannot reach ' + target + ' from ' + JSON.stringify(read().walk));
+    for (let i = 0; i < 180 && read().walk.nearby !== 'altar'; i++) {
+        step(visitAltar(read().walk, p));
     }
-    visit('altar', [
-        [845, 402],
-        [880, 325],
-    ]);
+    assert.equal(read().walk.nearby, 'altar');
     for (const item of Object.values(offerings)) {
         for (let i = 0; i < 14; i++) {
             step(stop);
@@ -64,14 +48,20 @@ function prepare(game, offerings, read, step) {
     const world = read().content.world;
     assert.deepEqual(world.offerings, offerings);
     assert.ok(Object.values(world.players[0].gear.levels).every((level) => level === -1));
-    visit('smith', [[835, 302], ...villageRoute('smith', read().walk)]);
+    for (let i = 0; i < 180 && read().walk.nearby !== 'smith'; i++) {
+        step(toSmith(read().walk));
+    }
+    assert.equal(read().walk.nearby, 'smith');
     for (let i = 0; i < 1000 / STEP_MS; i++) {
         step(stop);
     }
     step({ type: 'world', intent: 'forge', item: sword.id, level: -1 });
-    visit('boss', villageRoute('boss', read().walk));
-    for (let i = 0; i < GATE_WAIT_MS / STEP_MS; i++) {
-        step(stop);
+    for (let i = 0; i < 7000; i++) {
+        const v = read();
+        if (v.challenge || v.state === 'dead') {
+            break;
+        }
+        step(castleAction(v, v.content.world.players[0]));
     }
     const v = read(),
         hero = v.battle?.hero;
@@ -213,7 +203,7 @@ function run(index, withShadow) {
         let deaths = Number(!first.won);
         // A defeated player loses the kit. Keep the first attempt separate
         // from the match result, including a rival's victory or a bare retry.
-        while (!game.ended && game.tick < 9000) {
+        while (!game.ended && game.tick < 21600) {
             const v = read(),
                 p = v.content.world.players[0];
             if (v.state === 'dead') {
@@ -221,16 +211,8 @@ function run(index, withShadow) {
             } else if (v.state === 'playing') {
                 assert.equal(v.battle.hero.weapon, UNARMED);
                 deaths += Number(!attempt(game, read, step).won);
-            } else if (v.challenge) {
-                step(stop);
-            } else if (v.walk.nearby === 'boss') {
-                step(p.waitMs >= GATE_WAIT_MS ? { type: 'move', x: 0, y: 1 } : stop);
             } else {
-                const { x, y } = v.walk;
-                const dx = (y > 281 ? 497 : 555) - x,
-                    dy = (y > 380 ? 374 : y > 281 ? 275 : 150) - y,
-                    d = Math.hypot(dx, dy);
-                step({ type: 'move', x: dx / d, y: dy / d });
+                step(castleAction(v, p));
             }
         }
         const winner = game.summary(false).winner?.playerId ?? null;

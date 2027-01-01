@@ -300,13 +300,9 @@ export function onlineEvent(game, event) {
         return;
     }
     if (event.type === 'peer-enter') {
-        if (game.current === game.modes.village) {
-            game.modes.village.ui.close();
+        if (!online.finished && game.current === game.modes.hunt) {
             game.go('battle');
         }
-    } else if (event.type === 'peer-busy') {
-        online.notice = '다른 용사가 먼저 입장했어요';
-        online.until = performance.now() + 3200;
     } else if (event.type === 'peer-result' || event.type === 'peer-failed') {
         if (online.finished) {
             return;
@@ -333,13 +329,7 @@ export function onlineEvent(game, event) {
         panel.hidden = false;
         const count = n.activeIds.length;
         const other = m.challenge && m.challenge.playerId !== online.init.id;
-        const hint =
-            n.message ||
-            (performance.now() < online.until
-                ? online.notice
-                : other
-                  ? online.init.ids.indexOf(m.challenge.playerId) + 1 + '번 용사 도전 중'
-                  : '');
+        const hint = n.message || (other ? online.init.ids.indexOf(m.challenge.playerId) + 1 + '번 용사 도전 중' : '');
         const label = `용사 ${m.seat} · 사람 ${count}명 · 봇 ${4 - count}명` + (hint ? ' · ' + hint : '');
         if (panel.textContent !== label) {
             panel.textContent = label;

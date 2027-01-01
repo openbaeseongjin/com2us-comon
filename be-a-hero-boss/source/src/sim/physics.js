@@ -5,7 +5,15 @@ import R from './attack-shapes.js';
 import { deterministicMath as M } from '../../vendor/gamekit/deterministic.js';
 import { ARENA, REACTION } from './core.js';
 import { STEP_MS, TICK_RATE } from './frame.js';
-import { fieldLayout, FIELD_WIDTH, FIELD_HEIGHT } from './world-map.js';
+import {
+    fieldLayout,
+    FIELD_WIDTH,
+    FIELD_HEIGHT,
+    GRID_STEP,
+    groundHeight,
+    nearbyObstacles,
+    LIMITS,
+} from './world-map.js';
 
 export const SUBSTEPS = 3;
 export const PHYSICS_HZ = TICK_RATE * SUBSTEPS;
@@ -49,7 +57,7 @@ function stepOff(world, row, lower) {
     const { body, actor } = row;
     const at = body.translation(),
         base = lower.body.translation();
-    if (at.y <= base.y || at.y - row.half < skin) {
+    if (at.y <= base.y || at.y - row.half - row.ground < skin) {
         return;
     }
     const v = body.linvel();
@@ -136,30 +144,28 @@ function continueStep(row, dt) {
 function boundaries(world, field, seed) {
     const box = (x, y, w, h, angle = 0) =>
         world.createCollider(
-            R.ColliderDesc.cuboid(w / (2 * SCALE), 12, h / (2 * SCALE))
-                .setTranslation(x / SCALE, 2, y / SCALE)
+            R.ColliderDesc.cuboid(w / (2 * SCALE), field ? 600 : 12, h / (2 * SCALE))
+                .setTranslation(x / SCALE, field ? 300 : 2, y / SCALE)
                 .setRotation({ x: 0, y: M.sin(-angle / 2), z: 0, w: M.cos(-angle / 2) })
                 .setFriction(0)
                 .setCollisionGroups(groups(TERRAIN)),
         );
+    if (field) {
+        box(LIMITS.minX - 20, ARENA.y, 40, FIELD_HEIGHT + 80);
+        box(LIMITS.maxX + 20, ARENA.y, 40, FIELD_HEIGHT + 80);
+        box(ARENA.x, LIMITS.minY - 20, FIELD_WIDTH + 80, 40);
+        box(ARENA.x, LIMITS.maxY + 20, FIELD_WIDTH + 80, 40);
+        for (const b of fieldLayout(seed).staticBoxes) {
+            box(b.x, b.y, b.w, b.h, b.angle);
+        }
+        return;
+    }
     world.createCollider(
-        R.ColliderDesc.cuboid(field ? FIELD_WIDTH / SCALE : 100, 0.5, 100)
+        R.ColliderDesc.cuboid(100, 0.5, 100)
             .setTranslation(0, -0.5, 0)
             .setFriction(0)
             .setCollisionGroups((TERRAIN << 16) | AIRBORNE | WEAPON | HOSTILE),
     );
-    if (field) {
-        const width = FIELD_WIDTH,
-            height = FIELD_HEIGHT;
-        box(-20, height / 2, 40, height + 80);
-        box(width + 20, height / 2, 40, height + 80);
-        box(width / 2, -20, width + 80, 40);
-        box(width / 2, height + 20, width + 80, 40);
-        for (const wall of fieldLayout(seed).walls) {
-            box(wall.x + wall.w / 2, wall.y + wall.h / 2, wall.w, wall.h);
-        }
-        return;
-    }
     // Tangential wall segments meet at the edge of the circular arena.
     const count = 48,
         halfAngle = M.PI / count,
@@ -171,6 +177,63 @@ function boundaries(world, field, seed) {
     return null;
 }
 
+// A checkpoint only needs the small neighbourhoods currently interacting with players.
+// Quantised centres keep a weapon's full reach covered as the hunter crosses a patch edge.
+function streamTerrain(world, seed, saved) {
+    const handles = new Map(saved);
+    const cols = 8;
+    function floor(x, y) {
+        const heights = new Float32Array((cols + 1) ** 2);
+        for (let i = 0; i <= cols; i++) {
+            for (let j = 0; j <= cols; j++) {
+                heights[i * (cols + 1) + j] = groundHeight(
+                    x + (i - cols / 2) * GRID_STEP,
+                    y + (j - cols / 2) * GRID_STEP,
+                    seed,
+                );
+            }
+        }
+        const extent = (cols * GRID_STEP) / SCALE;
+        return R.ColliderDesc.heightfield(cols, cols, heights, { x: extent, y: 1, z: extent })
+            .setTranslation(x / SCALE, 0, y / SCALE)
+            .setFriction(0)
+            .setCollisionGroups((TERRAIN << 16) | WEAPON | HOSTILE);
+    }
+    function sync(entries) {
+        const keep = new Set();
+        for (const { kind, actor } of entries) {
+            if (kind !== 'hero') {
+                continue;
+            }
+            const cell = 4 * GRID_STEP,
+                x = M.round((actor.x - ARENA.x) / cell) * cell + ARENA.x,
+                y = M.round((actor.y - ARENA.y) / cell) * cell + ARENA.y;
+            const key = 'surface/' + x + '/' + y;
+            keep.add(key);
+            if (!handles.has(key)) {
+                handles.set(key, world.createCollider(floor(x, y)).handle);
+            }
+            for (const o of nearbyObstacles(actor.x, actor.y, 480, seed)) {
+                keep.add(o.id);
+                if (!handles.has(o.id)) {
+                    const h = groundHeight(o.x, o.y, seed);
+                    const pole = R.ColliderDesc.cylinder(16 + o.radius / SCALE, o.radius / SCALE)
+                        .setTranslation(o.x / SCALE, h, o.y / SCALE)
+                        .setFriction(0)
+                        .setCollisionGroups(groups(TERRAIN));
+                    handles.set(o.id, world.createCollider(pole).handle);
+                }
+            }
+        }
+        for (const [key, handle] of handles) {
+            if (!keep.has(key)) {
+                world.removeCollider(world.getCollider(handle), false);
+                handles.delete(key);
+            }
+        }
+    }
+    return { sync, save: () => Array.from(handles) };
+}
 // Controllers supply planar speeds in pixels/s and lift in m/s.
 // Rapier integrates each dynamic body and resolves all contacts together.
 export function createCombatSpace(field, checkpoint, seed) {
@@ -178,6 +241,7 @@ export function createCombatSpace(field, checkpoint, seed) {
     if (!checkpoint) {
         boundaries(world, field, seed);
     }
+    const terrain = field ? streamTerrain(world, seed, checkpoint?.terrain) : null;
     const bodies = new Map();
     world.maxCcdSubsteps = 4;
     world.numSolverIterations = 10;
@@ -218,6 +282,7 @@ export function createCombatSpace(field, checkpoint, seed) {
     let rows = [];
     const drives = new Map();
     function begin(entries) {
+        terrain?.sync(entries);
         const live = new Set(entries.map((e) => e.key));
         for (const [key, body] of bodies) {
             if (!live.has(key)) {
@@ -228,7 +293,8 @@ export function createCombatSpace(field, checkpoint, seed) {
         drives.clear();
         rows = entries.map(({ key, kind, actor }) => {
             const half = shapes[kind].half,
-                start = pose(actor, half);
+                ground = field ? groundHeight(actor.x, actor.y, seed) : 0,
+                start = pose(actor, half + ground);
             const body = bodies.get(key) ?? create(key, kind, start, actor);
             // The authoritative start can change on spawn, restore, or a test fixture.
             const at = body.translation();
@@ -242,7 +308,17 @@ export function createCombatSpace(field, checkpoint, seed) {
             const motor = { x: 0, y: 0, z: 0 };
             drives.set(actor, motor);
             beginContact(actor, body, key);
-            return { key, body, collider, actor, kind, half, motor };
+            return {
+                key,
+                body,
+                collider,
+                actor,
+                kind,
+                half,
+                ground,
+                motor,
+                terrainSeed: field ? (seed ?? 1) : undefined,
+            };
         });
         return drives;
     }
@@ -255,6 +331,7 @@ export function createCombatSpace(field, checkpoint, seed) {
         const pushed = a.reaction === REACTION.hit || a.reaction === REACTION.knock;
         const ballistic = pushed ? a.reaction === REACTION.knock : !!a.air;
         const airborne = ballistic || motor.z !== 0 || a.z > 0;
+        row.airborne = airborne;
         body.setEnabledTranslations(true, airborne, true, true);
         body.setGravityScale(
             ballistic ? (pushed ? 1 : (a.gravity ?? GRAVITY) / GRAVITY) : a.z > 0 && !motor.z ? 1 : 0,
@@ -321,7 +398,7 @@ export function createCombatSpace(field, checkpoint, seed) {
                 if (!target && other.collisionGroups() >>> 16 !== TERRAIN) {
                     return;
                 }
-                if (!target && other.translation().y < 0) {
+                if (!target && (field ? other.shape.type === R.ShapeType.HeightField : other.translation().y < 0)) {
                     return;
                 }
                 world.contactPair(collider, other, (m, flipped) => {
@@ -358,6 +435,35 @@ export function createCombatSpace(field, checkpoint, seed) {
                 }
             }
             for (const row of rows) {
+                if (field) {
+                    // Snap the feet, never the airborne trajectory, to the local floor.
+                    // Do not feed slope height back into the relative jump/knockback state.
+                    const point = row.body.translation();
+                    if (row.kind === 'hero') {
+                        const worldX = point.x * SCALE - ARENA.x,
+                            worldZ = point.z * SCALE - ARENA.y;
+                        const terrain = fieldLayout(seed).terrain;
+                        // The original coastline is impassable. Streams remain fordable.
+                        if (terrain.sample(worldX / SCALE, worldZ / SCALE) < -0.15) {
+                            point.x = row.actor.x / SCALE;
+                            point.z = row.actor.y / SCALE;
+                            row.body.setTranslation(point, true);
+                        }
+                    }
+                    row.ground = groundHeight(point.x * SCALE, point.z * SCALE, seed);
+                    const feet = row.ground + row.half;
+                    if (!row.airborne || point.y < feet) {
+                        if (M.abs(point.y - feet) > 0.00001) {
+                            row.body.setTranslation({ ...point, y: feet }, true);
+                        }
+                        if (row.airborne) {
+                            const v = row.body.linvel();
+                            if (v.y < 0) {
+                                row.body.setLinvel({ ...v, y: 0 }, true);
+                            }
+                        }
+                    }
+                }
                 if (row.support) {
                     stepOff(world, row, row.support.lower);
                     row.support = null;
@@ -374,7 +480,7 @@ export function createCombatSpace(field, checkpoint, seed) {
                 velocity = body.linvel();
             a.x = position.x * SCALE;
             a.y = position.z * SCALE;
-            a.z = M.max(0, position.y - half);
+            a.z = M.max(0, position.y - half - row.ground);
             if (a.z <= 0.012 && velocity.y <= 0.005) {
                 a.z = 0;
                 if (a.stepOff) {
@@ -401,6 +507,7 @@ export function createCombatSpace(field, checkpoint, seed) {
         begin,
         advance,
         save: () => ({
+            ...(terrain ? { terrain: terrain.save() } : {}),
             bytes: world.takeSnapshot(),
             weapons: weapons.save(),
             handles: Array.from(bodies, ([key, b]) => [key, b.handle]),

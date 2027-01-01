@@ -1,6 +1,6 @@
 import { HuntScene } from '../scenes/hunt.js';
 import { HuntUI } from '../ui/hunt-ui.js';
-import { REGIONS } from '../sim/world-map.js';
+
 import { POWERS } from '../sim/offerings.js';
 import { MATERIALS } from '../sim/gear.js';
 
@@ -10,7 +10,6 @@ export class HuntMode {
     #arrival = null;
     #active = false;
     #hintMs = 0;
-    #region = '';
     constructor(game) {
         this.game = game;
         this.ui = new HuntUI((a) => this.command(a));
@@ -67,6 +66,7 @@ export class HuntMode {
         if (type === 'world-return') {
             this.#arrival = 'village';
             this.game.modes.village.returnRegion = event.region;
+            this.game.modes.village.returnAt = event.at;
         }
         if (type === 'world-fall' && event.source === 'field') {
             this.game.records.addGrave({ cause: '사냥터에서 전사', timeMs: event.timeMs, bossHealth: 100 });
@@ -83,6 +83,15 @@ export class HuntMode {
         this.scene.handle(event);
     }
     sync(dt) {
+        if (
+            this.#active &&
+            this.self?.place === 'castle' &&
+            this.game.battle.match?.challenge?.playerId === this.id &&
+            !this.game.online
+        ) {
+            this.game.go('battle');
+            return;
+        }
         this.#hintMs -= dt * 1000;
         this.note.hidden = this.#hintMs <= 0 || ['castle', 'shadow'].includes(this.self?.place);
         if (this.#arrival && this.self?.place === (this.#arrival === 'hunt' ? 'field' : 'village')) {
@@ -100,8 +109,6 @@ export class HuntMode {
         this.scene.enter(this.world, this.id);
         this.ui.enter();
         this.game.controls.enterBattle();
-        this.#region = this.self.region;
-        this.say('금색 문 앞에서 잠시 멈추면 마을로 돌아갑니다');
     }
     exit() {
         this.#active = false;
@@ -130,13 +137,8 @@ export class HuntMode {
         if (!this.fighting) {
             return;
         }
-        const p = this.self;
-        if (p.region !== this.#region) {
-            this.#region = p.region;
-            this.say(REGIONS.find((r) => r.id === p.region).name + ' 진입');
-        }
-        this.scene.update(this.world, this.id, dt);
-        this.ui.update(this.world, this.id, this.scene.project);
+        this.scene.update(this.world, this.id, dt, this.game.battle.match.players);
+        this.ui.update(this.world, this.id, this.scene.project, this.scene.cameraRig.yaw);
         this.game.controls.update();
     }
 }

@@ -290,6 +290,9 @@ async function play() {
     GAME.online = await chooseSession(gate, measuring, practice);
     await practice.leave();
     document.body.classList.toggle('online', !!GAME.online);
+    if (!measuring) {
+        gateText.textContent = '마을과 사냥터, 마왕성으로 이어지는 길을 준비하고 있습니다.';
+    }
     await GAME.battle.connect((error) => fail('전투 실행부에 문제가 생겼습니다. 새로고침해 주세요.', error));
     if (GAME.online) {
         GAME.online.attach(GAME.battle.host);

@@ -1,3 +1,4 @@
+import { groundHeight } from './world-map.js';
 import { WARDEN_SCALE, WARDEN_HALF_HEIGHT } from './arena.js';
 import R from './attack-shapes.js';
 import { deterministicMath as M } from '../../vendor/gamekit/deterministic.js';
@@ -161,6 +162,26 @@ function profile(row) {
             ? RIGHT_FIST
             : row.actor.weapon;
 }
+// Pitch the physical grip and blade as a rigid frame in the attack plane.
+// The slope is sampled without a target, so missing and striking a wall are still possible.
+function incline(row) {
+    const h = row.actor;
+    if (row.terrainSeed === undefined || h.air || h.z > 0 || (!h.attack && row.kind !== 'challenger' && !h.parryMs)) {
+        return null;
+    }
+    const aim = h.attack?.angle ?? h.angle;
+    const x = M.cos(aim),
+        z = M.sin(aim);
+    const run = 1.5;
+    const rise = groundHeight(h.x + x * run * 40, h.y + z * run * 40, row.terrainSeed) - row.ground;
+    const grade = M.min(0.85, M.max(-0.85, rise / run));
+    if (M.abs(grade) < 0.12) {
+        return null;
+    }
+    const half = M.atan(grade) * 0.5;
+    const s = M.sin(half);
+    return { x: -z * s, y: 0, z: x * s, w: M.cos(half), grade };
+}
 function targetOf(row, w, t, remainingMs = 0, lead = 0) {
     const h = row.actor;
     if (isFist(w)) {
@@ -207,19 +228,25 @@ function create(world, row, short, w = profile(row)) {
         return world.createImpulseJoint(spring, torso, body, true);
     });
     // The shoulder cannot be pulled indefinitely away from its hand.
-    world.createImpulseJoint(
+    const shoulder = world.createImpulseJoint(
         R.JointData.rope(w === 5 ? 1.5 * WARDEN_SCALE : 0.73, { x: 0, y: 0.36, z: 0 }, ZERO),
         torso,
         body,
         true,
     );
-    return { w, body, joints, short };
+    return { w, body, joints, short, shoulder };
 }
 export function createWeapons(world, saved = []) {
     const rigs = new Map(
-        saved.map(({ key, w, short, handle, joints }) => [
+        saved.map(({ key, w, short, handle, joints, shoulder }) => [
             key,
-            { w, short, body: world.getRigidBody(handle), joints: joints.map((n) => world.getImpulseJoint(n)) },
+            {
+                w,
+                short,
+                body: world.getRigidBody(handle),
+                shoulder: world.getImpulseJoint(shoulder),
+                joints: joints.map((n) => world.getImpulseJoint(n)),
+            },
         ]),
     );
     function prepare(rows) {
@@ -309,6 +336,21 @@ export function createWeapons(world, saved = []) {
                 edge = mul(cross(shaft, side), 1 / length(side));
             }
         }
+        const pitch = (row.pitch ??= incline(row));
+        if (isFist(w) && row.terrainSeed !== undefined) {
+            h.guardDrop = pitch && h.attack ? M.min(0.38, M.max(0, -pitch.grade - 0.12) * 0.94) : 0;
+            rig.shoulder.setAnchor1({ x: 0, y: 0.36 - h.guardDrop, z: 0 });
+        }
+        if (pitch) {
+            Object.assign(grip, rotate(pitch, grip));
+            // On a descent the front foot is lower than the hips. Lower the guard together
+            // with both fists while keeping horizontal reach and the collision radius intact.
+            if (isFist(w)) {
+                grip.y -= h.guardDrop;
+            }
+            shaft = rotate(pitch, shaft);
+            edge = rotate(pitch, edge);
+        }
         for (let i = 0; i < joints.length; i++) {
             joints[i].setAnchor1(add(grip, shaft, i ? gripSpacing[w] : 0));
         }
@@ -393,6 +435,7 @@ export function createWeapons(world, saved = []) {
                 w: r.w,
                 short: r.short,
                 handle: r.body.handle,
+                shoulder: r.shoulder.handle,
                 joints: r.joints.map((j) => j.handle),
             })),
     };

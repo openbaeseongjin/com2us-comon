@@ -230,7 +230,7 @@ export class Effects {
 
     /** @param {object} event 전투 규칙의 이벤트 @param {{ hero: object, boss: object }} at 그 순간의 두 위치 */
     handle(event, { hero, boss }) {
-        const AT = place(event.x, event.y);
+        const AT = place(event.x, event.y, event.ground ?? 0);
         const HANDLERS = {
             jump: () => this.#dust(AT, 14, 0.45, 2, 0.7),
             land: () => this.#dust(AT, 18, 0.5, 2, 0.7),
@@ -241,9 +241,9 @@ export class Effects {
             },
             airClear: () => this.#text(above(AT, 3.3), '뛰어넘기', TEXT_COLORS.evade, 620),
             hit: () => {
-                const TOWARD = place(hero.x, hero.y).sub(AT).normalize();
+                const TOWARD = place(hero.x, hero.y, AT.y).sub(AT).normalize();
                 const radius = this.cinematic ? 0.75 : metres(boss?.radius ?? WARDEN_RADIUS);
-                const CONTACT = along(AT, TOWARD, radius).setY(1.35);
+                const CONTACT = event.surfacePoint ?? along(AT, TOWARD, radius).setY(AT.y + 1.35);
                 if (event.blocked) {
                     this.#sparks(CONTACT, 20, 6, [0.4, 0.91, 1]);
                     this.#text(above(AT, 3.3), '방어 · ' + event.damage, 'rgb(146 231 255)', 700, 35);
@@ -275,14 +275,14 @@ export class Effects {
             hurt: () => {
                 if (event.guarded) {
                     this.#text(above(AT, 2.2), `순간 가드 −${event.damage}`, TEXT_COLORS.parry, 850, 36);
-                    this.#sparks(above(AT, 1.25), 20, 6, [1, 0.88, 0.42]);
+                    this.#sparks(event.surfacePoint ?? above(AT, 1.25), 20, 6, [1, 0.88, 0.42]);
                     this.#flashAt(above(AT, 1), [1, 0.85, 0.45], 6);
                     return;
                 }
                 if (!this.cinematic) {
                     this.#text(above(AT, 1.95), `−${event.damage}`, TEXT_COLORS.hurt, 700, 42);
                 }
-                this.#sparks(above(AT, 1), 34, 7, [1, 0.25, 0.16]);
+                this.#sparks(event.surfacePoint ?? above(AT, 1), 34, 7, [1, 0.25, 0.16]);
                 this.#flashAt(above(AT, 1), [1, 0.2, 0.12], 10);
             },
             dodge: () => this.#dust(AT, 7, 0.3, 1.4, 0.6),
@@ -291,7 +291,7 @@ export class Effects {
                 const MIDDLE = place(event.bossX ?? boss.x, event.bossY ?? boss.y)
                     .add(AT)
                     .multiplyScalar(0.5)
-                    .setY(1.2);
+                    .setY(AT.y + 1.2);
                 this.#sparks(MIDDLE, 34, 11, [1, 0.88, 0.42], 0.06);
                 this.#text(above(AT, 2.2), '패링 성공', TEXT_COLORS.parry, 900, 40);
                 this.#flashAt(MIDDLE, [1, 0.85, 0.45], 8);
@@ -350,7 +350,7 @@ export class Effects {
         if (view.status !== 'dead' && !this.cinematic) {
             this.#heroMarker(view.hero, aim);
             const h = view.hero,
-                p = place(h.x, h.y, 0.08),
+                p = place(h.x, h.y, (h.ground ?? 0) + 0.08),
                 cyan = paintColor(0.3, 1, 0.92);
             if (h.air) {
                 this.paint.circle(p, 0.42, 0.5, cyan);
@@ -394,7 +394,7 @@ export class Effects {
 
     #heroMarker(hero, aim) {
         const { paint: PAINT } = this;
-        const AT = place(hero.x, hero.y, 0.05);
+        const AT = place(hero.x, hero.y, (hero.ground ?? 0) + 0.05);
         const RING = hero.invulnerableMs > 0 ? paintColor(0.55, 1, 0.82, 0.85) : paintColor(0.75, 0.95, 0.82, 0.32);
         const FORWARD = directionOf(hero.angle);
         PAINT.circle(AT, 0.36, 0.41, RING);
@@ -436,12 +436,20 @@ export class Effects {
         const RADIUS = metres(WEAPON.radius);
         const CORE = paintColor(0.72, 1, 0.9, 0.62 * FADE);
         const CLEAR = withAlpha(CORE, 0);
-        const CENTER = place(hero.x, hero.y, 1.05 + hero.z);
+        const CENTER = place(hero.x, hero.y, (hero.ground ?? 0) + 1.05 + hero.z);
         PAINT.arc(CENTER, RADIUS * 0.35, RADIUS * 0.97, TAIL, LEAD, CLEAR, CORE, 0);
         PAINT.arc(CENTER, RADIUS * 0.93, RADIUS, TAIL, LEAD, paintColor(1, 1, 0.94, FADE), undefined, 0);
         // 땅에는 실제로 닿는 부채꼴을 그립니다.
         const LAST = ANGLE - WEAPON.halfAngle;
-        PAINT.arc(place(hero.x, hero.y, 0.05), 0.4, RADIUS, LAST, FIRST, CLEAR, withAlpha(CORE, 0.16 * FADE));
+        PAINT.arc(
+            place(hero.x, hero.y, (hero.ground ?? 0) + 0.05),
+            0.4,
+            RADIUS,
+            LAST,
+            FIRST,
+            CLEAR,
+            withAlpha(CORE, 0.16 * FADE),
+        );
     }
 }
 

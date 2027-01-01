@@ -1,10 +1,15 @@
 import { HUNT_TYPES } from '../../src/sim/hunt.js';
-import { GATES, hasLine, returnGate } from '../../src/sim/world-map.js';
+import { atCastle, hasLine } from '../../src/sim/world-map.js';
+import { northGate } from '../../src/sim/village-ai.js';
 
-import { distance, closest, waypoint, toward } from '../../src/sim/field-route.js';
+import { castleStep, distance, closest, waypoint, toward, villageStep } from '../../src/sim/field-route.js';
 
-export function destination(item) {
-    return item.craft.fang ? 'forest' : 'ruins';
+export function castleAction(view, p, lane = 0) {
+    if (p.place !== 'field') {
+        return northGate(view.walk);
+    }
+    const wait = view.challenge && atCastle(p.battle.hero, view.content.world.hunt.seed);
+    return { type: 'input', value: wait ? {} : castleStep(p, view.content.world.hunt.seed, lane) };
 }
 
 export function createFieldPilot(item) {
@@ -14,8 +19,8 @@ export function createFieldPilot(item) {
         const { monsters, drops, seed } = world.hunt;
         const need = (key) => p.bag[key] < item.craft[key];
         const home = !Object.keys(item.craft).some(need);
-        if (home && returnGate(h)) {
-            return {};
+        if (home) {
+            return villageStep(h, seed);
         }
         const threat = monsters.find(
             (m) => m.hp && m.victim === p.id && m.state === 'windup' && m.timerMs <= 100 && !m.reaction,
@@ -40,7 +45,7 @@ export function createFieldPilot(item) {
                 h,
                 prey.filter((m) => m.kind !== 'ember'),
             ) ?? closest(h, prey);
-        const goal = home ? closest(h, GATES) : (drop ?? target);
+        const goal = drop ?? target;
         if (!goal) {
             return {};
         }

@@ -187,7 +187,7 @@ function planHunter(hunt, hunter, tick, seed, motor) {
         return;
     }
     const near = hunt.monsters
-        .filter((m) => m.hp && hasLine(h, m, seed))
+        .filter((m) => m.hp && distance(h, m) < 1100 && hasLine(h, m, seed))
         .sort((a, b) => distance(a, h) - distance(b, h));
     const target = near[0];
     const value = { ...input };
@@ -216,7 +216,7 @@ function planHunter(hunt, hunter, tick, seed, motor) {
 function resolveHunter(hunt, hunter, tick, emit, seed) {
     const { id, battle } = hunter;
     const h = battle.hero;
-    const candidates = hunt.monsters.filter((m) => m.hp && hasLine(h, m, seed));
+    const candidates = hunt.monsters.filter((m) => m.hp && distance(h, m) < 1100 && hasLine(h, m, seed));
     resolveHero(battle, candidates, (b, amount, heavy, move, m) => {
         const damage = damageTarget(b, amount, heavy, move, m);
         m.hurtMs = 180;

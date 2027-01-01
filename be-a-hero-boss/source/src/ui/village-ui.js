@@ -4,7 +4,7 @@ import { POWERS } from '../sim/offerings.js';
 import { NAME_LIMIT } from '../records.js';
 import { Parts, toScreen } from './parts.js';
 
-const HELP = 'WASD 이동   ·   E 상호작용   ·   N 이름 변경   ·   V 오프닝 보기';
+const HELP = 'WASD 이동   ·   드래그 시점   ·   E 상호작용   ·   N 이름 변경   ·   V 오프닝 보기';
 const NOTICE_SECONDS = 4.5;
 const ROWS_SHOWN = 6;
 /** 이름표가 덮지 않아야 할 위쪽 제목 줄과 용사의 몸(1080칸 기준) */
@@ -232,7 +232,7 @@ export class VillageUi {
             memorial
                 ? '경쟁 종료 · 영웅 기록'
                 : adventurer
-                  ? `체력 ${adventurer.hp}/${stats.maxHp} · 공격력 +${stats.power}% · 숲 →  폐허 ↓`
+                  ? `체력 ${adventurer.hp}/${stats.maxHp} · 공격력 +${stats.power}% · 붉은 첨탑 방향으로 출발`
                   : '안전 지역',
         );
         this.parts.set('name', 'text', NAME);
@@ -241,7 +241,7 @@ export class VillageUi {
 
         const { nearby: NEARBY } = scene;
         const { camera: CAMERA } = scene.stage;
-        const manual = NEARBY?.action && (!NEARBY.title || (NEARBY.id === 'boss' && memorial));
+        const manual = NEARBY?.action && !NEARBY.title;
         this.parts.set('prompt', 'hidden', this.busy || !manual);
         if (manual) {
             const action = memorial && ['smith', 'altar'].includes(NEARBY.id) ? '회차 기록 보기' : NEARBY.action;
@@ -271,18 +271,9 @@ export class VillageUi {
         this.#showNotice(records, dt);
     }
 
-    #subtitleOf(landmark, { champion, graves, occupied, powers }) {
+    #subtitleOf(landmark, { champion, graves, powers }) {
         return {
-            boss: champion
-                ? '격파 완료'
-                : occupied
-                  ? '다른 용사가 도전 중'
-                  : powers.length
-                    ? powers.join(' · ')
-                    : '멈추면 보스 도전',
             altar: champion ? '경쟁 종료' : powers.length ? `권능 ${powers.length} / 3` : '무기 헌납',
-            hunt: champion ? '경쟁 종료' : '멈추면 입장',
-            ruins: champion ? '경쟁 종료' : '멈추면 입장',
             monument: champion ? champion.name : '아직 영웅이 없다',
             graves: `${graves.length}개의 기록`,
         }[landmark];
@@ -290,9 +281,13 @@ export class VillageUi {
 
     #placeLabels(data, nearby, camera, hero) {
         const UNIT = parseFloat(document.documentElement.style.getPropertyValue('--u'));
-        for (const LABEL of this.labels) {
+        const placed = [];
+        const priority = this.labels
+            .slice()
+            .sort((a, b) => Number(b.landmark === nearby?.id) - Number(a.landmark === nearby?.id));
+        for (const LABEL of priority) {
             const { el: EL, landmark, at, subtitle } = LABEL;
-            const AT = this.busy ? null : toScreen(at, camera);
+            const AT = this.busy || !hero || camera.position.distanceTo(at) > 21 ? null : toScreen(at, camera);
             const SUBTITLE = this.#subtitleOf(landmark, data);
             if (LABEL.shownSubtitle !== SUBTITLE) {
                 LABEL.shownSubtitle = SUBTITLE;
@@ -313,8 +308,19 @@ export class VillageUi {
             const [LEFT, TOP] = [hero.x - HERO_BOX.left * UNIT, hero.y - HERO_BOX.top * UNIT];
             const COVERS_HERO =
                 X < LEFT + HERO_BOX.width * UNIT && X + w > LEFT && Y < TOP + HERO_BOX.height * UNIT && Y + h > TOP;
-            EL.hidden = Y < HEADER_HEIGHT * UNIT || COVERS_HERO || X < 0 || X + w > innerWidth || Y + h > innerHeight;
+            const offscreen = COVERS_HERO || X < 0 || X + w > innerWidth || Y + h > innerHeight;
+            const close = nearby?.id === landmark;
+            const behindHeader = Y < (this.parts.elements.buttons.hidden ? HEADER_HEIGHT : HEADER_HEIGHT + 65) * UNIT;
+            const overlap = placed.some(
+                (r) => X < r.right + 5 && X + w > r.x - 5 && Y < r.bottom + 5 && Y + h > r.y - 5,
+            );
+            EL.hidden =
+                offscreen ||
+                behindHeader ||
+                overlap ||
+                (!close && (landmark === 'elder' || (landmark === 'monument' && !data.champion)));
             if (!EL.hidden) {
+                placed.push({ x: X, y: Y, right: X + w, bottom: Y + h });
                 EL.style.transform = `translate(${X.toFixed(1)}px, ${Y.toFixed(1)}px)`;
                 EL.classList.toggle('active', nearby !== null && nearby.id === landmark);
             }

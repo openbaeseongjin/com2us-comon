@@ -11,8 +11,8 @@ import {
 } from './gear.js';
 import { createHunt, stepHunt, saveHunt, loadHunt, disposeHunt } from './hunt.js';
 import { EXITS } from './village.js';
-import { GATES, regionAt, returnGate, GATE_WAIT_MS } from './world-map.js';
-import { statelessRandom } from '../../vendor/gamekit/deterministic.js';
+import { atCastle, regionAt, returnGate, GATE_WAIT_MS, villageToField, fieldToVillage } from './world-map.js';
+import { statelessRandom, deterministicMath as M } from '../../vendor/gamekit/deterministic.js';
 import { trackCombat } from './shadows.js';
 import { settleLoot } from './shadow-loot.js';
 import { emptyOfferings, validOffer, validOfferings, offerWeapons } from './offerings.js';
@@ -32,11 +32,13 @@ function syncGear(p) {
     }
     Object.assign(hero, gearStats(p));
 }
-function enter(p, gate, tick, slot) {
+function enter(p, at, world, slot) {
+    const { tick, hunt } = world;
     const battle = createBattle();
     equip(battle.hero, p.weapon);
-    Object.assign(battle.hero, combatGear(p, slot, tick), { x: gate.x, y: gate.y - 100, angle: -Math.PI / 2 });
-    Object.assign(p, { place: 'field', battle, input: {}, lastInput: tick, region: gate.region });
+    const { x, y, angle } = villageToField({ x: at.x, y: EXITS[0].y - 11, angle: at.angle }, hunt.seed);
+    Object.assign(battle.hero, combatGear(p, slot, tick), { x, y, angle });
+    Object.assign(p, { place: 'field', battle, input: {}, lastInput: tick, region: regionAt(x, y, hunt.seed) });
 }
 function lose(p, source, emit) {
     const timeMs = p.battle?.timeMs ?? 0;
@@ -83,6 +85,7 @@ function controls(p, action, tick) {
         p.battle.variant = action.n;
     } else {
         const v = action.value;
+        p.blockTravel = !!v.blockTravel;
         const held = { ...v };
         for (const k of ['attackPressed', 'heavyPressed', 'parryPressed', 'jump', 'dodge']) {
             held[k] = !!(v[k] || p.input[k]);
@@ -107,45 +110,56 @@ function travel(p, slot, world, dtMs, emit, requestChallenge) {
     const hero = p.battle?.hero;
     const at = slot.actor.location;
     p.altarTicks = p.place === 'village' && at?.nearby === 'altar' && !at.walk ? p.altarTicks + 1 : 0;
+    if (p.place === 'shadow') {
+        return;
+    }
+    const exit = EXITS[0];
     if (p.place === 'village' && slot.actor.state === 'title' && at) {
-        const exit = EXITS.find((g) => g.id === at.nearby);
-        const stopped = exit && !at.walk && !p.blockTravel && (!p.lockBoss || exit.id !== 'boss');
-        if (!waitAt(p, stopped ? exit.id : null, dtMs)) {
-            return;
+        if (!p.blockTravel && at.walk && at.angle < 0 && at.y <= exit.y && Math.abs(at.x - exit.x) <= exit.halfWidth) {
+            slot.actor.command({ type: 'walk', id: slot.walkId });
+            enter(p, at, world, slot);
+            emit({ type: 'world-enter', id: p.id, region: p.region });
         }
-        if (exit.id === 'boss') {
-            requestChallenge(slot);
-            return;
-        }
-        slot.actor.command({ type: 'walk', id: slot.walkId });
-        enter(
-            p,
-            GATES.find((g) => g.region === exit.region),
-            world.tick,
-            slot,
-        );
-        emit({ type: 'world-enter', id: p.id, region: p.region });
-    } else if (p.place === 'field' && hero?.hp) {
-        const gate = returnGate(hero);
-        const stopped =
-            gate &&
-            !p.input.moveX &&
-            !p.input.moveY &&
-            !hero.reaction &&
-            !hero.air &&
-            !hero.dodgeMs &&
-            !hero.attack &&
-            !hero.charging &&
-            !hero.parryMs;
-        if (!waitAt(p, stopped ? 'return-' + gate.region : null, dtMs)) {
-            return;
-        }
-        const exit = EXITS.find((e) => e.region === gate.region);
-        Object.assign(p, { hp: hero.hp, place: 'village', region: null, battle: null, input: {} });
-        slot.actor.command({ type: 'walk', id: slot.walkId, scene: 'village', at: exit.arrival, graves: slot.graves });
-        emit({ type: 'world-return', id: p.id, region: gate.region });
-    } else {
+        return;
+    }
+    if (p.place !== 'field' || !hero?.hp) {
         waitAt(p, null, dtMs);
+        return;
+    }
+    const seed = world.hunt.seed;
+    const gate = returnGate(hero, seed);
+    const ready = !p.blockTravel && canEquip(hero) && !hero.z && !p.battle.queued;
+    if (gate && ready) {
+        const south = villageToField({ x: exit.x, y: exit.y, angle: M.PI / 2 }, seed).angle;
+        const { moveX = 0, moveY = 0 } = p.input;
+        if (moveX * M.cos(south) + moveY * M.sin(south) <= 0.001) {
+            return;
+        }
+        const arrival = fieldToVillage({ x: hero.x, y: hero.y, angle: M.atan2(moveY, moveX) }, seed);
+        arrival.x = M.max(exit.x - exit.halfWidth, M.min(exit.x + exit.halfWidth, arrival.x));
+        arrival.y = exit.arrival.y;
+        Object.assign(p, { hp: hero.hp, place: 'village', region: null, battle: null, input: {} });
+        slot.actor.command({
+            type: 'walk',
+            id: slot.walkId,
+            scene: 'village',
+            at: { ...arrival, seed },
+            graves: slot.graves,
+        });
+        emit({ type: 'world-return', id: p.id, region: gate.region, at: arrival });
+        return;
+    }
+    // A lost draw is not a place in a queue. Re-arm only after moving.
+    if (p.input.moveX || p.input.moveY || !atCastle(hero, seed)) {
+        waitAt(p, null, dtMs);
+        return;
+    }
+    if (p.waitMs >= GATE_WAIT_MS) {
+        return;
+    }
+    const stopped = ready && world.tick - p.lastInput <= 10;
+    if (waitAt(p, stopped ? 'boss' : null, dtMs)) {
+        requestChallenge(slot);
     }
 }
 export const worldRule = {
@@ -211,7 +225,6 @@ export const worldRule = {
                 waitMs: 0,
                 altarTicks: 0,
                 blockTravel: false,
-                lockBoss: false,
             })),
         };
     },
@@ -260,7 +273,7 @@ export const worldRule = {
             trackCombat(world, p);
             const h = p.battle.hero;
             p.hp = h.hp;
-            p.region = regionAt(h.x, h.y);
+            p.region = regionAt(h.x, h.y, hunt.seed);
             for (const k of ['attackPressed', 'heavyPressed', 'parryPressed', 'jump', 'dodge']) {
                 p.input[k] = false;
             }
@@ -271,7 +284,13 @@ export const worldRule = {
                 slot.epoch++;
                 p.place = 'village';
                 p.region = null;
-                slot.actor.command({ type: 'walk', id: slot.walkId, scene: 'village', graves: slot.graves });
+                slot.actor.command({
+                    type: 'walk',
+                    id: slot.walkId,
+                    scene: 'village',
+                    at: { seed: hunt.seed },
+                    graves: slot.graves,
+                });
                 emit({ type: 'world-return', id: p.id });
                 for (const other of players) {
                     if (other.place === 'castle') {

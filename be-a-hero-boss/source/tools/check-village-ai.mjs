@@ -3,17 +3,18 @@ import { createSessionHost } from '../src/session/inputs.js';
 import { soloSeats } from '../src/session/roster.js';
 import { EXITS } from '../src/sim/village.js';
 import { shouldReturn } from '../src/sim/village-ai.js';
-import { GATE_WAIT_MS } from '../src/sim/world-map.js';
+import { atCastleGate } from './fixtures/castle.mjs';
+import { castleGate, GATE_WAIT_MS, villageGate, atCastle } from '../src/sim/world-map.js';
 import { STEP_MS } from '../src/sim/frame.js';
 
 const seats = soloSeats('player');
 const game = createSessionHost({ matchId: 'smith-roundtrip', seats });
 const snapshot = (i) => game.snapshot(seats[i].id).snapshot;
-function arrival(state, seat, region, bag, hp = 100) {
+function arrival(state, seat, bag, hp = 100) {
     const p = state.match.content.world.players[seat];
     Object.assign(p.bag, bag);
     p.hp = hp;
-    const arrival = EXITS.find((exit) => exit.region === region).arrival;
+    const arrival = EXITS[0].arrival;
     Object.assign(state.match.slots[seat].actor.navigation.at, arrival);
     return p;
 }
@@ -37,7 +38,9 @@ function trip() {
                     assert.ok(tick - entered.get(seat) > 20, 'repeated immediate returns');
                     continue;
                 }
-                assert.equal(event.region, seat % 2 ? 'ruins' : 'forest');
+                const { hero } = snapshot(0).content.world.players[seat].battle;
+                const gate = villageGate(snapshot(0).content.world.hunt.seed);
+                assert.ok(Math.hypot(hero.x - gate.x, hero.y - gate.y) < 200);
                 assert.ok(!shouldReturn(snapshot(0).content.world.players[seat]));
                 entered.set(seat, tick);
             }
@@ -62,8 +65,8 @@ function contestGate() {
         const p = state.match.content.world.players[seat];
         p.gear.levels.sword = 0;
         p.weapon = 0;
-        Object.assign(state.match.slots[seat].actor.navigation.at, { x: 555, y: 150 });
     }
+    atCastleGate(state, [seats[1].id, seats[2].id], 0);
     game.load(state);
     for (let i = 0; i < GATE_WAIT_MS / STEP_MS - 1; i++) {
         game.step();
@@ -71,15 +74,20 @@ function contestGate() {
     }
     game.step();
     const v = snapshot(0);
+    const seed = v.content.world.hunt.seed;
+    const gate = castleGate(seed);
     const loser = v.events.find((e) => e.type === 'world-busy').id;
     assert.notEqual(loser, v.challenge.playerId);
     const before = game.save();
     game.step();
-    assert.ok(game.snapshot(loser).snapshot.walk.walk > 0, 'loser moves off the gate');
-    for (let i = 0; i < 100 && game.snapshot(loser).snapshot.walk; i++) {
+    const waitingPlayer = () => game.snapshot(loser).snapshot.content.world.players.find((p) => p.id === loser);
+    const { x, y } = waitingPlayer().battle.hero;
+    assert.ok(x !== gate.x || y !== gate.y, 'loser moves off the gate');
+    for (let i = 0; i < 20 && atCastle(waitingPlayer().battle.hero, seed); i++) {
         game.step();
     }
-    assert.equal(game.snapshot(loser).snapshot.content.world.players.find((p) => p.id === loser).place, 'field');
+    assert.equal(waitingPlayer().place, 'field');
+    assert.ok(!atCastle(waitingPlayer().battle.hero, seed));
     game.load(before);
     game.control(v.challenge.playerId, { type: 'leave' });
     for (let i = 0; i < 12 && !snapshot(0).challenge; i++) {
@@ -92,15 +100,15 @@ try {
     const initial = game.save();
     contestGate();
     initial.match.tick = 320;
-    arrival(initial, 1, 'ruins', { shard: 4 });
-    arrival(initial, 2, 'forest', { fang: 18 });
-    const weak = arrival(initial, 3, 'ruins', {}, 21);
+    arrival(initial, 1, { shard: 4 });
+    arrival(initial, 2, { fang: 18 });
+    const weak = arrival(initial, 3, {}, 21);
     assert.ok(!shouldReturn(weak));
     game.load(initial);
     const history = trip();
     game.load(initial);
     assert.deepEqual(trip(), history);
-    const surplus = arrival(initial, 3, 'ruins', { heart: 8 }, 21);
+    const surplus = arrival(initial, 3, { heart: 8 }, 21);
     surplus.gear.levels.stone = 2;
     surplus.gear.worn.soul = 'stone';
     assert.ok(!shouldReturn(surplus));

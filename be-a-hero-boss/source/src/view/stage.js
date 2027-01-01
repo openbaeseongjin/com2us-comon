@@ -8,7 +8,7 @@ import { Nameplate } from './nameplate.js';
 import { PostProcess } from './post.js';
 import { Fires, SetBuilder, Statue } from './sets.js';
 import { createRandom, matrixPose, metres } from './space.js';
-import { BATTLE } from './looks.js';
+import { BATTLE, OVERWORLD } from './looks.js';
 import { ARENA, WARDEN_SCALE } from '../sim/arena.js';
 
 // 원본 석판 바닥의 바깥 테두리까지 7.65m. 영상 장면은 원본을 그대로 쓴다.
@@ -40,6 +40,11 @@ export class Stage {
     /** @type {Map<string, THREE.Object3D>} */
     #parts = new Map();
     #lens = 40;
+    #outdoor = false;
+    #stageFog = new THREE.Fog(0);
+    #atmosphere = new THREE.FogExp2(0xb8c5d4, 0.00067);
+    #sceneryLights = new THREE.Group();
+    #studioLights;
     #rimPlane = new THREE.Plane();
     #materials;
     #lifetime = new AbortController();
@@ -55,7 +60,7 @@ export class Stage {
      */
     constructor(canvas, assets, { seed }) {
         this.motion = assets.motion;
-        this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+        this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
         this.renderer.shadowMap.enabled = true;
         this.renderer.localClippingEnabled = true;
         this.renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -64,7 +69,7 @@ export class Stage {
         this.random = createRandom(seed);
         this.scene = new THREE.Scene();
         this.scene.background = new THREE.Color();
-        this.scene.fog = new THREE.Fog(0);
+        this.scene.fog = this.#stageFog;
         this.camera = new THREE.PerspectiveCamera();
         this.time = { value: 0 };
 
@@ -72,6 +77,17 @@ export class Stage {
         this.lamps = Object.fromEntries(Object.entries(LAMPS_OF).map(([name, pick]) => [name, pick(SETS)]));
         const CROWN = SETS.ending.lights.find(({ type }) => type === 'spot');
         this.lights = new Lights(this.scene, { flash: LIGHTS.flash, ember: LIGHTS.ember, crown: CROWN });
+        // Keep the terrain prototype's lighting and colour pipeline isolated
+        // from the cinematic and arena post-processing presets.
+        this.#studioLights = this.scene.children.filter((n) => n.isLight);
+        const sky = new THREE.HemisphereLight(0xf4faff, 0xd1b59e, 1.72);
+        const sun = new THREE.DirectionalLight(0xffecc9, 2.35);
+        sun.position.set(-7, 6, -5);
+        const fill = new THREE.DirectionalLight(0xd5edff, 0.9);
+        fill.position.set(1, 4, 5);
+        this.#sceneryLights.add(sky, sun, fill);
+        this.#sceneryLights.visible = false;
+        this.scene.add(this.#sceneryLights);
         this.#materials = new Materials(assets, this.time);
         this.#buildSets(SETS, new SetBuilder(assets, this.#materials));
         this.#buildCast(assets, this.#materials);
@@ -113,14 +129,32 @@ export class Stage {
         this.#add('raidArena', raid);
         const { base, statue, empty, bars } = sets.village.groups;
         this.#add('village', builder.build(base));
+        this.villageProps = new THREE.Group();
+        this.#add('villageProps', this.villageProps);
         this.villagePeers = new THREE.Group();
-        this.#parts.get('village').add(this.villagePeers);
+        this.villageProps.add(this.villagePeers);
+        // Reuse the authored memorials while leaving the ending's props in place.
+        this.memorialBase = builder.build(
+            base.filter(
+                ([, material, matrix]) =>
+                    Math.abs(matrix[9]) < 0.01 &&
+                    matrix[11] < -1.5 &&
+                    matrix[11] > -2.4 &&
+                    ['Ruin', 'RuinDark', 'HeroBrass'].includes(material),
+            ),
+        );
+        this.memorialStatue = builder.build(statue);
+        this.memorialFlame = builder.build(empty);
+        this.memorialGraves = sets.village.graves.map((list) => builder.build(list));
+
         this.#add('empty', builder.build(empty));
         this.#add('bars', builder.build(bars));
         sets.village.graves.forEach((parts, i) => this.#add(`grave${i}`, builder.build(parts)));
         this.statue = new Statue(builder, statue);
         this.nameplate = new Nameplate();
         this.statue.group.add(this.nameplate.mesh);
+        this.memorialName = new Nameplate();
+        this.memorialStatue.add(this.memorialName.mesh);
         this.#add('statue', this.statue.group);
         this.#add('field', builder.build(sets.field.groups.base));
         this.#add('fieldGraves', builder.build(sets.field.groups.graves));
@@ -171,6 +205,12 @@ export class Stage {
      * @param {string[]} show
      */
     dress(look, show) {
+        this.#outdoor = look === OVERWORLD;
+        this.#sceneryLights.visible = this.#outdoor;
+        for (const light of this.#studioLights) {
+            light.visible = !this.#outdoor;
+        }
+        this.scene.fog = this.#stageFog;
         const raid = look === BATTLE && show.includes('arena');
         this.boss.rig.root.scale.setScalar(raid ? WARDEN_SCALE : 1);
         this.boss.setOpacity(1);
@@ -190,8 +230,12 @@ export class Stage {
         this.scene.fog.color.copy(COLOR);
         this.scene.fog.near = look.fog.near;
         this.scene.fog.far = look.fog.far;
+        if (this.#outdoor) {
+            this.scene.fog = this.#atmosphere;
+            this.scene.background.setHex(0x9cb7c7);
+        }
         this.camera.near = look.lens.near;
-        this.camera.far = look.lens.far;
+        this.camera.far = this.#outdoor ? 7700 : look.lens.far;
         this.post.saturation = look.saturation;
         this.effects.reset();
         this.effects.particles.clear();
@@ -202,6 +246,9 @@ export class Stage {
 
     setVisible(name, visible) {
         this.#parts.get(name).visible = visible;
+        if (name === 'villageProps') {
+            this.#parts.get('villagers').visible = visible;
+        }
     }
 
     isVisible(name) {
@@ -253,10 +300,12 @@ export class Stage {
             });
         }
         this.stats.begin();
-        this.renderer.setRenderTarget(this.post.scene);
+        this.renderer.setRenderTarget(this.#outdoor ? null : this.post.scene);
         this.renderer.clear();
         this.renderer.render(this.scene, this.camera);
-        this.post.render();
+        if (!this.#outdoor) {
+            this.post.render();
+        }
         this.stats.end();
     }
 

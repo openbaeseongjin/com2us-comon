@@ -315,7 +315,8 @@ body:not(.playing) #bossDir {
     right: calc(30 * var(--u) + env(safe-area-inset-right));
 }
 
-body[data-mode='village'] #mute {
+body[data-mode='village'] #mute,
+body:not([data-mode]):has(#village:not([hidden])) #mute {
     top: calc(130 * var(--u) + env(safe-area-inset-top));
 }
 #open-gear {
@@ -351,7 +352,7 @@ body[data-mode='hunt'] #open-gear {
     justify-content: space-between;
     height: calc(116 * var(--u) + env(safe-area-inset-top));
     padding: calc(28 * var(--u) + env(safe-area-inset-top)) calc(46 * var(--u)) 0;
-    background: rgb(5 8 6 / 0.5);
+    background: linear-gradient(90deg, rgb(5 8 6 / 0.76), transparent 39% 61%, rgb(5 8 6 / 0.76));
 }
 
 #village header div:last-child {
@@ -1517,6 +1518,16 @@ body.online #hud [data-part='pause'] {
     pointer-events: none;
     font-size: clamp(11px, 1.5vw, 15px);
     border-left: 2px solid var(--gold);
+}
+@media (orientation: landscape) {
+    body[data-mode='village'] #room {
+        left: auto;
+        right: calc(30 * var(--u) + env(safe-area-inset-right));
+        top: auto;
+        bottom: calc(26 * var(--u) + env(safe-area-inset-bottom));
+        transform: none;
+        max-width: 29vw;
+    }
 }
 body[data-mode='battle'] #room {
     left: 12px;

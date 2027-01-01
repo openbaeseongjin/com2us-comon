@@ -1,3 +1,4 @@
+import { atCastleGate } from './fixtures/castle.mjs';
 import assert from 'node:assert/strict';
 import { createPeerSync } from '../src/net/rollback.js';
 import { createReplicaWorld } from '../src/session/replica.js';
@@ -76,6 +77,7 @@ function network({ timeout = 15000 } = {}) {
     for (const id of ids) {
         const matchId = 'rollback-test';
         const world = createReplicaWorld({ id, ids, matchId });
+        atCastleGate(world, ['B'], 0);
         const confirmed = new Map();
         history.set(id, confirmed);
         let boundary = 0;
@@ -112,6 +114,11 @@ function network({ timeout = 15000 } = {}) {
     }
     return {
         failures,
+        assertAdmission() {
+            for (const { world } of peers.values()) {
+                assert.equal(world.summary().challenge?.playerId, 'B');
+            }
+        },
         partition(block) {
             cut = block;
         },
@@ -136,11 +143,9 @@ function network({ timeout = 15000 } = {}) {
                 }
                 for (const [id, { sync }] of peers) {
                     const actions =
-                        id === 'B' && n === 4
-                            ? [{ type: 'challenge' }]
-                            : id === 'B'
-                              ? [{ type: 'input', value: { moveX: n % 2, moveY: 0, aimBoss: true } }]
-                              : [{ type: 'move', x: Math.floor(n / 10) % 2, y: 0 }];
+                        id === 'B'
+                            ? [{ type: 'input', value: { moveX: n <= 10 ? 0 : n % 2, moveY: 0, aimBoss: true } }]
+                            : [{ type: 'move', x: Math.floor(n / 10) % 2, y: 0 }];
                     sync.advance(n * STEP_MS, actions);
                 }
                 await Promise.resolve();
@@ -158,6 +163,7 @@ function network({ timeout = 15000 } = {}) {
 const room = network();
 try {
     await room.run(48);
+    room.assertAdmission();
     assert.ok(room.status().some((s) => s.rollbacks > 0));
     const pre = room.check();
     room.partition(split);

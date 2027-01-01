@@ -6,10 +6,11 @@ import { UNARMED } from './gear.js';
 // A waiting player owns only a temporary participant. No Match/World exists,
 // so a practice action cannot create loot, gear, records, or network packets.
 export class WaitingPracticeRuntime {
-    constructor(io, { manual = false } = {}) {
+    constructor(io, { manual = false, latency = false, diagnostic = false } = {}) {
         this.manual = manual;
+        this.diagnostic = diagnostic;
         this.now = performance.timeOrigin + performance.now();
-        this.actor = createParticipant(io, { clockMs: this.now });
+        this.actor = createParticipant(io, { clockMs: this.now, latency });
         this.clock = createDeadlineScheduler({
             getIntervalMs: () => STEP_MS,
             maxBacklogTicks: 2,
@@ -32,7 +33,14 @@ export class WaitingPracticeRuntime {
             this.advance(message.ticks);
             return;
         }
-        if (message.type === 'start') {
+        if (this.diagnostic && this.manual && message.type === 'arrange') {
+            this.actor.command(message);
+            return;
+        }
+        if (
+            message.type === 'start' ||
+            (this.diagnostic && message.type === 'confirm' && this.actor.state === 'title')
+        ) {
             const weapon = Number(message.weapon ?? UNARMED);
             if (!Number.isInteger(weapon) || weapon < 0 || weapon > UNARMED) {
                 return;
