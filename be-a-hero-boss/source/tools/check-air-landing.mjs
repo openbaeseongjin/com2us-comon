@@ -18,6 +18,7 @@ const cases = [
     { name: 'slam', gap: 135, input: jump(8, 10), variant: 1 },
     { name: 'clear dash', gap: 175, input: jump(8, 9), variant: 2 },
     { name: 'sword hit', gap: 74, input: combo([1, 7, 13], 20, 28) },
+    { name: 'sword knockdown', gap: 74, input: combo([1, 7, 13], 20, 28) },
     { name: 'fist hit', gap: 74, input: combo([1, 6, 11], 17, 25), weapon: UNARMED },
 ];
 
@@ -45,7 +46,7 @@ function trace(start, scenario, source = 'local', expected, offset = 0) {
     let contact;
     try {
         game.load({ ...start, streams: start.streams.map((s) => ({ ...s, source })) });
-        for (let t = offset + 1; t <= 48; t++) {
+        for (let t = offset + 1; t <= 54; t++) {
             if (source !== 'ai') {
                 assert.ok(game.send(source, 'a', action(t)));
             }
@@ -73,12 +74,21 @@ for (const scenario of cases) {
     const world = start.match.content.world,
         player = world.players[0],
         enemy = world.hunt.monsters[spawn];
+    // Start during recovery so the explosion overlaps the airborne part of each combo.
+    if (enemy.kind === 'ember') {
+        const delay = weapon === UNARMED ? 500 : 650;
+        Object.assign(enemy, { state: 'recovery', timerMs: delay, durationMs: delay });
+    }
     if (weapon === 0) {
         player.gear.levels.sword = 0;
     }
     player.weapon = weapon;
     player.battle.variant = variant;
     Object.assign(equip(player.battle.hero, weapon), { x: enemy.x, y: enemy.y + gap, angle: -Math.PI / 2 });
+    if (name.endsWith('hit')) {
+        // Isolate light hit stun. The knockdown case keeps the hero's normal poise.
+        player.battle.hero.poise = enemy.damage + 1;
+    }
     const { frames, contact } = trace(start, scenario);
     const heroes = frames.map((v) => v.content.world.players[0].battle.hero);
     const hits = frames.flatMap((v) => v.events.filter((e) => e.type === 'hunt-hit'));
@@ -101,7 +111,11 @@ for (const scenario of cases) {
         }
         trace(contact.saved, scenario, 'local', frames, contact.tick);
     }
-    if (name.endsWith('hit')) {
+    if (name === 'sword knockdown') {
+        const struck = heroes.findIndex((h) => h.hp < 100 && h.z > 1);
+        assert.ok(struck > 0 && land - struck <= 20);
+        assert.equal(hits.length, 4);
+    } else if (name.endsWith('hit')) {
         const struck = heroes.findIndex((h) => h.hp < 100 && h.z > 1);
         assert.ok(struck > 0 && land - struck <= 14, name + ' must keep falling through hit stun');
         assert.equal(hits.length, 4);

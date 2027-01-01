@@ -23,21 +23,47 @@ function setup(kind, weapon = 0) {
     }
     return { hunt, m, hero, events, player, step };
 }
-for (const kind of Object.keys(HUNT_TYPES)) {
-    for (let weapon = 0; weapon <= UNARMED; weapon++) {
-        const { hero, m, step, events, player, hunt } = setup(kind, weapon);
-        for (let i = 0; i < 240 && m.hp && hero.hp; i++) {
-            const dx = m.x - hero.x,
-                dy = m.y - hero.y,
-                d = Math.hypot(dx, dy);
-            step({
-                aimBoss: true,
-                moveX: d > 48 ? dx / d : 0,
-                moveY: d > 48 ? dy / d : 0,
-                attackPressed: i % 4 === 1,
-                heavyPressed: i % 23 === 5,
-            });
+function duel(kind, weapon, defend, level = 1) {
+    const scene = setup(kind, weapon);
+    const { hunt, hero, m, step } = scene;
+    hunt.regions[m.region].level = level;
+    let ticks = 0;
+    for (; ticks < 240 && m.hp && hero.hp; ticks++) {
+        const dx = m.x - hero.x,
+            dy = m.y - hero.y,
+            d = Math.hypot(dx, dy);
+        if (defend && m.state === 'windup' && m.timerMs <= 350) {
+            const dodge = kind === 'ember' && m.timerMs === 100;
+            const parryPressed = kind !== 'ember' && m.timerMs === (kind === 'wolf' ? 50 : 100);
+            step({ aimBoss: true, parryPressed, dodge, moveX: dodge ? 1 : 0 });
+            continue;
         }
+        step({
+            aimBoss: true,
+            moveX: d > 48 ? dx / d : 0,
+            moveY: d > 48 ? dy / d : 0,
+            attackPressed: ticks % 4 === 1,
+            heavyPressed: ticks % 23 === 5,
+        });
+    }
+    return { ...scene, ticks };
+}
+for (const kind of Object.keys(HUNT_TYPES)) {
+    // Same sword, range and attack cadence. Only respond to the telegraph in the second run.
+    for (let level = 1; level <= 6; level++) {
+        const rush = duel(kind, 0, false, level);
+        const counter = duel(kind, 0, true, level);
+        assert.equal(counter.m.level, level);
+        assert.equal(counter.m.hp, 0);
+        assert.equal(counter.hero.hp, 100);
+        assert.ok(rush.hero.hp < counter.hero.hp);
+        assert.ok(!rush.hero.hp || counter.ticks < rush.ticks);
+        if (level === 1 || level === 6) {
+            console.log(kind, level, 'counter ms', counter.ticks * STEP_MS, 'rush HP', rush.hero.hp);
+        }
+    }
+    for (let weapon = 0; weapon <= UNARMED; weapon++) {
+        const { hero, m, events, player, hunt } = duel(kind, weapon, kind === 'ember');
         assert.equal(m.hp, 0, kind + ' weapon ' + weapon);
         assert.ok(hero.hp > 0);
         assert.equal(player.battle.status, 'fighting');
@@ -48,17 +74,17 @@ for (const kind of Object.keys(HUNT_TYPES)) {
         assert.ok(hunt.drops.every((drop) => drop.item === spec.item && drop.owner === player.id));
     }
     const bare = setup(kind, UNARMED);
-    for (let i = 0; i < 50; i++) {
+    for (let i = 0; i < 50 && bare.hero.hp === 100; i++) {
         const timing = bare.m.pattern === 'rush' ? 50 : 100;
         bare.step({ aimBoss: true, parryPressed: bare.m.state === 'windup' && bare.m.timerMs === timing });
     }
     const guarded = bare.events.find((e) => e.type === 'hunt-hurt');
     assert.equal(!!guarded.guarded, kind !== 'ember');
-    assert.equal(guarded.damage, kind === 'ember' ? 16 : Math.round(bare.m.damage / 4));
+    assert.equal(guarded.damage, kind === 'ember' ? 36 : Math.round(bare.m.damage / 4));
     assert.equal(bare.hero.counterMs, 0);
     assert.ok(!bare.events.some((e) => e.type === 'hunt-parry'));
     const { step, hero, m, events } = setup(kind);
-    for (let i = 0; i < 50; i++) {
+    for (let i = 0; i < 50 && hero.hp === 100; i++) {
         const timing = m.pattern === 'rush' ? 50 : 100;
         step({ aimBoss: true, parryPressed: m.state === 'windup' && m.timerMs === timing });
     }
@@ -67,7 +93,7 @@ for (const kind of Object.keys(HUNT_TYPES)) {
         events.some((e) => e.type === 'hunt-parry'),
         canParry,
     );
-    assert.equal(hero.hp, canParry ? 100 : 84);
+    assert.equal(hero.hp, canParry ? 100 : 64);
 }
 {
     // Give the competing picker priority in slot order and stand it on the drop.
@@ -132,9 +158,11 @@ for (const kind of Object.keys(HUNT_TYPES)) {
     const bystander = actor('B', m);
     assert.equal(m.victim, player.id);
     hero.x += 140;
-    for (let i = 0; i < 40; i++) {
+    // Only the first rush targets A. A new attack can legitimately target B.
+    for (let i = 0; i < 40 && m.state !== 'recovery'; i++) {
         step({}, [bystander, player]);
     }
+    assert.equal(m.state, 'recovery');
     assert.equal(bystander.battle.hero.hp, 100);
     assert.equal(hero.hp, 100);
 }

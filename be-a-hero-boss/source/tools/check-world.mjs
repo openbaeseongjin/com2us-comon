@@ -290,7 +290,11 @@ try {
     assert.equal(arrived.players[0].x, EXITS.find((exit) => exit.region === event.region).arrival.x);
     assert.deepEqual(render(arrived.players, true), [2, 3], 'the absent hunter keeps their cloak');
     waitingPeersDepart = true;
-    advance(go(0, 0), 180);
+    // A faster hunter may already be back at the forge by a fixed tick.
+    for (let i = 0; i < 180 && trip.summary().players.length > 1; i++) {
+        advance(go(0, 0), 1);
+    }
+    assert.equal(trip.summary().players.length, 1);
     assert.deepEqual(render(trip.summary().players), [], 'no stale actors after the last peer leaves');
 } finally {
     trip.close();

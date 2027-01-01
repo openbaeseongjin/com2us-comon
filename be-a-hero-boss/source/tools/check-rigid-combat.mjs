@@ -84,7 +84,7 @@ function fieldDuel(mode) {
     assert.ok(nearest < wolf.radius + wolf.halfLength + h.radius + 3, `wolf ${mode}: nearest approach ${nearest}px`);
     assert.equal(events.filter((e) => e.type === 'hunt-hurt').length, mode === 'hit' ? 1 : 0);
     assert.equal(events.filter((e) => e.type === 'hunt-parry').length, mode === 'parry' ? 1 : 0);
-    assert.equal(h.hp, mode === 'hit' ? 92 : 100);
+    assert.equal(h.hp, mode === 'hit' ? 100 - wolf.damage : 100);
 }
 function bossDuel(mode) {
     const b = createBattle();
