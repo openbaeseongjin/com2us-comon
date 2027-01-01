@@ -362,19 +362,24 @@ function resolveMonster(m, hunters, seed, emit, impacts) {
     }
 }
 
-// Keep WASM allocations outside serializable actor state. Only rollback
-// checkpoints contain solver state; a HUD snapshot never copies the WASM world.
-const spaces = new WeakMap();
+// Rapier rebuilds contact maps in a different iteration order on restore. Use
+// the sealed end-of-tick snapshot for *every* next step, including uninterrupted
+// play. Saving a HUD frame or joining a room never changes the next input state.
+const solvers = new WeakMap();
 export function disposeHunt(hunt) {
-    spaces.get(hunt)?.free();
-    spaces.delete(hunt);
+    solvers.get(hunt)?.prepared?.free();
+    solvers.delete(hunt);
 }
 export function saveHunt(hunt) {
-    return spaces.get(hunt)?.save() ?? null;
+    return structuredClone(solvers.get(hunt)?.snapshot ?? null);
 }
 export function loadHunt(hunt, checkpoint) {
     if (checkpoint) {
-        spaces.set(hunt, createCombatSpace(true, checkpoint, hunt.seed));
+        const prepared = createCombatSpace(true, checkpoint, hunt.seed);
+        disposeHunt(hunt);
+        solvers.set(hunt, { prepared, snapshot: structuredClone(checkpoint) });
+    } else {
+        disposeHunt(hunt);
     }
 }
 export function stepHunt(hunt, hunters, tick, emit) {
@@ -422,27 +427,31 @@ export function stepHunt(hunt, hunters, tick, emit) {
     ) {
         disposeHunt(hunt);
     } else {
-        if (!spaces.has(hunt)) {
-            spaces.set(hunt, createCombatSpace(true, undefined, seed));
-        }
-        const space = spaces.get(hunt);
-        const entries = [
-            ...hunters.map((h) => ({ key: 'hero/' + h.id, kind: 'hero', actor: h.battle.hero })),
-            ...living.map((m) => ({ key: 'monster/' + m.id, kind: m.kind, actor: m })),
-        ];
-        const motors = space.begin(entries);
-        for (const hunter of hunters) {
-            planHunter(hunt, hunter, tick, seed, motors.get(hunter.battle.hero));
-        }
-        for (const m of living) {
-            planMonster(m, hunters, seed, motors.get(m));
-        }
-        const impacts = space.advance();
-        for (const hunter of hunters) {
-            resolveHunter(hunt, hunter, tick, emit, seed);
-        }
-        for (const m of living) {
-            resolveMonster(m, hunters, seed, emit, impacts);
+        const state = solvers.get(hunt);
+        const space = state?.prepared ?? createCombatSpace(true, state?.snapshot, seed);
+        solvers.delete(hunt);
+        try {
+            const entries = [
+                ...hunters.map((h) => ({ key: 'hero/' + h.id, kind: 'hero', actor: h.battle.hero })),
+                ...living.map((m) => ({ key: 'monster/' + m.id, kind: m.kind, actor: m })),
+            ];
+            const motors = space.begin(entries);
+            for (const hunter of hunters) {
+                planHunter(hunt, hunter, tick, seed, motors.get(hunter.battle.hero));
+            }
+            for (const m of living) {
+                planMonster(m, hunters, seed, motors.get(m));
+            }
+            const impacts = space.advance();
+            for (const hunter of hunters) {
+                resolveHunter(hunt, hunter, tick, emit, seed);
+            }
+            for (const m of living) {
+                resolveMonster(m, hunters, seed, emit, impacts);
+            }
+            solvers.set(hunt, { snapshot: space.save() });
+        } finally {
+            space.free();
         }
     }
     collect(hunt, hunters, tick, emit, seed);

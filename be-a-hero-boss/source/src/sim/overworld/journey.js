@@ -23,7 +23,9 @@ export function planJourney(w, prepared = false) {
     const castle = {
         x: xCastle,
         z: gateZ - 65,
-        y: clamp(w.ground(xCastle, gateZ) + 68, 150, 179),
+        // The worker has already raised the summit in the transferred grid.
+        // Read the finished foundation under the keep, never add its relief twice.
+        y: prepared ? w.ground(xCastle, gateZ - 65) : clamp(w.ground(xCastle, gateZ) + 68, 150, 179),
         name: '마왕성',
     };
     const massif = makeMassif(w, castle);

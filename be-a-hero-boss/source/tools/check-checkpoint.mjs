@@ -1,6 +1,7 @@
 import { atCastleGate, atField } from './fixtures/castle.mjs';
 import { profiles } from '../vendor/gamekit/rollback.js';
 import { createReplicaWorld } from '../src/session/replica.js';
+import { defaultDecisions } from '../src/session/inputs.js';
 import assert from 'node:assert/strict';
 import { createValueCodec, hashBytes } from '../vendor/gamekit/deterministic.js';
 import { createMatch } from '../src/sim/match.js';
@@ -178,3 +179,41 @@ try {
 } finally {
     field.close();
 }
+
+// Seed 451 produces overlapping contacts at tick 368. Check the wire bytes
+// immediately after loading and after each step of the same input sequence.
+function checkFieldBootstrap() {
+    const options = { id: 'A', ids: ['A', 'B', 'C', 'D'], matchId: 'mixed-peers', mapSeed: 451, local: true };
+    const source = createReplicaWorld(options);
+    const receiver = createReplicaWorld(options);
+    const transport = createValueCodec();
+    const checkpoint = 368;
+    try {
+        for (let tick = 1; tick <= checkpoint + 70; tick++) {
+            const read = () => source.snapshot(options.id);
+            const action = defaultDecisions(tick - 1, 0, read, read().state);
+            const moves = new Map([[options.id, action ? [action] : []]]);
+            source.step(moves, tick, [options.id]);
+            source.confirm(tick);
+            if (tick < checkpoint) {
+                continue;
+            }
+            const expected = transport.encode(source.save()).slice();
+            if (tick === checkpoint) {
+                const state = transport.decode(expected);
+                assert.ok(receiver.validate(state));
+                receiver.load(state);
+            } else {
+                receiver.step(moves, tick, [options.id]);
+            }
+            const actual = transport.encode(receiver.save());
+            assert.equal(actual.length, expected.length, 'bootstrap size at tick ' + tick);
+            assert.equal(Buffer.compare(actual, expected), 0, 'bootstrap bytes at tick ' + tick);
+        }
+        console.log('Field bootstrap: seed 451, tick 368 and 70 subsequent checkpoints byte-identical.');
+    } finally {
+        receiver.close();
+        source.close();
+    }
+}
+checkFieldBootstrap();
