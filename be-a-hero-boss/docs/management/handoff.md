@@ -1,6 +1,6 @@
 # BE A HERO 개발 인계
 
-**[v0.18.0 플레이](https://openbaeseongjin.github.io/com2us-comon/) · [조작법](../../README.md) · [개발 환경](../../source/README.md) · [남은 작업](todo.md)**
+**[v0.18.1 플레이](https://openbaeseongjin.github.io/com2us-comon/) · [조작법](../../README.md) · [개발 환경](../../source/README.md) · [남은 작업](todo.md)**
 
 사람 한 명부터 네 명까지 같은 규칙으로 한 판을 끝낼 수 있다. 혼자 시작하면 봇 셋이 합류한다. 팀원 셋이 테스트할 때는 자동 매칭에서 방장이 빈 한 자리를 봇으로 채우거나, 직접 초대에서 **사람 3명 · 봇 1명**을 고른다.
 
