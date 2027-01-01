@@ -239,7 +239,6 @@ try {
     game.step();
     assert.equal(view().state, 'dead');
     step({ a: { type: 'respawn' } });
-    step({ a: { type: 'world', intent: 'choose', option: 'shortcut' } });
     assert.equal(view().lifeId, 2);
     assert.deepEqual(world().offerings, full);
     step({ a: challenge });

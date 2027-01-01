@@ -1,6 +1,5 @@
 import { alignEnemyBlade } from './enemy-blade.js';
 import * as T from 'three';
-import { CHEST } from '../sim/world-map.js';
 import { placeInto, metres } from './space.js';
 
 const PI = Math.PI,
@@ -319,26 +318,6 @@ function ember(root) {
     };
 }
 
-function treasure() {
-    const parent = joint();
-    placeInto(parent.position, CHEST.x, CHEST.y, 0.025);
-    plate(parent, 0x622f1b, 0, 0.343, 0, 1.28, 0.662, 0.8);
-    plate(parent, bronze, 0, 0.685, 0, 1.3, 0.137, 0.824);
-    plate(parent, iron, 0, 0.082, 0, 1.302, 0.138, 0.821);
-    plate(parent, gold, 0, 0.508, 0.455, 0.25, 0.306, 0.121);
-    spark(parent, cyan, 0, 0.524, 0.529, 0.077, 0.121, 0.063);
-    for (const s of sides) {
-        plate(parent, gold, s * 0.498, 0.421, 0, 0.103, 0.726, 0.885);
-        plate(parent, dark, 0, 0.766, s * 0.164, 1.293, 0.21, 0.449, s * 0.344);
-    }
-    const glow = joint(parent, 0, 1.32, 0);
-    spark(glow, gold, 0, 0, 0, 0.174, 0.302, 0.174);
-    for (const s of sides) {
-        plate(glow, gold, s * 0.241, 0, 0, 0.032, 0.695, 0.037, 0, 0, s * 0.752);
-    }
-    return { parent, glow };
-}
-
 // Three attack footprints: swept disc, forward sector and target disc.
 // The annulus is built from the same contour as the interior to avoid a mismatched rim.
 function outline(kind, radius, extent) {
@@ -523,7 +502,7 @@ function rigFor(m, group) {
     };
 }
 
-const glowColors = { fang: 0xd8efff, shard: 0x6ff8ea, heart: 0xff8835, soul: 0xac54ff };
+const glowColors = { fang: 0xd8efff, shard: 0x6ff8ea, heart: 0xff8835 };
 function showDrop(drop, t, piles) {
     const c = tint.setHex(glowColors[drop.item]).multiplyScalar(1.65);
     const y = 0.3 + 0.052 * sin(t * 2.6 + drop.id);
@@ -551,15 +530,18 @@ export function createHuntCreatures() {
         ring: batch(group, new T.RingGeometry(0.83, 1, 22), 'glow'),
         shadow: batch(group, new T.CircleGeometry(1, 18), 'shadow'),
     };
-    const rigs = new Map(),
-        chest = treasure();
+    const rigs = new Map();
     const all = Object.values(piles);
     let revision = 0;
     return {
         group,
-        update(hunt, timeSeconds, dtSeconds, open) {
+        update(hunt, timeSeconds, dtSeconds, focus) {
             revision++;
             for (const m of hunt.monsters) {
+                // The fog is opaque at 48 m; leave room for the camera boom and attack cues.
+                if (focus && (m.x - focus.x) ** 2 + (m.y - focus.y) ** 2 > 2600 ** 2) {
+                    continue;
+                }
                 if (!rigs.has(m.id)) {
                     rigs.set(m.id, rigFor(m, group));
                 }
@@ -575,16 +557,6 @@ export function createHuntCreatures() {
             }
             for (const drop of hunt.drops) {
                 showDrop(drop, timeSeconds, piles);
-            }
-            if (open?.treasure && !open.claimed) {
-                chest.glow.position.y = 1.31 + 0.097 * sin(timeSeconds * 2.85);
-                chest.glow.rotation.y = timeSeconds;
-                chest.parent.updateMatrixWorld(true);
-                chest.parent.traverse((node) => {
-                    for (const { shape, local, color } of node.userData.parts ?? []) {
-                        piles[shape].push(matrix.multiplyMatrices(node.matrixWorld, local), color);
-                    }
-                });
             }
             for (const pile of all) {
                 pile.flush();

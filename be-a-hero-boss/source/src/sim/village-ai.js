@@ -15,14 +15,14 @@ function plans(p) {
 function order(p) {
     return plans(p).find((item) => ready(p, price(item, levelOf(p, item))));
 }
-export function wantedMaterials(p, open) {
+export function wantedMaterials(p) {
     if (p.weapon === UNARMED) {
-        return open.soul && !p.bag.soul && !p.gear.worn.soul ? ['fang', 'shard', 'soul'] : ['fang', 'shard'];
+        return ['fang', 'shard'];
     }
     const needed = new Set();
     for (const item of plans(p)) {
         for (const [key, n] of Object.entries(price(item, levelOf(p, item)))) {
-            if (p.bag[key] < n && (key !== 'soul' || open.soul)) {
+            if (p.bag[key] < n) {
                 needed.add(key);
             }
         }

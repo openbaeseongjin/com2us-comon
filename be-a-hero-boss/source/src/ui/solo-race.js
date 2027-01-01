@@ -46,7 +46,7 @@ export class SoloRace {
             modes.village.showDefeat(rival, winner.tick * STEP_SECONDS);
             return;
         }
-        if ((current !== modes.village && current !== modes.hunt) || modes.village.ui.busy || modes.hunt.choosing) {
+        if ((current !== modes.village && current !== modes.hunt) || modes.village.ui.busy) {
             this.panel.hidden = true;
             return;
         }

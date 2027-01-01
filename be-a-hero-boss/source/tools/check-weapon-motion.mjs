@@ -6,6 +6,7 @@ import { CharacterRig } from '../src/view/rig.js';
 import { WeaponMotion } from '../src/view/weapon-motion.js';
 import { createBattle, equip } from '../src/sim/core.js';
 import { createCombatSpace } from '../src/sim/physics.js';
+import { fieldLayout } from '../src/sim/world-map.js';
 import { weaponAttack } from '../src/sim/weapons.js';
 
 const model = JSON.parse(gunzipSync(readFileSync(new URL('../assets/models.json.gz', import.meta.url)))).rigs.hero;
@@ -16,9 +17,10 @@ function simulate(weapon, heavy, index, obstacle) {
     const h = createBattle().hero;
     equip(h, weapon);
     const enemy = createBattle().boss;
+    const wall = fieldLayout().walls.find((w) => w.kind === 'ridge');
     Object.assign(h, {
-        x: obstacle === 'wall' ? 1120 : 560,
-        y: 1188,
+        x: obstacle === 'wall' ? wall.x + wall.w / 2 : 1120,
+        y: obstacle === 'wall' ? wall.y + wall.h + 48 : 2650,
         angle: -Math.PI / 2,
         chain: heavy ? 0 : index,
         reach: heavy ? index : 0,

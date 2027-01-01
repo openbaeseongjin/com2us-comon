@@ -19,7 +19,7 @@ function setup(kind, weapon = 0) {
     let tick = 0;
     function step(input = {}, hunters = [player]) {
         player.input = input;
-        stepHunt(hunt, hunters, ++tick, (e) => events.push(e), { shortcut: false });
+        stepHunt(hunt, hunters, ++tick, (e) => events.push(e));
     }
     return { hunt, m, hero, events, player, step };
 }
@@ -33,7 +33,7 @@ function duel(kind, weapon, defend, level = 1) {
             dy = m.y - hero.y,
             d = Math.hypot(dx, dy);
         if (defend && m.state === 'windup' && m.timerMs <= 350) {
-            const dodge = kind === 'ember' && m.timerMs === 100;
+            const dodge = kind === 'ember' && m.timerMs === STEP_MS;
             const parryPressed = kind !== 'ember' && m.timerMs === (kind === 'wolf' ? 50 : 100);
             step({ aimBoss: true, parryPressed, dodge, moveX: dodge ? 1 : 0 });
             continue;

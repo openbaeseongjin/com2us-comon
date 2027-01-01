@@ -1578,7 +1578,6 @@ body[data-mode='battle'] #room {
 }
 #hunt-ui .hunt-profile,
 #hunt-ui .hunt-map,
-#hunt-ui .hunt-use,
 #hunt-ui .hunt-view {
     position: absolute;
     background: linear-gradient(100deg, #060c0af2, #111610d6);
@@ -1594,8 +1593,7 @@ body[data-mode='battle'] #room {
     border-left: 3px solid var(--gold);
 }
 #hunt-ui header,
-#hunt-ui .hunt-bag,
-#hunt-ui .hunt-map > div {
+#hunt-ui .hunt-bag {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -1653,37 +1651,23 @@ body[data-mode='battle'] #room {
     border-radius: 2px;
 }
 #hunt-ui .hunt-map > div {
+    text-align: center;
     padding: 0.35em 0.32em 0.05em;
     white-space: nowrap;
     font-size: 0.91em;
 }
-#hunt-ui .hunt-use,
 #hunt-ui .hunt-view {
     cursor: pointer;
     text-shadow: inherit;
-}
-#hunt-ui .hunt-use {
-    left: 50%;
-    bottom: calc(var(--weapon-floor) + 8.5em);
-    transform: translateX(-50%);
-    border-color: var(--gold);
-    color: var(--gold);
-    min-height: 42px;
-    padding: 0.45em 1.35em;
-    font-size: 1.14em;
-}
-#hunt-ui .hunt-view {
     bottom: var(--weapon-floor);
     left: var(--left);
     min-height: 34px;
     padding: 0.4em 0.75em;
 }
-#hunt-ui .hunt-view:hover,
-#hunt-ui .hunt-use:hover {
+#hunt-ui .hunt-view:hover {
     background: #574633;
 }
-#hunt-ui .hunt-view kbd,
-#hunt-ui .hunt-use kbd {
+#hunt-ui .hunt-view kbd {
     padding: 0.08em 0.32em;
     border: 1px solid currentColor;
     border-radius: 3px;
@@ -1756,9 +1740,6 @@ body.online[data-mode='hunt'] #mute {
         top: auto;
         bottom: var(--weapon-floor);
     }
-    #hunt-ui .hunt-use {
-        bottom: calc(var(--weapon-floor) + 86px);
-    }
     #hunt-ui .hunt-view {
         top: calc(var(--top) + 132px);
         bottom: auto;
@@ -1769,8 +1750,7 @@ body.online[data-mode='hunt'] #mute {
         font-size: 10px;
     }
 }
-body.touch #hunt-ui .hunt-view kbd,
-body.touch #hunt-ui .hunt-use kbd {
+body.touch #hunt-ui .hunt-view kbd {
     display: none;
 }
 @media (pointer: coarse) and (orientation: landscape), (max-height: 450px) {
@@ -1787,11 +1767,6 @@ body.touch #hunt-ui .hunt-use kbd {
     #hunt-ui .weapon-item {
         height: 40px;
         align-items: center;
-    }
-    #hunt-ui .hunt-use {
-        left: 46%;
-        bottom: var(--weapon-floor);
-        min-height: 36px;
     }
     #hunt-ui .hunt-view {
         top: calc(var(--top) + 124px);
@@ -1846,9 +1821,6 @@ body.touch #hunt-ui .hunt-use kbd {
     #hunt-ui .weapon-dock [data-part='combo'] {
         display: none;
     }
-    #hunt-ui .hunt-use {
-        bottom: calc(175px + env(safe-area-inset-bottom));
-    }
     #hunt-ui .hunt-view {
         left: var(--left);
         right: auto;
@@ -1885,57 +1857,6 @@ body.touch #hunt-ui .hunt-use kbd {
     font-size: clamp(12px, 1.4vw, 16px);
     width: max-content;
     max-width: 70%;
-}
-#field-fall:not([hidden]) {
-    position: fixed;
-    inset: 0;
-    display: grid;
-    place-items: center;
-    background: #111519ab;
-    z-index: 40;
-    padding: 15px;
-}
-#field-fall section {
-    max-width: 470px;
-    max-height: 100%;
-    overflow-y: auto;
-    padding: 28px;
-    background: #141b1df5;
-    border: 1px solid #bba678;
-    color: #ece6d5;
-    text-align: center;
-}
-#field-fall small,
-#field-fall h2 {
-    color: var(--gold);
-}
-#field-fall button {
-    background: #efd496;
-    color: #272321;
-    font-weight: bold;
-    padding: 12px 22px;
-    margin: 4px;
-    border: none;
-    cursor: pointer;
-}
-#field-fall button:hover {
-    background: #fff4d1;
-}
-.wolf-soul {
-    color: #ddb4ff;
-}
-#field-fall p {
-    word-break: keep-all;
-}
-@media (max-height: 450px) {
-    #field-fall section {
-        padding: 12px 18px;
-        font-size: 14px;
-    }
-    #field-fall h2,
-    #field-fall p {
-        margin-block: 0.65em;
-    }
 }
 body[data-mode='hunt'] #room {
     top: 7px;
@@ -2359,9 +2280,6 @@ body.online #shadow-hud footer {
 }
 .gear-bag [data-material='heart'] svg {
     color: #f1875b;
-}
-.gear-box [data-material='soul'] svg {
-    color: #ddb4ff;
 }
 .gear-box nav {
     grid-area: slots;

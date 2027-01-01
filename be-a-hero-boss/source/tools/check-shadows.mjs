@@ -167,7 +167,7 @@ function checkReturns() {
         game.load(slam);
         frame(game);
         assert.equal(player(game, 'b').shadowResult.reason, 'dead');
-        assert.equal(game.summary().world.open.soul, false, 'a fallen shadow is not a hero death');
+        assert.equal(view(game, 'b').lifeId, 1, 'a fallen shadow is not a hero death');
         game.load(active);
         const orphan = structuredClone(active);
         orphan.match.slots[0].actor.battle.shadows.pop();

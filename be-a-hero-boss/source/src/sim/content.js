@@ -2,7 +2,7 @@
 import { worldRule } from './world.js';
 export const gameContent = [worldRule];
 
-export function createContent(modules, ids) {
+export function createContent(modules, ids, seed) {
     const rules = new Map(),
         inboxes = new Map();
     const seats = Object.freeze([...ids]);
@@ -17,7 +17,7 @@ export function createContent(modules, ids) {
         rules.set(rule.key, rule);
         inboxes.set(rule.key, []);
     }
-    let state = Object.fromEntries(modules.map((rule) => [rule.key, rule.create(seats)]));
+    let state = Object.fromEntries(modules.map((rule) => [rule.key, rule.create(seats, seed)]));
     return {
         valid(action) {
             return rules.get(action?.type)?.valid(action) === true;
@@ -58,7 +58,7 @@ export function createContent(modules, ids) {
                 return false;
             }
             for (const [key, rule] of rules) {
-                if (!Object.hasOwn(value, key) || (rule.validate && !rule.validate(value[key], seats))) {
+                if (!Object.hasOwn(value, key) || (rule.validate && !rule.validate(value[key], seats, seed))) {
                     return false;
                 }
             }

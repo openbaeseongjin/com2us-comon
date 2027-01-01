@@ -66,7 +66,6 @@ export function offerWeapons(world, slots, requests, emit) {
         const item = weapons.get(action.item);
         if (
             donor.place !== 'village' ||
-            donor.pending ||
             actor.state !== 'title' ||
             actor.location?.nearby !== 'altar' ||
             !item ||

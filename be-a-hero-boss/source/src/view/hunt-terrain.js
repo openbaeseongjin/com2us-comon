@@ -1,11 +1,9 @@
 import * as T from 'three';
 import { createRandom, place } from './space.js';
-import { GATES, WALLS, REGIONS } from '../sim/world-map.js';
+import { GATES, FIELD_WIDTH as width, FIELD_HEIGHT as depth, fieldLayout, hasLine } from '../sim/world-map.js';
 
 // Horizontal positions match the simulation. Mesh dimensions are in metres.
 const tau = Math.PI * 2;
-const width = Math.max(...REGIONS.map((a) => a.x + a.w)),
-    depth = Math.max(...REGIONS.map((a) => a.y + a.h));
 const { sin, cos } = Math;
 const palette = {
     moss: [0x284338, 0x435c3a, 0x577342, 0x758b4e, 0x93a453],
@@ -62,7 +60,10 @@ function batches() {
         size = new T.Vector3(),
         angles = new T.Euler();
     function put(shape, color, x, y, h, w, t, d, yaw = 0, lean = 0, lit = false, roll = 0) {
-        const key = shape + (lit ? 'Light' : '');
+        // Keep contiguous patches in separate batches so the camera and the
+        // shadow pass both skip unseen stands of trees and ruins.
+        const patch = (x < width / 2 ? 0 : 1) + (y < depth / 2 ? 0 : 2);
+        const key = shape + (lit ? 'Light' : patch);
         if (!sets.has(key)) {
             sets.set(key, { shape, lit, members: [] });
         }
@@ -87,14 +88,52 @@ function batches() {
     return { group, put, build };
 }
 
+// A trail joins nearby clearings only if it fits between the actual colliders.
+// Both the ground tint and the loose paving use this distance field.
+function trails(spawns, seed) {
+    const segments = [];
+    for (const a of [...GATES, ...spawns]) {
+        const candidates = spawns
+            .filter((b) => b !== a)
+            .map((b) => ({ b, dx: b.x - a.x, dy: b.y - a.y }))
+            .sort((u, v) => u.dx ** 2 + u.dy ** 2 - v.dx ** 2 - v.dy ** 2);
+        let remaining = GATES.includes(a) ? 1 : 2;
+        for (const { b, dx, dy } of candidates) {
+            const lengthSquared = dx * dx + dy * dy;
+            if (lengthSquared > 1200 ** 2) {
+                break;
+            }
+            if (!hasLine(a, b, seed, 55)) {
+                continue;
+            }
+            if (!segments.some((s) => s.a === b && s.b === a)) {
+                segments.push({ a, b, dx, dy, lengthSquared });
+            }
+            if (--remaining === 0) {
+                break;
+            }
+        }
+    }
+    return (x, y) => {
+        let best = 130 ** 2;
+        for (const { a, dx, dy, lengthSquared } of segments) {
+            const u = x - a.x,
+                v = y - a.y;
+            const t = Math.max(0, Math.min(1, (u * dx + v * dy) / lengthSquared));
+            best = Math.min(best, (u - dx * t) ** 2 + (v - dy * t) ** 2);
+        }
+        return Math.sqrt(best);
+    };
+}
+
 function soil(roads, random) {
-    const surface = new T.PlaneGeometry(width / 40 + 14, depth / 40 + 15, 140, 110).rotateX(-Math.PI / 2);
+    const surface = new T.PlaneGeometry(width / 40 + 14, depth / 40 + 15, 164, 124).rotateX(-Math.PI / 2);
     const pos = surface.attributes.position;
     const colors = new T.BufferAttribute(new Float32Array(pos.count * 3), 3);
     const green = new T.Color(0x516042),
         ash = new T.Color(0x584643),
         ochre = new T.Color(0x967b55),
-        rust = new T.Color(0x73574b);
+        rust = new T.Color(0x966c50);
     const origin = place(width / 2, depth / 2);
     const tint = new T.Color();
     for (let i = 0; i < pos.count; i++) {
@@ -102,8 +141,13 @@ function soil(roads, random) {
             z = pos.getZ(i) + random(-0.19, 0.19);
         const u = x * 40 + width / 2,
             v = z * 40 + depth / 2;
-        const mix = T.MathUtils.smoothstep(x + sin(z * 0.55), -4, 4);
-        const mottling = 0.95 + sin(0.81 * x + sin(z)) * 0.065 + sin(z * 1.26 + x * 0.27) * 0.055 + random(-0.14, 0.11);
+        const mix = T.MathUtils.smoothstep(x + 2.3 * sin(z * 0.38) + sin(z * 0.85), -5, 5);
+        const mottling =
+            0.95 +
+            0.12 * sin(x * 0.37 + z * 0.18) +
+            sin(0.81 * x + sin(z)) * 0.065 +
+            sin(z * 1.26 + x * 0.27) * 0.055 +
+            random(-0.14, 0.11);
         const road = T.MathUtils.smoothstep(roads(u, v) + random(-7, 8), 30, 110);
         tint.copy(ochre)
             .lerp(rust, mix)
@@ -120,28 +164,13 @@ function soil(roads, random) {
     return ground;
 }
 
-export function createHuntTerrain() {
-    const { range: r } = createRandom(924371);
+export function createHuntTerrain(seed) {
+    const { walls, spawns } = fieldLayout(seed);
+    const { range: r } = createRandom(seed);
     const pick = (colors) => colors[Math.floor(r(0, colors.length))];
     const { put, group, build } = batches();
-    const seal = batches();
-    const gate = WALLS.find((w) => w.kind === 'seal');
-    const cx = gate.x + gate.w * 0.5,
-        cy = gate.y + gate.h * 0.5;
-    const roads = (x, y) =>
-        Math.min(
-            ...GATES.map((g) =>
-                Math.abs(
-                    x -
-                        g.x -
-                        22 * sin((y - g.y) * 0.008) +
-                        (g.x < cx ? 132 : -129) * Math.exp(-((y - 540) ** 2) / 26700),
-                ),
-            ),
-            Math.abs(y - 300 + 27 * sin(x * 0.013)),
-            Math.abs(y - 1290 + 14 * cos(x * 0.015)),
-            Math.abs(y - cy) + Math.max(0, Math.abs(x - cx) - 570),
-        );
+    const cx = width / 2;
+    const roads = trails(spawns, seed);
     group.add(soil(roads, r));
     group.name = 'Hunting grounds';
     function rock(x, y, size, forest, base = 0) {
@@ -172,11 +201,11 @@ export function createHuntTerrain() {
             );
         }
     }
-    function fir(x, y, h) {
+    function fir(x, y, h, amber = r(0, 1) < 0.14) {
         put('column', 0x503b2d, x, y, h * 0.34, h * 0.105, h * 0.71, h * 0.115, r(0, tau));
         const pine = [0x153930, 0x215041, 0x306348, 0x467357];
         const autumn = [0x5f3b27, 0x93512a, 0xba7638, 0xde9933];
-        const leaves = r(0, 1) < 0.14 ? autumn : pine;
+        const leaves = amber ? autumn : pine;
         for (let k = 0; k < 4; k++) {
             const span = h * (0.56 - 0.082 * k);
             put(
@@ -218,30 +247,16 @@ export function createHuntTerrain() {
         put('shard', 0xffdd75, x + 3, y - 2, h + 0.56, 0.32, 0.54, 0.35, 0.3, -0.12, true);
     }
     // Returns, milestones and gates share the same cut-stone silhouette.
-    function arch(x, y, half, forest, rotated = false) {
+    function arch(x, y, half, forest) {
         const high = 4.55;
         const base = forest ? 0x425449 : coal;
-        const yaw = rotated ? Math.PI / 2 : 0;
         const piece = (offset, h, w, t, d, color, angle = 0, lit = false) => {
-            put(
-                'block',
-                color,
-                x + (rotated ? 0 : offset),
-                y + (rotated ? -offset : 0),
-                h,
-                w,
-                t,
-                d,
-                yaw,
-                0,
-                lit,
-                angle,
-            );
+            put('block', color, x + offset, y, h, w, t, d, 0, 0, lit, angle);
         };
         for (const sign of [-1, 1]) {
             const end = sign * half;
-            const px = x + (rotated ? 0 : end),
-                py = y + (rotated ? -end : 0);
+            const px = x + end,
+                py = y;
             pillar(px, py, high, 0.86);
             for (const k of [0.3, 1.12, 3.45, 4.2]) {
                 piece(end, k, 1.1, 0.16, 1.1, iron);
@@ -325,7 +340,7 @@ export function createHuntTerrain() {
         }
         arch(g.x, -18, 105, forest);
         // Trace each district's return path with pairs of weathered roadside lamps.
-        for (const y of [1230, 375]) {
+        for (const y of [g.y - 210, g.y - 330]) {
             for (const sign of [-1, 1]) {
                 const x = g.x + sign * 116;
                 put('column', iron, x, y, 0.32, 0.23, 0.65, 0.23);
@@ -334,34 +349,11 @@ export function createHuntTerrain() {
             }
         }
     }
-    for (const wall of WALLS) {
+    for (const wall of walls) {
         const { x, y, w, h, kind } = wall;
         const midX = x + w / 2,
             midY = y + h / 2;
-        if (kind === 'seal') {
-            const radius = h * 0.5;
-            arch(midX, midY, radius + 10, false, true);
-            for (let j = 0; j < 8; j++) {
-                const yy = y + (h * (j + 0.5)) / 8;
-                seal.put('block', iron, midX, yy, 1.9, w / 40, 3.8, h / 330);
-                seal.put('block', 0xee803d, midX, yy, 1.86, w / 40 + 0.024, 3.5, 0.04, 0, 0, true);
-            }
-            for (const size of [2.2, 1.54, 0.56]) {
-                seal.put(
-                    'block',
-                    size === 1.54 ? coal : 0xffbb5d,
-                    midX,
-                    midY,
-                    2,
-                    w / 40 + 0.1 + (2.3 - size) * 0.09,
-                    size,
-                    size,
-                    0,
-                    Math.PI / 4,
-                    size !== 1.54,
-                );
-            }
-        } else if (kind === 'ridge') {
+        if (kind === 'ridge') {
             const count = Math.ceil(h / 62);
             for (let j = 0; j < count; j++) {
                 const yy = y + (h * (j + 0.5)) / count;
@@ -373,18 +365,51 @@ export function createHuntTerrain() {
                 }
             }
         } else {
-            const forest = kind === 'grove';
-            for (let j = 0; j < 12; j++) {
-                rock(r(x, x + w), r(y, y + h), r(0.46, 1.38), forest);
+            // Every solid rectangle has a continuous visible base, even for a long,
+            // narrow grove. Avoid apparent gaps between trees that can't be crossed.
+            const forest = kind === 'grove',
+                across = w > h;
+            const count = Math.ceil(Math.max(w, h) / 78);
+            const amber = r(0, 1) < 0.27;
+            for (let j = 0; j < count; j++) {
+                const u = (j + 0.5) / count;
+                const px = across ? x + w * u : midX;
+                const py = across ? midY : y + h * u;
+                const sx = w / (across ? count : 1) / 40;
+                const sy = h / (across ? 1 : count) / 40;
+                const height = forest ? r(0.5, 0.97) : r(0.55, 1.4);
+                put(
+                    forest ? 'rock' : 'block',
+                    pick(forest ? palette.moss : palette.slate),
+                    px,
+                    py,
+                    height * 0.33,
+                    sx * (forest ? 1.55 : 1),
+                    height,
+                    sy * (forest ? 1.55 : 1),
+                );
+                if (forest) {
+                    fir(px + r(-13, 13), py + r(-13, 13), r(2.6, 5.6), amber);
+                } else {
+                    put('block', stone, px, py, height * 0.84, sx, 0.14, sy, r(-0.04, 0.04));
+                }
+                for (let k = 0; k < 3; k++) {
+                    rock(px + r(-18, 18) * sx, py + r(-18, 18) * sy, r(0.52, 1.37), forest);
+                }
             }
             if (forest) {
-                fir(midX, midY, r(5.5, 7.7));
-                fir(x + w * 0.17, y + h * 0.65, r(3.1, 5.4));
-                fir(x + w * 0.81, y + h * 0.21, r(3.6, 5.1));
+                fir(midX + (across ? 0 : 28), midY + (across ? 28 : 0), r(5.5, 8.3), amber);
             } else {
-                const height = r(2.25, 4.4);
+                const height = r(2.7, 5.1);
                 pillar(midX, midY, height, 1.05);
-                pillar(x + w * 0.83, y + h * 0.2, height * 0.47, 0.92);
+                for (const sign of [-1, 1]) {
+                    pillar(
+                        midX + (across ? sign * w * 0.38 : 0),
+                        midY + (across ? 0 : sign * h * 0.38),
+                        height * r(0.35, 0.9),
+                        0.92,
+                    );
+                }
                 brazier(midX, midY, height + 0.16);
                 put('block', 0x8f2b1d, midX, midY + 0.56 * 40, height * 0.64, 0.68, height * 0.46, 0.04);
                 put('block', brass, midX, midY + 0.59 * 40, height * 0.65, 0.3, 0.3, 0.045, 0, 0, false, Math.PI / 4);
@@ -392,7 +417,7 @@ export function createHuntTerrain() {
         }
     }
     // Broken paving and long grasses collect at the margins of the traffic lanes.
-    for (let i = 0; i < 1450; i++) {
+    for (let i = 0; i < 4100; i++) {
         const x = r(0, width),
             y = r(0, depth),
             forest = x < cx;
@@ -415,7 +440,7 @@ export function createHuntTerrain() {
             );
         } else if (forest) {
             const hue = pick(palette.moss);
-            for (let j = 0; j < 4; j++) {
+            for (let j = 0; j < 3; j++) {
                 const h = r(0.12, 0.37);
                 put('shard', hue, x + r(-6, 6), y + r(-7, 7), h * 0.39, 0.115, h, 0.069, r(0, tau), r(0.12, 0.68));
             }
@@ -432,13 +457,11 @@ export function createHuntTerrain() {
         }
     }
     build();
-    seal.build();
-    group.add(seal.group);
     const spirits = new T.BufferGeometry();
-    const particles = new Float32Array(180 * 3);
+    const particles = new Float32Array(460 * 3);
     const coord = new T.BufferAttribute(particles, 3).setUsage(T.DynamicDrawUsage);
     spirits.setAttribute('position', coord);
-    const motes = Array.from({ length: 180 }, () => ({
+    const motes = Array.from({ length: coord.count }, () => ({
         p: place(r(0, width), r(0, depth)),
         offset: r(0, 4),
         speed: r(0.26, 0.63),
@@ -456,8 +479,7 @@ export function createHuntTerrain() {
     );
     embers.frustumCulled = false;
     group.add(embers);
-    function update(open, timeSeconds) {
-        seal.group.visible = !open.shortcut;
+    function update(timeSeconds) {
         for (let i = 0; i < motes.length; i++) {
             const { p, offset, speed } = motes[i],
                 u = (offset + timeSeconds * speed) % 4;
@@ -483,6 +505,6 @@ export function createHuntTerrain() {
         }
         group.removeFromParent();
     }
-    update({}, 0);
-    return { group, update, dispose };
+    update(0);
+    return { group, seed, update, dispose };
 }

@@ -5,7 +5,7 @@ import R from './attack-shapes.js';
 import { deterministicMath as M } from '../../vendor/gamekit/deterministic.js';
 import { ARENA, REACTION } from './core.js';
 import { STEP_MS, TICK_RATE } from './frame.js';
-import { WALLS, REGIONS } from './world-map.js';
+import { fieldLayout, FIELD_WIDTH, FIELD_HEIGHT } from './world-map.js';
 
 export const SUBSTEPS = 3;
 export const PHYSICS_HZ = TICK_RATE * SUBSTEPS;
@@ -133,7 +133,7 @@ function continueStep(row, dt) {
     }
 }
 
-function boundaries(world, field) {
+function boundaries(world, field, seed) {
     const box = (x, y, w, h, angle = 0) =>
         world.createCollider(
             R.ColliderDesc.cuboid(w / (2 * SCALE), 12, h / (2 * SCALE))
@@ -143,26 +143,22 @@ function boundaries(world, field) {
                 .setCollisionGroups(groups(TERRAIN)),
         );
     world.createCollider(
-        R.ColliderDesc.cuboid(100, 0.5, 100)
+        R.ColliderDesc.cuboid(field ? FIELD_WIDTH / SCALE : 100, 0.5, 100)
             .setTranslation(0, -0.5, 0)
             .setFriction(0)
             .setCollisionGroups((TERRAIN << 16) | AIRBORNE | WEAPON | HOSTILE),
     );
     if (field) {
-        const width = Math.max(...REGIONS.map((r) => r.x + r.w)),
-            height = Math.max(...REGIONS.map((r) => r.y + r.h));
+        const width = FIELD_WIDTH,
+            height = FIELD_HEIGHT;
         box(-20, height / 2, 40, height + 80);
         box(width + 20, height / 2, 40, height + 80);
         box(width / 2, -20, width + 80, 40);
         box(width / 2, height + 20, width + 80, 40);
-        let seal = null;
-        for (const wall of WALLS) {
-            const collider = box(wall.x + wall.w / 2, wall.y + wall.h / 2, wall.w, wall.h);
-            if (wall.kind === 'seal') {
-                seal = collider.handle;
-            }
+        for (const wall of fieldLayout(seed).walls) {
+            box(wall.x + wall.w / 2, wall.y + wall.h / 2, wall.w, wall.h);
         }
-        return seal;
+        return;
     }
     // Tangential wall segments meet at the edge of the circular arena.
     const count = 48,
@@ -177,9 +173,11 @@ function boundaries(world, field) {
 
 // Controllers supply planar speeds in pixels/s and lift in m/s.
 // Rapier integrates each dynamic body and resolves all contacts together.
-export function createCombatSpace(field, checkpoint) {
+export function createCombatSpace(field, checkpoint, seed) {
     const world = checkpoint ? R.World.restoreSnapshot(checkpoint.bytes) : new R.World({ x: 0, y: -GRAVITY, z: 0 });
-    const seal = checkpoint ? checkpoint.seal : boundaries(world, field);
+    if (!checkpoint) {
+        boundaries(world, field, seed);
+    }
     const bodies = new Map();
     world.maxCcdSubsteps = 4;
     world.numSolverIterations = 10;
@@ -219,10 +217,7 @@ export function createCombatSpace(field, checkpoint) {
     const weapons = createWeapons(world, checkpoint?.weapons);
     let rows = [];
     const drives = new Map();
-    function begin(entries, open = false) {
-        if (seal !== null) {
-            world.getCollider(seal).setEnabled(!open);
-        }
+    function begin(entries) {
         const live = new Set(entries.map((e) => e.key));
         for (const [key, body] of bodies) {
             if (!live.has(key)) {
@@ -408,7 +403,6 @@ export function createCombatSpace(field, checkpoint) {
         save: () => ({
             bytes: world.takeSnapshot(),
             weapons: weapons.save(),
-            seal,
             handles: Array.from(bodies, ([key, b]) => [key, b.handle]),
         }),
         free: () => world.free(),

@@ -68,13 +68,7 @@ export class VillageMode {
 
     /** 가상 조이스틱을 쓸 수 있는 때인지 */
     get walking() {
-        return (
-            !this.game.altar.active &&
-            !this.game.gear.active &&
-            !this.game.modes.hunt.choosing &&
-            !this.ui.busy &&
-            this.#leavingFor === null
-        );
+        return !this.game.altar.active && !this.game.gear.active && !this.ui.busy && this.#leavingFor === null;
     }
 
     status() {

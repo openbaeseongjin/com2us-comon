@@ -10,9 +10,6 @@ import { offeringFor, shouldReturn, villageDecision, wantedMaterials, wantsChall
 export function fieldDecision(tick, seat, view) {
     const world = view.content.world;
     const p = world.players[seat];
-    if (p.pending) {
-        return { type: 'world', intent: 'choose', option: world.open.shortcut ? 'treasure' : 'shortcut' };
-    }
     // Loot never forces a swap. A rival can spend a normal action to fill an empty slot.
     if (p.place === 'village' || (p.place === 'field' && canEquip(p.battle.hero))) {
         const available = ITEMS.find(
@@ -30,9 +27,9 @@ export function fieldDecision(tick, seat, view) {
         return null;
     }
     const hero = p.battle.hero;
-    const { monsters, drops } = world.hunt;
+    const { monsters, drops, seed } = world.hunt;
     const input = (value) => ({ type: 'input', value });
-    const walk = (goal) => input(toward(hero, waypoint(hero, goal, world.open)));
+    const walk = (goal) => input(toward(hero, waypoint(hero, goal, seed)));
     // During another hero's attempt there is time to defend instead of trading hits.
     const warning =
         view.challenge &&
@@ -57,7 +54,7 @@ export function fieldDecision(tick, seat, view) {
     if (shouldReturn(p) || wantsChallenge(tick, seat, view, p) || offeringFor(view, p)) {
         return returnGate(hero) ? input({}) : walk(closest(hero, GATES));
     }
-    const wanted = wantedMaterials(p, world.open);
+    const wanted = wantedMaterials(p);
     const need = (key) => !wanted.length || wanted.includes(key);
     const drop = closest(
         hero,
@@ -70,10 +67,7 @@ export function fieldDecision(tick, seat, view) {
     const target =
         closest(
             hero,
-            alive.filter((m) => {
-                const { item, bonus } = HUNT_TYPES[m.kind];
-                return need(item) || (bonus && world.open[bonus] && need(bonus));
-            }),
+            alive.filter((m) => need(HUNT_TYPES[m.kind].item)),
         ) ?? closest(hero, alive);
     if (!target) {
         return input({});
@@ -81,7 +75,7 @@ export function fieldDecision(tick, seat, view) {
     const d = distance(hero, target);
     // Pushing into the wolf's nose cannot reach its centre. Measure from the body instead.
     const body = target.radius + target.halfLength;
-    if (d > body + (hero.weapon === UNARMED ? 34 : 58) || !hasLine(hero, target, world.open)) {
+    if (d > body + (hero.weapon === UNARMED ? 34 : 58) || !hasLine(hero, target, seed)) {
         return walk(target);
     }
     const smash = hero.chain >= 2 && hero.stamina > 19;

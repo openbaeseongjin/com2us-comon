@@ -9,6 +9,7 @@ export function createReplicaWorld({
     id,
     ids,
     matchId,
+    mapSeed,
     local = false,
     humanCount,
     decide,
@@ -50,6 +51,7 @@ export function createReplicaWorld({
     };
     const match = createSessionHost({
         matchId,
+        mapSeed,
         seats: ids.map((key) => ({ id: key, source: active.has(key) ? 'remote' : 'ai' })),
         latency,
         decide,

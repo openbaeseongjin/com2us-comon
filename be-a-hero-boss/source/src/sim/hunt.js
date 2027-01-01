@@ -7,13 +7,12 @@ import { updateHero, resolveHero, damageTarget, hurtHero, advanceReaction, canPa
 import { createCombatSpace } from './physics.js';
 import { diskHits } from './attack-shapes.js';
 import { STEP_MS } from './frame.js';
-import { REGIONS, SPAWNS, clampField, hasLine } from './world-map.js';
+import { REGIONS, fieldLayout, clampField, hasLine } from './world-map.js';
 
 export const HUNT_TYPES = {
     wolf: {
         name: '잿빛 늑대',
         item: 'fang',
-        bonus: 'soul',
         amount: 2,
         hp: 85,
         damage: 22,
@@ -66,7 +65,6 @@ export const HUNT_TYPES = {
 };
 const distance = (a, b) => M.hypot(a.x - b.x, a.y - b.y);
 const pos = (actor) => ({ x: actor.x, y: actor.y });
-const spawnById = new Map(SPAWNS.map((s) => [s.id, s]));
 const MAX_LEVEL = 6;
 const REST_MS = 30000;
 const SCATTER_MS = 350;
@@ -111,9 +109,10 @@ function spawn(site, level) {
         pushZ: 0,
     };
 }
-export function createHunt() {
+export function createHunt(seed = 1) {
     return {
-        monsters: SPAWNS.map((site) => spawn(site, 1)),
+        seed,
+        monsters: fieldLayout(seed).spawns.map((site) => spawn(site, 1)),
         drops: [],
         serial: 0,
         regions: Object.fromEntries(REGIONS.map(({ id }) => [id, { level: 1, kills: 0, lastKill: 0 }])),
@@ -123,18 +122,17 @@ function phase(m, state, ms = 0) {
     m.state = state;
     m.timerMs = m.durationMs = ms;
 }
-function reward(hunt, m, id, tick, open) {
+function reward(hunt, m, id, tick, seed) {
     const spec = HUNT_TYPES[m.kind],
         region = hunt.regions[m.region];
-    const base = dropCount(spec, m.level);
-    const amount = base + Number(!!spec.bonus && !!open[spec.bonus]);
+    const amount = dropCount(spec, m.level);
     for (let i = 0; i < amount; i++) {
         const angle = (i * M.PI * 2) / amount + 1.2;
         const dest = { x: m.x + M.cos(angle) * 52, y: m.y + M.sin(angle) * 52, radius: 6 };
-        clampField(dest, open, m);
+        clampField(dest, seed, m);
         hunt.drops.push({
             id: ++hunt.serial,
-            item: i < base ? spec.item : spec.bonus,
+            item: spec.item,
             owner: id,
             born: tick,
             x: m.x,
@@ -151,7 +149,7 @@ function reward(hunt, m, id, tick, open) {
     region.level = M.min(MAX_LEVEL, region.level + 1);
     phase(m, 'dead', 15000);
 }
-function collect(hunt, hunters, tick, emit, open) {
+function collect(hunt, hunters, tick, emit, seed) {
     hunt.drops = hunt.drops.filter((drop) => {
         const age = (tick - drop.born) * STEP_MS;
         if (age >= 45000) {
@@ -169,7 +167,7 @@ function collect(hunt, hunters, tick, emit, open) {
                 hero.hp > 0 &&
                 (age >= CLAIM_MS || id === drop.owner) &&
                 distance(hero, drop) <= 60 &&
-                hasLine(hero, drop, open),
+                hasLine(hero, drop, seed),
         );
         if (!owner) {
             return true;
@@ -180,7 +178,7 @@ function collect(hunt, hunters, tick, emit, open) {
     });
 }
 
-function planHunter(hunt, hunter, tick, open, motor) {
+function planHunter(hunt, hunter, tick, seed, motor) {
     const { battle, input } = hunter;
     const h = battle.hero;
     battle.timeMs += STEP_MS;
@@ -189,7 +187,7 @@ function planHunter(hunt, hunter, tick, open, motor) {
         return;
     }
     const near = hunt.monsters
-        .filter((m) => m.hp && hasLine(h, m, open))
+        .filter((m) => m.hp && hasLine(h, m, seed))
         .sort((a, b) => distance(a, h) - distance(b, h));
     const target = near[0];
     const value = { ...input };
@@ -215,10 +213,10 @@ function planHunter(hunt, hunter, tick, open, motor) {
     battle.boss.reaction = target && distance(target, h) < 145 ? target.reaction : 0;
     updateHero(battle, value, STEP_MS, motor);
 }
-function resolveHunter(hunt, hunter, tick, emit, open) {
+function resolveHunter(hunt, hunter, tick, emit, seed) {
     const { id, battle } = hunter;
     const h = battle.hero;
-    const candidates = hunt.monsters.filter((m) => m.hp && hasLine(h, m, open));
+    const candidates = hunt.monsters.filter((m) => m.hp && hasLine(h, m, seed));
     resolveHero(battle, candidates, (b, amount, heavy, move, m) => {
         const damage = damageTarget(b, amount, heavy, move, m);
         m.hurtMs = 180;
@@ -233,7 +231,7 @@ function resolveHunter(hunt, hunter, tick, emit, open) {
             heavy,
         });
         if (!m.hp) {
-            reward(hunt, m, id, tick, open);
+            reward(hunt, m, id, tick, seed);
             emit({ type: 'hunt-kill', id, monster: m.id, x: m.x, y: m.y, item: HUNT_TYPES[m.kind].item });
         }
     });
@@ -247,7 +245,7 @@ function moveToward(m, target, speed, motor) {
     motor.x = M.cos(m.angle) * delta;
     motor.y = M.sin(m.angle) * delta;
 }
-function windup(m, hero, spec, open) {
+function windup(m, hero, spec, seed) {
     m.originX = m.x;
     m.originY = m.y;
     m.attackHit = false;
@@ -256,15 +254,15 @@ function windup(m, hero, spec, open) {
         m.pattern === 'rush'
             ? { x: m.x + M.cos(m.angle) * 215, y: m.y + M.sin(m.angle) * 215, radius: m.radius }
             : pos(hero);
-    clampField(aim, open, m);
+    clampField(aim, seed, m);
     m.targetX = aim.x;
     m.targetY = aim.y;
     phase(m, 'windup', spec.windupMs);
 }
-function strike(m, hunter, open, emit, impacts) {
+function strike(m, hunter, seed, emit, impacts) {
     const { id, battle } = hunter,
         h = battle.hero;
-    if (m.attackHit || !h.hp || !hasLine(m, h, open)) {
+    if (m.attackHit || !h.hp || !hasLine(m, h, seed)) {
         return;
     }
     const zone =
@@ -292,9 +290,9 @@ function strike(m, hunter, open, emit, impacts) {
         });
     }
 }
-function planMonster(m, hunters, open, motor) {
+function planMonster(m, hunters, seed, motor) {
     const spec = HUNT_TYPES[m.kind],
-        home = spawnById.get(m.id);
+        home = fieldLayout(seed).spawnById.get(m.id);
     m.hurtMs = M.max(0, m.hurtMs - STEP_MS);
     const remainingMs = m.timerMs;
     m.timerMs = M.max(0, m.timerMs - STEP_MS);
@@ -315,7 +313,7 @@ function planMonster(m, hunters, open, motor) {
         for (const h of hunters) {
             const hero = h.battle.hero;
             const d = distance(m, hero);
-            if (hero.hp && d < closest && distance(home, hero) <= spec.aggro && hasLine(m, hero, open)) {
+            if (hero.hp && d < closest && distance(home, hero) <= spec.aggro && hasLine(m, hero, seed)) {
                 closest = d;
                 hunter = h;
             }
@@ -333,7 +331,7 @@ function planMonster(m, hunters, open, motor) {
             phase(m, 'chase');
             moveToward(m, hunter.battle.hero, spec.speed, motor);
         } else {
-            windup(m, hunter.battle.hero, spec, open);
+            windup(m, hunter.battle.hero, spec, seed);
         }
         return;
     }
@@ -351,13 +349,13 @@ function planMonster(m, hunters, open, motor) {
         motor.y = (m.targetY - m.originY) * t;
     }
 }
-function resolveMonster(m, hunters, open, emit, impacts) {
+function resolveMonster(m, hunters, seed, emit, impacts) {
     if (!m.hp || m.reaction || m.state !== 'active') {
         return;
     }
     const target = hunters.find((h) => h.id === m.victim && h.battle.hero.hp);
     if (target) {
-        strike(m, target, open, emit, impacts);
+        strike(m, target, seed, emit, impacts);
     }
     if (m.state === 'active' && (!target || !m.timerMs || impacts.has(m))) {
         phase(m, 'recovery', HUNT_TYPES[m.kind].recoveryMs);
@@ -376,10 +374,12 @@ export function saveHunt(hunt) {
 }
 export function loadHunt(hunt, checkpoint) {
     if (checkpoint) {
-        spaces.set(hunt, createCombatSpace(true, checkpoint));
+        spaces.set(hunt, createCombatSpace(true, checkpoint, hunt.seed));
     }
 }
-export function stepHunt(hunt, hunters, tick, emit, open) {
+export function stepHunt(hunt, hunters, tick, emit) {
+    const { seed } = hunt;
+    const { spawnById } = fieldLayout(seed);
     for (const region of Object.values(hunt.regions)) {
         if (region.level > 1 && (tick - region.lastKill) * STEP_MS >= REST_MS) {
             region.level--;
@@ -423,27 +423,27 @@ export function stepHunt(hunt, hunters, tick, emit, open) {
         disposeHunt(hunt);
     } else {
         if (!spaces.has(hunt)) {
-            spaces.set(hunt, createCombatSpace(true));
+            spaces.set(hunt, createCombatSpace(true, undefined, seed));
         }
         const space = spaces.get(hunt);
         const entries = [
             ...hunters.map((h) => ({ key: 'hero/' + h.id, kind: 'hero', actor: h.battle.hero })),
             ...living.map((m) => ({ key: 'monster/' + m.id, kind: m.kind, actor: m })),
         ];
-        const motors = space.begin(entries, open.shortcut);
+        const motors = space.begin(entries);
         for (const hunter of hunters) {
-            planHunter(hunt, hunter, tick, open, motors.get(hunter.battle.hero));
+            planHunter(hunt, hunter, tick, seed, motors.get(hunter.battle.hero));
         }
         for (const m of living) {
-            planMonster(m, hunters, open, motors.get(m));
+            planMonster(m, hunters, seed, motors.get(m));
         }
         const impacts = space.advance();
         for (const hunter of hunters) {
-            resolveHunter(hunt, hunter, tick, emit, open);
+            resolveHunter(hunt, hunter, tick, emit, seed);
         }
         for (const m of living) {
-            resolveMonster(m, hunters, open, emit, impacts);
+            resolveMonster(m, hunters, seed, emit, impacts);
         }
     }
-    collect(hunt, hunters, tick, emit, open);
+    collect(hunt, hunters, tick, emit, seed);
 }

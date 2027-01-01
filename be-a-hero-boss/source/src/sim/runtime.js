@@ -1,4 +1,5 @@
 import { createDeadlineScheduler } from '../../vendor/gamekit/simloop.js';
+import { hashBytes } from '../../vendor/gamekit/deterministic.js';
 import { createSessionDriver } from '../session/peer-driver.js';
 import { soloSeats } from '../session/roster.js';
 import { createWalkRuntime } from './navigation.js';
@@ -25,7 +26,21 @@ export function createSimulationRuntime(
     function open() {
         const seats = soloSeats('player');
         const room = peer ?? { id: seats[0].id, ids: seats.map((s) => s.id), matchId: 'local-' + ++round };
-        return createSessionDriver(io, { ...room, local: !peer, manual, latency, reportMatch, inputDelayTicks });
+        // Only the session boundary chooses a map. Rejoining peers reconstruct it from the same match ID.
+        const mapSeed = peer
+            ? hashBytes(new TextEncoder().encode(room.matchId))
+            : manual
+              ? 1
+              : crypto.getRandomValues(new Uint32Array(1))[0];
+        return createSessionDriver(io, {
+            ...room,
+            mapSeed,
+            local: !peer,
+            manual,
+            latency,
+            reportMatch,
+            inputDelayTicks,
+        });
     }
     let driver = open();
     function run(due) {

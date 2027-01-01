@@ -211,7 +211,6 @@ export class Altar {
             current !== modes.village ||
             !p ||
             p.place !== 'village' ||
-            p.pending ||
             battle.match.winner ||
             modes.village.scene.nearby?.id !== 'altar'
         ) {

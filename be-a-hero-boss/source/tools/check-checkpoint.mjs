@@ -14,8 +14,9 @@ const capture = {
         write(bytes);
     },
 };
-const game = createMatch({ matchId, ids, clockMs: 38321, output: () => capture });
-const replica = createMatch({ matchId, ids, clockMs: 81237 });
+const mapSeed = 0xfedcba98;
+const game = createMatch({ matchId, ids, mapSeed, clockMs: 38321, output: () => capture });
+const replica = createMatch({ matchId, ids, mapSeed, clockMs: 81237 });
 const read = (m, id = 'a') => m.snapshot(id).snapshot;
 const move = { type: 'move', x: 1, y: 0 };
 const input = (v) => ({ type: 'input', value: v });
@@ -39,6 +40,10 @@ function compare(a, b, label) {
 try {
     const initial = game.save();
     assert.equal(initial.tick, 0);
+    assert.equal(initial.content.world.hunt.seed, mapSeed);
+    const wrongMap = structuredClone(initial);
+    wrongMap.content.world.hunt.seed++;
+    assert.throws(() => replica.load(wrongMap), /roster/);
     assert.throws(() => replica.load({ ...initial, matchId: 'stale' }), /roster/);
     // Restore the sword/axe loadout this mid-combo replay exercises.
     const player = initial.content.world.players[0];

@@ -119,8 +119,6 @@ function race(name) {
             let action;
             if (v.state === 'dead') {
                 action = { type: 'respawn' };
-            } else if (p.pending) {
-                action = { type: 'world', intent: 'choose', option: world.open.shortcut ? 'treasure' : 'shortcut' };
             } else if (p.place === 'castle') {
                 if (!playerBoss) {
                     pilot = createBossPilot();

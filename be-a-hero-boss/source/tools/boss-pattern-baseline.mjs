@@ -14,13 +14,13 @@ function run(weapon, seed, mode, loadout) {
         gear.levels[ITEMS[weapon].id] = loadout === 'max' ? 5 : loadout === 'upgrade' ? 1 : 0;
     }
     if (loadout === 'max') {
-        for (const id of ['helm', 'mail', 'boots', 'seal', 'wolfStone']) {
+        for (const id of ['helm', 'mail', 'boots', 'seal', 'stone']) {
             const item = ITEMS.find((x) => x.id === id);
             gear.levels[id] = item.values.length - 1;
             gear.worn[item.slot] = id;
         }
     }
-    const stats = gearStats({ gear, weapon, blessing: 0 });
+    const stats = gearStats({ gear, weapon });
     Object.assign(battle.hero, stats, { hp: stats.maxHp, critSeed: seed });
     const count = {
         warnings: 0,
