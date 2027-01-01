@@ -52,12 +52,16 @@ try {
     const [a, b, c, d] = initial.match.content.world.players;
     Object.assign(a.gear.levels, { sword: 2, hammer: 0, helm: 0 });
     a.weapon = 0;
-    a.bag.fang = 2;
+    a.bag.fang = 8;
     b.gear.levels.greatsword = 0;
     b.weapon = 1;
     c.gear.levels.axe = 1;
     c.weapon = 3;
     d.gear.levels.spear = 0;
+    // Keep the challenger alive to observe the next windup after a 100-damage cleave.
+    d.gear.levels.seal = 0;
+    d.gear.worn.charm = 'seal';
+    d.hp = 200;
     game.load(initial);
     step({ a: offer('sword', 2) });
     assert.deepEqual(world().offerings, blank, 'village spawn is not an altar');

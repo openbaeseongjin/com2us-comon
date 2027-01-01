@@ -75,7 +75,8 @@ assert.ok(Math.abs(regen(15) / regen(0) - 1.15) < 1e-6);
 // Replay a partial-probability run, including the swing in flight at restore.
 const actor = createParticipant({ emit() {}, emitFrameBoundary() {}, publish() {} });
 try {
-    actor.command({ type: 'start', gear: { weapon: 4, crit: 50, critSeed: 126, power: 70 } });
+    // Keep attacking through the first lethal counter to sample both critical outcomes.
+    actor.command({ type: 'start', gear: { weapon: 4, crit: 50, critSeed: 126, power: 70, helm: 3 } });
     const target = actor.snapshot().battle.boss;
     actor.command({ type: 'arrange', hero: { y: target.y + target.radius + 23 } });
     function run(start, end) {

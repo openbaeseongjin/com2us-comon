@@ -73,42 +73,58 @@ function returnToVillage() {
 function checkStats(smith) {
     const setup = structuredClone(smith);
     const hero = setup.match.content.world.players[0];
-    hero.bag = { fang: 8, shard: 6, heart: 1 };
+    hero.bag = { fang: 4, shard: 8, heart: 2 };
     hero.hp = 70;
     game.load(setup);
-    for (const item of [mail, boots, eye, stone]) {
+    for (const item of [mail, boots, seal, eye, stone]) {
         step(gear('forge', item, -1));
     }
-    const expected = { power: 0, guard: 0, maxHp: 110, regen: 5, crit: 10 };
+    const expected = {
+        power: 0,
+        guard: 0,
+        maxHp: 200,
+        regen: 0,
+        crit: 0,
+        helm: 0,
+        block: 100 / 3,
+        speed: 50,
+        revive: 1,
+    };
     assert.deepEqual(gearStats(player()), expected);
-    assert.equal(player().hp, 80, 'armor preserves missing health');
+    assert.equal(player().hp, 170, 'seal preserves missing health');
+    assert.deepEqual(player().bag, { fang: 0, shard: 0, heart: 0 });
+    assert.equal(stone.values.length, 1);
+    assert.equal(stone.costs.length, 0);
     const worn = game.save();
     const wounded = structuredClone(worn);
     wounded.match.content.world.players[0].hp = 1;
     game.load(wounded);
-    step(gear('remove', mail, 0));
+    step(gear('remove', seal, 0));
     assert.equal(player().hp, 1);
-    step(gear('equip', mail, 0));
-    assert.equal(player().hp, 1, 're-equipping armor cannot heal lethal overflow');
+    step(gear('equip', seal, 0));
+    assert.equal(player().hp, 1, 're-equipping seal cannot heal lethal overflow');
     game.load(worn);
     walkToField();
     const assertStats = (actor) => {
         for (const [stat, value] of Object.entries(expected)) {
             assert.equal(actor[stat], value, stat);
         }
-        assert.equal(actor.hp, 80);
+        assert.equal(actor.hp, 170);
     };
     assertStats(player().battle.hero);
-    step(gear('remove', eye, 0));
-    assert.equal(player().battle.hero.crit, 6);
-    step(gear('remove', stone, 0));
-    assert.equal(player().battle.hero.crit, 0);
-    step(gear('remove', boots, 0));
-    assert.equal(player().battle.hero.regen, 0);
-    step(gear('remove', mail, 0));
+    step(gear('equip', eye, 0));
+    assert.equal(player().battle.hero.crit, 50);
     assert.equal(player().battle.hero.maxHp, 100);
     assert.equal(player().battle.hero.hp, 70);
-    for (const item of [mail, boots, eye, stone]) {
+    step(gear('remove', eye, 0));
+    assert.equal(player().battle.hero.crit, 0);
+    step(gear('remove', stone, 0));
+    assert.equal(player().battle.hero.revive, 0);
+    step(gear('remove', boots, 0));
+    assert.equal(player().battle.hero.speed, 0);
+    step(gear('remove', mail, 0));
+    assert.equal(player().battle.hero.block, 0);
+    for (const item of [mail, boots, seal, stone]) {
         step(gear('equip', item, 0));
     }
     assertStats(player().battle.hero);
@@ -120,7 +136,7 @@ function checkStats(smith) {
 try {
     const start = game.save();
     // Supply enough for forging two weapons, a helmet and a further upgrade, so stale retries would matter.
-    const bag = { fang: 22, shard: 8, heart: 0 };
+    const bag = { fang: 28, shard: 12, heart: 0 };
     start.match.content.world.players[0].bag = bag;
     game.load(start);
     assert.equal(player().weapon, UNARMED);
@@ -145,6 +161,17 @@ try {
     step(stop);
     assert.equal(view().walk.nearby, 'smith');
     const smith = game.save();
+    const early = structuredClone(smith);
+    early.match.content.world.players[0].bag = { fang: 4, shard: 0, heart: 0 };
+    game.load(early);
+    step(forgeSword);
+    assert.equal(player().weapon, UNARMED);
+    assert.equal(player().bag.fang, 4);
+    step(craft);
+    assert.equal(player().bag.fang, 2);
+    step(gear('forge', boots, -1));
+    assert.equal(player().bag.fang, 0);
+    assert.ok(isEquipped(player(), helm) && isEquipped(player(), boots));
     checkStats(smith);
     assert.equal(game.send('local', 'a', { type: 'world', intent: 'forge', item: 'wolfStone', level: -1 }), false);
     for (const item of weapons) {
@@ -161,6 +188,7 @@ try {
     step(gear('forge', ring, -1));
     step(gear('forge', seal, -1));
     assert.ok(isEquipped(player(), ring), 'crafting must not displace worn jewelry');
+    assert.equal(gearStats(player()).power, 50);
     assert.equal(levelOf(player(), seal), 0);
     step(gear('equip', seal, 0));
     assert.ok(isEquipped(player(), seal));
@@ -210,7 +238,7 @@ try {
 
     walkToField();
     assert.equal(player().battle.hero.power, 10);
-    assert.equal(player().battle.hero.guard, 3);
+    assert.equal(player().battle.hero.helm, 1);
     assert.equal(game.send('local', 'a', { type: 'weapon', weapon: 2 }), false);
     assert.equal(player().battle.hero.weapon, sword.weapon, 'field rejects unowned spear');
     assert.equal(game.send('local', 'a', { type: 'weapon', weapon: greatsword.weapon }), false);
@@ -228,16 +256,16 @@ try {
     step(gear('forge', sword, 1));
     assert.deepEqual(player().bag, { fang: 2, shard: 4, heart: 0 });
     step(remove);
-    assert.equal(player().battle.hero.guard, 0);
+    assert.equal(player().battle.hero.helm, 0);
     step(equip);
-    assert.equal(player().battle.hero.guard, 3);
+    assert.equal(player().battle.hero.helm, 1);
     returnToVillage();
     assert.deepEqual(player().gear, equipped);
 
     atCastleGate(game, ['a']);
     game.step();
     assert.equal(view().battle.hero.power, 10);
-    assert.equal(view().battle.hero.guard, 3);
+    assert.equal(view().battle.hero.helm, 1);
     step(remove);
     assert.deepEqual(player().gear, equipped);
     assert.equal(game.send('local', 'a', { type: 'weapon', weapon: 2 }), false);
@@ -265,13 +293,23 @@ try {
     const beforeCleave = game.save();
     game.control('a', cleave);
     game.step();
-    assert.equal(
-        view().battle.hero.hp,
-        100 - Math.round(BOSS_ATTACKS.cleave.damage * 0.97),
-        'armor must reduce the actual cleave damage',
-    );
+    assert.equal(BOSS_ATTACKS.cleave.damage, 100);
+    assert.equal(view().battle.hero.hp, 100, 'helmet blocks lethal cleave');
+    assert.equal(view().battle.hero.helm, 0);
+    const spent = game.save();
+    assert.ok(game.validate(spent));
     game.load(beforeCleave);
     game.control('a', { ...cleave, hero: { ...cleave.hero, hp: 1 } });
+    game.step();
+    assert.equal(view().battle.hero.hp, 1);
+    assert.equal(view().battle.hero.helm, 0);
+    game.load(spent);
+    assert.equal(view().battle.hero.helm, 0, 'restoring must not refill a spent helmet');
+    game.control('a', {
+        ...cleave,
+        hero: { ...cleave.hero, invulnerableMs: 0, reaction: 0 },
+        boss: { ...cleave.boss, attackHit: false },
+    });
     game.step();
     assert.equal(player().place, 'dead');
     assert.ok(!view().events.some((e) => e.type === 'world-unlock'));

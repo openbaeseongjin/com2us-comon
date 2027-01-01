@@ -23,7 +23,15 @@ export function combatGear(p, slot, tick) {
     return { ...gearStats(p), hp: p.hp, weapon: p.weapon, critSeed: statelessRandom(slot.critSeed, tick) };
 }
 export function matchesGear(p, hero) {
-    return hero?.weapon === p.weapon && Object.entries(gearStats(p)).every(([name, value]) => hero[name] === value);
+    return (
+        hero?.weapon === p.weapon &&
+        Object.entries(gearStats(p)).every(([name, value]) => {
+            if (p.place === 'castle' && (name === 'helm' || name === 'revive')) {
+                return Number.isInteger(hero[name]) && hero[name] >= 0 && hero[name] <= value;
+            }
+            return hero[name] === value;
+        })
+    );
 }
 function syncGear(p) {
     const hero = p.battle.hero;

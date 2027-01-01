@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { createSessionHost, defaultDecisions } from '../src/session/inputs.js';
 import { soloSeats } from '../src/session/roster.js';
 import { EXITS } from '../src/sim/village.js';
-import { shouldReturn } from '../src/sim/village-ai.js';
+import { shouldReturn, wantedMaterials, wantsChallenge } from '../src/sim/village-ai.js';
+import { ITEMS } from '../src/sim/gear.js';
 import { atCastleGate } from './fixtures/castle.mjs';
 import { castleGate, GATE_WAIT_MS, villageGate, atCastle } from '../src/sim/world-map.js';
 import { STEP_MS } from '../src/sim/frame.js';
@@ -60,6 +61,29 @@ function arrival(state, seat, bag, hp = 100) {
     Object.assign(state.match.slots[seat].actor.navigation.at, arrival);
     return p;
 }
+function preparation() {
+    const player = arrival(game.save(), 3, {});
+    const late = 1400;
+    const view = { challenge: null };
+    player.weapon = 0;
+    player.gear.levels.sword = 0;
+    assert.ok(wantsChallenge(late, 1, view, player));
+    assert.ok(!wantsChallenge(late, 2, view, player));
+    assert.deepEqual(wantedMaterials(player, 2), ['fang']);
+    player.bag.fang = 2;
+    assert.ok(shouldReturn(player, 2), 'one wolf funds the helmet after buying a weapon');
+    player.bag.fang = 0;
+    player.gear.levels.helm = 0;
+    player.gear.worn.head = 'helm';
+    assert.ok(wantsChallenge(late, 2, view, player));
+    assert.ok(!wantsChallenge(late, 3, view, player));
+    assert.deepEqual(wantedMaterials(player, 3), ['shard']);
+    player.bag.shard = 2;
+    assert.ok(shouldReturn(player, 3));
+    player.bag.shard = 0;
+    player.gear.levels.helm = 1;
+    assert.ok(wantsChallenge(late, 3, view, player));
+}
 function trip() {
     const history = [];
     const entered = new Map();
@@ -83,7 +107,7 @@ function trip() {
                 const { hero } = snapshot(0).content.world.players[seat].battle;
                 const gate = villageGate(snapshot(0).content.world.hunt.seed);
                 assert.ok(Math.hypot(hero.x - gate.x, hero.y - gate.y) < 200);
-                assert.ok(!shouldReturn(snapshot(0).content.world.players[seat]));
+                assert.ok(!shouldReturn(snapshot(0).content.world.players[seat], seat));
                 entered.set(seat, tick);
             }
         }
@@ -107,6 +131,8 @@ function contestGate() {
         const p = state.match.content.world.players[seat];
         p.gear.levels.sword = 0;
         p.weapon = 0;
+        p.gear.levels.helm = 0;
+        p.gear.worn.head = 'helm';
     }
     atCastleGate(state, [seats[1].id, seats[2].id], 0);
     game.load(state);
@@ -140,20 +166,27 @@ function contestGate() {
 try {
     // Start all three agents at their normal return points while gathering gear.
     const initial = game.save();
+    preparation();
     contestGate();
     initial.match.tick = 320;
-    arrival(initial, 1, { shard: 4 });
-    arrival(initial, 2, { fang: 18 });
+    const sword = ITEMS.find((i) => i.id === 'sword');
+    const hunt = arrival(initial, 1, { fang: 2 });
+    assert.ok(!shouldReturn(hunt, 1), 'a first wolf no longer buys the sword');
+    hunt.bag.fang = sword.craft.fang - 1;
+    assert.ok(!shouldReturn(hunt, 1), 'keep gathering until the weapon is affordable');
+    hunt.bag.fang = 0;
+    arrival(initial, 1, ITEMS.find((i) => i.id === 'greatsword').craft);
+    arrival(initial, 2, { fang: sword.craft.fang + sword.costs[0].fang });
     const weak = arrival(initial, 3, {}, 21);
-    assert.ok(!shouldReturn(weak));
+    assert.ok(!shouldReturn(weak, 3));
     game.load(initial);
     const history = trip();
     game.load(initial);
     assert.deepEqual(trip(), history);
     const surplus = arrival(initial, 3, { heart: 8 }, 21);
-    surplus.gear.levels.stone = 2;
+    surplus.gear.levels.stone = 0;
     surplus.gear.worn.soul = 'stone';
-    assert.ok(!shouldReturn(surplus));
+    assert.ok(!shouldReturn(surplus, 3));
     game.load(initial);
     trip();
     console.log('Village AI: smith crafting, upgrade, low health, surplus materials, re-entry and replay passed.');

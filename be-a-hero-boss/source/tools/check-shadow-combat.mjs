@@ -4,6 +4,10 @@ import { createPhysics } from '../src/sim/physics.js';
 import { createShadow, SHADOW_ATTACKS } from '../src/sim/shadow-combat.js';
 import { STEP_MS } from '../src/sim/frame.js';
 
+for (const [pattern, damage] of Object.entries({ cleave: 17, rush: 23, smash: 25, wave: 16 })) {
+    assert.deepEqual(SHADOW_ATTACKS[pattern], { ...BOSS_ATTACKS[pattern], damage });
+}
+
 // Even at the rim, all three interveners can reach the challenger in
 // one rush without materialising in the warden, a wall or one another.
 for (const side of [-1, 1]) {
@@ -18,7 +22,6 @@ for (const side of [-1, 1]) {
         assert.equal(s.radius, b.boss.radius);
         assert.equal(s.hp, b.boss.maxHp);
         assert.equal(s.poise, b.boss.maxPoise);
-        assert.equal(SHADOW_ATTACKS, BOSS_ATTACKS);
         assert.ok(distance(ARENA) + s.radius <= ARENA.radius + 0.01);
         for (const body of [b.boss, ...b.shadows]) {
             assert.ok(distance(body) >= body.radius + s.radius);

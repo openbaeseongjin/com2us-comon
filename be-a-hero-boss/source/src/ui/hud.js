@@ -37,6 +37,8 @@ const PATTERN_CUES = {
     beam: '회전 방향 확인',
     marks: '폭발 순서 확인',
 };
+const protectionNames = { helm: '투구 방어', mail: '갑옷 방어', stone: '영혼석 부활' };
+
 function cueOf({ boss, hero }) {
     if (boss.burstMs > 0) {
         return { text: '강인도 붕괴 · 공격 피해 2배', color: COLORS.open, timing: boss.burstMs / 2100 };
@@ -156,6 +158,17 @@ export class Hud {
         this.#set('stamina', '--color', HERO.stamina < LOW_STAMINA ? 'rgb(217 140 64)' : 'rgb(107 184 133)');
         this.#set('parry', 'text', '강인도 ' + HERO.poise + ' / ' + HERO.maxPoise);
         this.#set('parries', 'text', '누적 피해 ' + Math.round(view.damageDealt));
+        const protection =
+            HERO.procMs > 0
+                ? protectionNames[HERO.procItem]
+                : [
+                      view.worn?.head === 'helm' && `투구 ${HERO.helm}`,
+                      view.worn?.soul === 'stone' && `부활 ${HERO.revive}`,
+                  ]
+                      .filter(Boolean)
+                      .join(' · ');
+        this.#set('protection', 'hidden', !protection);
+        this.#set('protection', 'text', protection || '');
     }
 
     #updatePanel(view, name, touch) {

@@ -51,6 +51,7 @@ const POSE_FIELDS = [
 const TRAIL_FIELDS = 16 + POSE_FIELDS.length * 2;
 export const TRAIL_SIZE = TRAIL_TICKS * TRAIL_FIELDS;
 const IMPULSE_FIELDS = ['rigImpulseX', 'rigImpulseZ'];
+const PROTECTION_ITEMS = ['', 'helm', 'mail', 'stone'];
 const HERO_FIELDS = [
     ...POSE_FIELDS,
     ...IMPULSE_FIELDS,
@@ -90,6 +91,10 @@ const HERO_FIELDS = [
     'y',
     'hp',
     'maxHp',
+    'helm',
+    'revive',
+    'procMs',
+    'procItem',
     'stamina',
     'angle',
     'dodgeMs',
@@ -161,7 +166,7 @@ export function writeFrame(bytes, { sequence, sampleTimeMs, state, stateTimeMs, 
     put(battle.damageDealt);
     put(HERO.attack ? 1 : 0);
     for (const NAME of HERO_FIELDS) {
-        put(HERO[NAME] ?? 0);
+        put(NAME === 'procItem' ? PROTECTION_ITEMS.indexOf(HERO.procItem ?? '') : (HERO[NAME] ?? 0));
     }
     put(HERO.attack?.timeMs ?? 0);
     put(HERO.attack?.durationMs ?? 0);
@@ -224,7 +229,7 @@ export function readFrame(bytes, view) {
     view.damageDealt = take();
     const ATTACKING = take() === 1;
     for (const NAME of HERO_FIELDS) {
-        HERO[NAME] = take();
+        HERO[NAME] = NAME === 'procItem' ? PROTECTION_ITEMS[take()] : take();
     }
     const [TIME_MS, DURATION_MS, ANGLE, HEAVY] = [take(), take(), take(), take()];
     HERO.attack = ATTACKING ? { timeMs: TIME_MS, durationMs: DURATION_MS, angle: ANGLE, heavy: HEAVY === 1 } : null;

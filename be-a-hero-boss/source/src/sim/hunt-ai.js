@@ -117,10 +117,10 @@ export function fieldDecision(tick, seat, view) {
     if (wantsChallenge(tick, seat, view, p)) {
         return travel(castleGate(seed), () => castleStep(p, seed, seat % 2));
     }
-    if (shouldReturn(p) || offeringFor(view, p)) {
+    if (shouldReturn(p, seat) || offeringFor(view, p)) {
         return travel(villageGate(seed), () => villageStep(hero, seed));
     }
-    const wanted = wantedMaterials(p);
+    const wanted = wantedMaterials(p, seat);
     const need = (key) => !wanted.length || wanted.includes(key);
     const drop = closest(
         hero,

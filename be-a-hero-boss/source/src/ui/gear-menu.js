@@ -22,7 +22,9 @@ export class GearMenu {
                 if (event.ctrlKey || event.altKey || event.metaKey || event.isComposing) {
                     return;
                 }
-                if (event.code === 'KeyI' && (this.active || this.available)) {
+                if (this.active && event.target instanceof HTMLInputElement) {
+                    event.stopPropagation();
+                } else if (event.code === 'KeyI' && (this.active || this.available)) {
                     event.preventDefault();
                     event.stopImmediatePropagation();
                     if (!event.repeat) {
