@@ -59,6 +59,7 @@ export function neutralField(p) {
     if (p.battle) {
         p.battle.queued = null;
         const h = p.battle.hero;
+        h.leapMs = 0;
         h.charging = h.chargeMs = h.parryBufferMs = h.dodgeBufferMs = 0;
     }
 }
@@ -87,7 +88,7 @@ function controls(p, action, tick) {
         const v = action.value;
         p.blockTravel = !!v.blockTravel;
         const held = { ...v };
-        for (const k of ['attackPressed', 'heavyPressed', 'parryPressed', 'jump', 'dodge']) {
+        for (const k of ['attackPressed', 'heavyPressed', 'parryPressed', 'jump', 'jumpCancel', 'dodge']) {
             held[k] = !!(v[k] || p.input[k]);
         }
         p.input = held;
@@ -274,7 +275,7 @@ export const worldRule = {
             const h = p.battle.hero;
             p.hp = h.hp;
             p.region = regionAt(h.x, h.y, hunt.seed);
-            for (const k of ['attackPressed', 'heavyPressed', 'parryPressed', 'jump', 'dodge']) {
+            for (const k of ['attackPressed', 'heavyPressed', 'parryPressed', 'jump', 'jumpCancel', 'dodge']) {
                 p.input[k] = false;
             }
             if (h.hp <= 0) {

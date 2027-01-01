@@ -466,6 +466,14 @@ export function createCombatSpace(field, checkpoint, seed) {
                     }
                     row.ground = groundHeight(point.x * SCALE, point.z * SCALE, seed);
                     const feet = row.ground + row.half;
+                    // The first contact may be in the middle of a tick. Stop there:
+                    // carrying launch velocity into the next substep can skip down a slope.
+                    if (row.actor.leapPower && (row.landed || (point.y <= feet + 0.012 && row.body.linvel().y <= 0))) {
+                        row.landed = true;
+                        row.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+                        row.body.setTranslation({ ...point, y: feet }, true);
+                        continue;
+                    }
                     if (!row.airborne || point.y < feet) {
                         if (M.abs(point.y - feet) > 0.00001) {
                             row.body.setTranslation({ ...point, y: feet }, true);

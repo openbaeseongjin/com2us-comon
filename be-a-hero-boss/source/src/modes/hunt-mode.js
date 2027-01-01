@@ -4,7 +4,13 @@ import { HuntUI } from '../ui/hunt-ui.js';
 import { POWERS } from '../sim/offerings.js';
 import { MATERIALS } from '../sim/gear.js';
 
-const sounds = { 'hunt-hit': 'hit', 'hunt-hurt': 'hurt', 'hunt-parry': 'parrySuccess' };
+const sounds = {
+    'hunt-hit': 'hit',
+    'hunt-hurt': 'hurt',
+    'hunt-parry': 'parrySuccess',
+    leap: 'leap',
+    leapLand: 'leapLand',
+};
 export class HuntMode {
     walking = false;
     #arrival = null;

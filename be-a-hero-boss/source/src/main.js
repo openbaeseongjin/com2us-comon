@@ -77,6 +77,7 @@ export class Game {
                 BATTLE.fighting ||
                 this.current === this.modes.shadow ||
                 (this.modes.hunt.fighting && !this.gear?.active),
+            isField: () => this.modes.hunt.fighting,
             scene: BATTLE.scene,
             latency: this.latency,
             send: (input) => (this.current === this.modes.shadow ? this.modes.shadow.send(input) : BATTLE.send(input)),

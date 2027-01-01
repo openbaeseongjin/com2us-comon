@@ -6,6 +6,8 @@ import { createMotionController, createMotionRig, driveMotionRig } from '../../v
 import { REACTION_MS, DODGE_MS, LANDING_MS } from '../sim/core.js';
 import { STEP_MS } from '../sim/frame.js';
 import { PHYSICS_HZ } from '../sim/physics.js';
+import { LEAP_CHARGE_MS } from '../sim/leap.js';
+import { turn, clamp01 } from './space.js';
 
 const DT_MS = 1000 / PHYSICS_HZ;
 // 망토가 목표 각도에 접근하는 시간 상수. 물리 주기가 달라져도 감쇠 시간을 유지한다.
@@ -14,6 +16,41 @@ const CAPE_BLEND = 1 - Math.exp(-DT_MS / CAPE_RESPONSE_MS);
 const REACTIONS = ['', 'hit', 'knock', 'rise'];
 const AIR = ['', 'takeoff', 'air1', 'air2', 'air3', 'air', 'air3'];
 const GOAL = [0];
+
+// The motion rig still drives weapon grips and the landing. Only the held
+// compression and long flight need poses beyond the normal jump clip.
+function poseLeap(j, hero) {
+    if (hero.leapMs > 0) {
+        const power = clamp01(hero.leapMs / LEAP_CHARGE_MS);
+        const bend = (32 + 30 * power) * clamp01(hero.leapMs / 250);
+        // Equal and opposite shin and thigh angles keep both soles planted.
+        j.body.position.set(0, 0.78 * (Math.cos(THREE.MathUtils.degToRad(bend)) - 1), 0.001 * bend);
+        j.hips.quaternion.identity();
+        turn(bend * 0.8, -12, 0, j.torso.quaternion);
+        turn(-bend * 0.61, 10, 0, j.head.quaternion);
+        turn(-bend, 0, 8, j.legR.quaternion);
+        turn(-bend, 0, -8, j.legL.quaternion);
+        turn(2 * bend, 0, 0, j.shinR.quaternion);
+        j.shinL.quaternion.copy(j.shinR.quaternion);
+        turn(-bend, 0, 0, j.footR.quaternion);
+        j.footL.quaternion.copy(j.footR.quaternion);
+        turn(12 + 12 * power, 0, 0, j.cape.quaternion);
+    } else if (hero.leapPower > 0 && hero.air === 1) {
+        // Extend at launch, lead with one knee at the apex, then drop the
+        // trailing foot in time to meet the terrain.
+        const dive = clamp01(0.5 - hero.vz / (40 + 320 * hero.leapPower));
+        const tuck = Math.sin(Math.PI * dive);
+        const forward = clamp01(Math.hypot(hero.vx, hero.vy) / 400);
+        const lean = (1 - dive) * (10 + 32 * forward);
+        turn(lean, -16, 0, j.torso.quaternion);
+        turn(-lean * 0.76 + 12 * dive, 12, 0, j.head.quaternion);
+        turn(-24 - 55 * tuck, 0, 11, j.legR.quaternion);
+        turn(34 + 50 * tuck, 0, 0, j.shinR.quaternion);
+        turn(lean * 0.7 - 18 * dive, 0, -11, j.legL.quaternion);
+        turn(16 + 33 * tuck, 0, 0, j.shinL.quaternion);
+        turn(38 + 70 * dive, 0, 0, j.cape.quaternion);
+    }
+}
 
 function selectHero(actor, h, moving) {
     if (h.air) {
@@ -325,6 +362,9 @@ class MotionBody {
         this.#toLocal.copy(rig.root.quaternion).invert();
         // Up rotated about (Z,0,-X) points along the solver's horizontal lean.
         const actor = this.actor;
+        if (this.weaponPose && actor && !actor.reaction) {
+            poseLeap(rig.joints, actor);
+        }
         this.#axis.set(actor?.rigLeanZ ?? 0, 0, -(actor?.rigLeanX ?? 0));
         this.#lean.lerp(this.#axis, 1 - Math.exp(-0.5 * PHYSICS_HZ * this.renderDt));
         if (this.weaponPose && actor) {

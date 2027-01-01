@@ -233,6 +233,15 @@ export class Effects {
         const AT = place(event.x, event.y, event.ground ?? 0);
         const HANDLERS = {
             jump: () => this.#dust(AT, 14, 0.45, 2, 0.7),
+            leap: () => {
+                const force = Math.sqrt(event.power);
+                this.#dust(AT, 18 + 26 * force, 0.6, 3 + 9 * force, 0.8 + force);
+                this.#flashAt(above(AT, 0.5), [0.54, 1, 0.86], 14 * force);
+            },
+            leapLand: () => {
+                const force = Math.sqrt(event.power);
+                this.#dust(AT, 18 + 28 * force, 0.6 + force, 3 + 5 * force, 0.7 + 0.6 * force);
+            },
             land: () => this.#dust(AT, 18, 0.5, 2, 0.7),
             impact: () => {
                 this.#sparks(above(AT, 0.2), 54, 10, [0.36, 0.95, 1]);
@@ -354,7 +363,9 @@ export class Effects {
                 cyan = paintColor(0.3, 1, 0.92);
             if (h.air) {
                 this.paint.circle(p, 0.42, 0.5, cyan);
-                this.paint.line(p, above(p, h.z), 0.035, withAlpha(cyan, 0.55));
+                if (!h.leapPower) {
+                    this.paint.line(p, above(p, h.z), 0.035, withAlpha(cyan, 0.55));
+                }
                 if (h.air === 2) {
                     const radius = metres(weaponAttack(h, true, 7).radius);
                     this.paint.circle(p, radius - 0.09, radius, cyan);

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createBattle, equip } from '../src/sim/core.js';
-import { createHunt, HUNT_TYPES, stepHunt } from '../src/sim/hunt.js';
-import { groundHeight } from '../src/sim/world-map.js';
+import { createHunt, HUNT_TYPES, stepHunt, loadHunt, saveHunt, disposeHunt } from '../src/sim/hunt.js';
+import { fieldLayout, groundHeight, SCALE } from '../src/sim/world-map.js';
 import { STEP_MS } from '../src/sim/frame.js';
 import { UNARMED } from '../src/sim/gear.js';
 
@@ -201,3 +201,80 @@ for (const kind of Object.keys(HUNT_TYPES)) {
     assert.equal(m.hp, m.maxHp - 16);
 }
 console.log('Hunt: 18 weapon/species duels, parry, dodge, jump, power, loot priority, growth and rest passed.');
+
+{
+    const { step, hero } = setup('wolf');
+    for (let i = 0; i < 60 && hero.hp === 100; i++) {
+        step({ jump: !i, jumpHeld: true, moveY: -1 });
+    }
+    assert.ok(hero.hp < 100);
+    assert.equal(hero.leapMs, 0);
+    step({});
+    assert.ok(!hero.leapPower);
+}
+
+{
+    const seed = 4721;
+    const { gate, terrain } = fieldLayout(seed);
+    const { yaw } = terrain.journey;
+    const forward = { moveX: Math.sin(yaw), moveY: -Math.cos(yaw) };
+    function jump(ticks, direction = forward, cancel = false) {
+        const hunt = createHunt(seed);
+        hunt.monsters = [];
+        const p = actor('A', gate, UNARMED);
+        const h = p.battle.hero;
+        const x = (h.x = gate.x + 2 * SCALE);
+        const y = (h.y = gate.y - 5 * SCALE);
+        const distance = () => Math.hypot(h.x - x, h.y - y) / SCALE;
+        const events = [];
+        let tick = 0;
+        const step = (input) => {
+            p.input = input;
+            stepHunt(hunt, [p], ++tick, (e) => events.push(e.type));
+        };
+        for (let i = 0; i < ticks; i++) {
+            step({ ...forward, jump: !i, jumpHeld: true, dodge: i === 12, attackPressed: i === 15 });
+            assert.ok(distance() < 0.001 && !h.air && !h.attack);
+            assert.equal(h.leapMs, Math.min(3000, tick * STEP_MS));
+        }
+        step({ ...direction, jumpCancel: cancel });
+        let peak = 0;
+        let replica;
+        while (h.air && tick < ticks + 100) {
+            if (ticks === 60 && tick === ticks + 15) {
+                replica = structuredClone({ hunt, p });
+                loadHunt(replica.hunt, saveHunt(hunt));
+            }
+            peak = Math.max(peak, h.z + groundHeight(h.x, h.y, seed) - groundHeight(x, y, seed));
+            step(ticks <= 3 ? direction : {});
+            if (replica) {
+                replica.p.input = {};
+                stepHunt(replica.hunt, [replica.p], tick, () => {});
+                assert.deepEqual(replica.p.battle.hero, h);
+            }
+        }
+        if (replica) {
+            disposeHunt(replica.hunt);
+        }
+        disposeHunt(hunt);
+        assert.ok(!h.air && !h.leapPower && !h.leapMs && h.z === 0);
+        assert.deepEqual(events, cancel || ticks <= 3 ? [] : ['leap', 'leapLand']);
+        return { distance: distance(), peak };
+    }
+    const downhill = jump(60);
+    assert.ok(downhill.distance > 300 && downhill.distance < 350);
+    const ground = terrain.ground;
+    try {
+        terrain.ground = () => 100;
+        const distances = [2, 20, 40, 60, 75].map((n) => jump(n));
+        const [tap, short, mid, full, extra] = distances.map((v) => v.distance);
+        console.log('Field leap (m)', distances, 'downhill', downhill);
+        assert.ok(tap > 4 && tap < 7 && short > 10 && short < 16 && mid > 80 && mid < 90);
+        assert.ok(Math.abs(full - 300) < 0.5 && Math.abs(distances[3].peak - 150) < 0.1);
+        assert.equal(extra, full);
+        assert.ok(jump(60, {}).distance < 0.01);
+        assert.ok(jump(60, {}, true).peak === 0);
+    } finally {
+        terrain.ground = ground;
+    }
+}

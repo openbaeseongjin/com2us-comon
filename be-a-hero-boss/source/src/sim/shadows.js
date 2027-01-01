@@ -33,7 +33,7 @@ export function shadowBlock(world, p, tick = world.tick) {
         if (targeted(world, p) || h.hurtMs || h.reaction || h.attack || h.charging) {
             return '전투 중';
         }
-        if (h.z > 0 || h.air || h.dodgeMs || h.parryMs || h.recoveryMs || h.landingMs) {
+        if (h.z > 0 || h.air || h.leapMs || h.dodgeMs || h.parryMs || h.recoveryMs || h.landingMs) {
             return '동작 중';
         }
     }

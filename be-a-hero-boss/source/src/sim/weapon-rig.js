@@ -254,6 +254,11 @@ export function createWeapons(world, saved = []) {
         for (const r of rows) {
             const h = r.actor;
             h.rigWeight = 0;
+            // A travel leap cannot strike. Stow the physical rig until landing
+            // so the weapon mass cannot pull the hero off the launch arc.
+            if (h.leapPower) {
+                continue;
+            }
             if (
                 r.kind === 'hero' ||
                 ((r.kind === 'boss' || r.kind === 'challenger' || r.kind === 'shadow') &&

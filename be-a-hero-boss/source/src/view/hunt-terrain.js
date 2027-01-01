@@ -113,7 +113,7 @@ export function createHuntTerrain(seed) {
         } else {
             player.copy(base);
         }
-        player.y = w.ground(player.x, player.z);
+        player.y = w.ground(player.x, player.z) + (hero?.leapPower ? hero.z : 0);
         town.visible = Math.hypot(player.x - base.x, player.z - base.z) < 520;
         castle.update(time);
         circle.visible = player.distanceTo(circle.position) < 40;

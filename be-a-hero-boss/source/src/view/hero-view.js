@@ -1,6 +1,7 @@
 import { WeaponModels } from './weapon-models.js';
 import { WeaponMotion } from './weapon-motion.js';
 import { UNARMED } from '../sim/gear.js';
+import { LEAP_CHARGE_MS } from '../sim/leap.js';
 import { ATTACKS, SMASH, DODGE_MS, HERO_HURT_MS, PARRY_FLASH_MS } from '../sim/core.js';
 import { PoseWriter } from './rig.js';
 import {
@@ -22,6 +23,7 @@ const GLOW = {
     hurt: [1.1, 0.18, 0.1],
     parry: [1.2, 0.95, 0.35],
     dodge: [0.12, 0.42, 0.33],
+    leap: [0.5, 1, 0.9],
 };
 const PIVOT_HEIGHT = 0.62;
 
@@ -73,6 +75,7 @@ export class HeroView {
             STATUS === 'fighting' &&
             !HERO.attack &&
             !HERO.charging &&
+            !HERO.leapMs &&
             !HERO.shoulderMs &&
             !HERO.bounceMs &&
             !HERO.reaction &&
@@ -307,6 +310,9 @@ export class HeroView {
         } else if (hero.parryFlashMs > 0) {
             color = GLOW.parry;
             strength = (hero.parryFlashMs / PARRY_FLASH_MS) * 0.5;
+        } else if (hero.leapMs > 0) {
+            color = GLOW.leap;
+            strength = hero.leapMs >= LEAP_CHARGE_MS ? 1 : 0.58 * (hero.leapMs / LEAP_CHARGE_MS) ** 2;
         }
         // 싸움이 끝나면 규칙이 멈추므로 마지막 번쩍임은 여기서 지웁니다.
         this.#endedForMs = status === 'fighting' ? 0 : this.#endedForMs + dt * 1000;

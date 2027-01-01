@@ -10,7 +10,18 @@ import { hashBytes, statelessRandom } from '../../vendor/gamekit/deterministic.j
 const noop = () => {};
 const silent = { emit: noop, publish: noop, emitFrameBoundary: noop };
 const number = (v) => Number.isFinite(v) && Math.abs(v) <= 1.001;
-const flags = ['attackPressed', 'heavyPressed', 'heavyHeld', 'parryPressed', 'dodge', 'jump', 'aimBoss', 'blockTravel'];
+const flags = [
+    'attackPressed',
+    'heavyPressed',
+    'heavyHeld',
+    'parryPressed',
+    'dodge',
+    'jump',
+    'jumpHeld',
+    'jumpCancel',
+    'aimBoss',
+    'blockTravel',
+];
 function valid(action) {
     if (!action || typeof action !== 'object') {
         return false;

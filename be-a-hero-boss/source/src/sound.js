@@ -30,6 +30,8 @@ const RECIPES = {
     hitHeavy: [tone(145, 65, 0.12, 0.12, TRIANGLE), tone(820, 290, 0.07, 0.03, SINE)],
     hurt: [tone(115, 35, 0.36, 0.12, TRIANGLE)],
     dodge: [tone(460, 170, 0.12, 0.032, SINE)],
+    leap: [tone(190, 49, 0.22, 0.094, TRIANGLE), tone(490, 110, 0.26, 0.027, SINE, 0.035)],
+    leapLand: [tone(125, 42, 0.23, 0.09, TRIANGLE), tone(79, 38, 0.3, 0.05, SINE, 0.04)],
     parry: [tone(750, 420, 0.09, 0.045, TRIANGLE)],
     parrySuccess: [
         tone(1700, 1050, 0.15, 0.095, TRIANGLE),
