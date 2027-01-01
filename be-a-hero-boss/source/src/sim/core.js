@@ -174,6 +174,13 @@ function createBattle() {
             crit: 0,
             critSeed: 0,
             critRoll: 0,
+            helm: 0,
+            revive: 0,
+            block: 0,
+            blockRoll: 0,
+            speed: 0,
+            procMs: 0,
+            procItem: '',
             stamina: 100,
             angle: -M.PI / 2,
             attack: null,
@@ -290,6 +297,23 @@ function breakPoise(body, damage) {
     return body.poise === 0 && body.hp > 0;
 }
 
+// This counter lives on the challenger and rolls back with a battle snapshot.
+// Its draw stream is independent of the attacker's critical hit sequence.
+function protection(hero, lethal) {
+    if (hero.block && statelessRandom(hero.critSeed, 0x73500000 + hero.blockRoll++) / 2 ** 32 < hero.block / 100) {
+        return 'mail';
+    }
+    if (lethal && hero.helm > 0) {
+        hero.helm--;
+        return 'helm';
+    }
+    if (lethal && hero.revive > 0) {
+        hero.revive--;
+        return 'stone';
+    }
+    return null;
+}
+
 function hurtHero(battle, amount, source, boss = battle.boss, origin = boss) {
     const hero = battle.hero;
     if (battle.status !== 'fighting' || hero.invulnerableMs > 0 || hero.reaction) {
@@ -298,7 +322,24 @@ function hurtHero(battle, amount, source, boss = battle.boss, origin = boss) {
     const spec = boss.shadow ? SHADOW_ATTACKS[source] : BOSS_ATTACKS[source];
     const guarded = hero.weapon === UNARMED && spec?.parryable && facingGuard(hero, origin);
     const damage = M.min(hero.hp, M.max(1, M.round((amount * (100 - hero.guard)) / (guarded ? 400 : 100))));
-    hero.hp -= damage;
+    const item = boss === battle.boss || boss.shadow ? protection(hero, damage === hero.hp) : null;
+    if (item) {
+        hero.procItem = item;
+        hero.procMs = 1200;
+        emit(battle, 'gearProc', hero.x, hero.y, { item, source }, boss);
+        if (item !== 'stone') {
+            if (guarded) {
+                hero.parryMs = 0;
+                hero.parryFlashMs = PARRY_FLASH_MS;
+            }
+            // Consume this attack instance, including a lingering hitbox.
+            return true;
+        }
+        // A revive still registers a damaging hit, with its normal hit reaction.
+        // Protect against a simultaneous follow-up even if guarding suppresses recoil.
+        hero.invulnerableMs = 700;
+    }
+    hero.hp = item === 'stone' ? hero.maxHp : hero.hp - damage;
     if (boss.shadow) {
         boss.hits++;
         boss.damageDealt += damage;
@@ -436,6 +477,7 @@ function updateHero(battle, input, dtMs, motor, guardianCombat = false) {
         hero.stamina = M.min(100, hero.stamina + (29 * dtMs * (100 + hero.regen)) / 100000);
     }
     for (const field of [
+        'procMs',
         'contactMs',
         'counterMs',
         'berserkMs',
@@ -682,7 +724,7 @@ function updateHero(battle, input, dtMs, motor, guardianCombat = false) {
                 ? hero.attack.heavy
                     ? 90
                     : 135
-                : 205;
+                : 205 * (1 + hero.speed / 100);
         motor.x += mx * speed;
         motor.y += my * speed;
         if (length) {
@@ -1249,7 +1291,7 @@ function resolveIncoming(battle, boss, attack, struck) {
             beam: 2.6,
             marks: 5,
         }[boss.pattern] ?? 5;
-    if (struck && hero.z > top && !boss.evaded) {
+    if (struck && hero.z > top && !boss.evaded && !boss.attackHit) {
         boss.evaded = true;
         emit(battle, 'airClear', hero.x, hero.y, {}, boss);
     }

@@ -15,9 +15,23 @@ function plans(p) {
 function order(p) {
     return plans(p).find((item) => ready(p, price(item, levelOf(p, item))));
 }
-export function wantedMaterials(p) {
+const helm = ITEMS.find((item) => item.id === 'helm');
+// Each rival commits to a different amount of insurance before leaving for
+// the castle. Never spend the last few fangs on boots instead of a weapon.
+function protection(p, seat) {
+    if (p.weapon === UNARMED || seat === 1) {
+        return null;
+    }
+    const level = levelOf(p, helm);
+    return level < (seat === 3 ? 1 : 0) ? price(helm, level) : null;
+}
+export function wantedMaterials(p, seat) {
     if (p.weapon === UNARMED) {
         return ['fang', 'shard'];
+    }
+    const cost = protection(p, seat);
+    if (cost) {
+        return Object.keys(cost).filter((key) => p.bag[key] < cost[key]);
     }
     const needed = new Set();
     for (const item of plans(p)) {
@@ -29,8 +43,15 @@ export function wantedMaterials(p) {
     }
     return [...needed];
 }
-export function shouldReturn(p) {
+export function shouldReturn(p, seat) {
     const item = order(p);
+    if (p.weapon === UNARMED) {
+        return item?.slot === 'weapon';
+    }
+    const cost = protection(p, seat);
+    if (cost) {
+        return ready(p, cost);
+    }
     return (
         !!item &&
         (item.slot === 'weapon' || p.hp < 22 || Object.values(p.bag).reduce((sum, count) => sum + count, 0) >= 6)
@@ -63,7 +84,12 @@ export function offeringFor(view, p) {
 // later hunters more chances to forge armor. A taken-over seat uses the same rule.
 const preparationSeconds = [45, 33, 50, 65];
 export function wantsChallenge(tick, seat, view, p) {
-    return !view.challenge && p.weapon !== UNARMED && tick * STEP_MS >= preparationSeconds[seat] * 1000;
+    return (
+        !view.challenge &&
+        p.weapon !== UNARMED &&
+        !protection(p, seat) &&
+        tick * STEP_MS >= preparationSeconds[seat] * 1000
+    );
 }
 const stop = { type: 'move', x: 0, y: 0 };
 function toward(walk, [x, y]) {

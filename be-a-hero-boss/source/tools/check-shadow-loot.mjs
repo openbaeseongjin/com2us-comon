@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createMatch } from '../src/sim/match.js';
 import { ARENA } from '../src/sim/core.js';
 import { gearStats } from '../src/sim/gear.js';
+import { lootPool } from '../src/sim/shadow-loot.js';
 
 const ids = ['a', 'b', 'c', 'd'];
 const game = createMatch({ matchId: 'shadow-loot', ids });
@@ -24,7 +25,7 @@ function wait(ticks) {
 function start() {
     const setup = game.save();
     const hero = setup.content.world.players[0];
-    Object.assign(hero.gear.levels, { sword: 2, helm: 1, boots: 0, ring: 0 });
+    Object.assign(hero.gear.levels, { sword: 2, helm: 0, boots: 0, ring: 0 });
     Object.assign(hero.gear.worn, { head: 'helm', feet: 'boots', charm: 'ring' });
     hero.weapon = 0;
     game.load(setup);
@@ -49,7 +50,7 @@ function smash(id) {
     assert.equal(actor(id).hits, s.hits + 1);
     assert.ok(actor(id).damageDealt > s.damageDealt);
 }
-function killChallenger() {
+function smashChallenger() {
     game.host('a', {
         type: 'arrange',
         hero: { x: 560, y: 450, hp: 1, reaction: 0, reactionTimeMs: 0, invulnerableMs: 0 },
@@ -67,6 +68,15 @@ function killChallenger() {
         },
     });
     step();
+}
+function killChallenger() {
+    if (view().arena.hero.helm) {
+        smashChallenger();
+        assert.equal(view().arena.hero.helm, 0);
+        assert.equal(view().arena.hero.hp, 1);
+        assert.ok(!loot(), 'no rewards while a helmet saves the challenger');
+    }
+    smashChallenger();
     assert.equal(view().state, 'dead');
     assert.equal(view().challenge, null);
 }
@@ -131,25 +141,29 @@ function fieldCases(before) {
     assert.equal(player('b').battle.hero.power, 10);
     assert.equal(player('b').battle.hero.weapon, 0);
     assert.ok(game.validate(game.save()));
-    const armor = structuredClone(death);
-    const [challenger, hunter, contributor] = armor.content.world.players;
+    const seal = structuredClone(death);
+    const [challenger, hunter, contributor] = seal.content.world.players;
     contributor.gear.levels.sword = -1;
-    challenger.gear.levels.mail = 2;
-    challenger.gear.worn.armor = 'mail';
-    Object.assign(armor.slots[0].actor.battle.hero, gearStats(challenger));
-    hunter.gear.levels.mail = 0;
-    hunter.gear.worn.armor = 'mail';
+    challenger.gear.levels.seal = 2;
+    challenger.gear.worn.charm = 'seal';
+    Object.assign(seal.slots[0].actor.battle.hero, gearStats(challenger));
+    hunter.gear.levels.seal = 0;
+    hunter.gear.worn.charm = 'seal';
     hunter.hp = 75;
     Object.assign(hunter.battle.hero, gearStats(hunter), { hp: hunter.hp });
-    game.load(armor);
+    game.load(seal);
     killChallenger();
-    assert.equal(player('b').gear.levels.mail, 1);
-    assert.equal(player('b').battle.hero.maxHp, 115);
-    assert.equal(player('b').battle.hero.hp, 80);
-    assert.equal(player('b').hp, 80);
+    assert.equal(player('b').gear.levels.seal, 1);
+    assert.equal(player('b').battle.hero.maxHp, 250);
+    assert.equal(player('b').battle.hero.hp, 125);
+    assert.equal(player('b').hp, 125);
     assert.ok(game.validate(game.save()));
-    death.content.world.players[1].battle.hero.hp = 0;
     game.load(death);
+    smashChallenger();
+    // Exhaust the helmet before placing the hunter's death on the exact settlement tick.
+    const simultaneous = game.save();
+    simultaneous.content.world.players[1].battle.hero.hp = 0;
+    game.load(simultaneous);
     killChallenger();
     assert.equal(player('b').place, 'village');
     assert.deepEqual(
@@ -157,7 +171,7 @@ function fieldCases(before) {
         ['c'],
         'a field death on the settlement tick forfeits the previous life’s contribution',
     );
-    game.load(death);
+    game.load(simultaneous);
     step();
     assert.equal(game.life('b'), 2);
     killChallenger();
@@ -172,6 +186,9 @@ function resummon(before) {
     wait(player('b').shadowReadyTick - game.tick - 1);
     step({ b: join });
     wait(30);
+    // The fourth smash would trigger the helmet before any damage could be credited.
+    game.host('a', { type: 'arrange', hero: { hp: 100 } });
+    step();
     smash('b');
     const records = view().arena.contributions.filter((e) => e.id === 'b');
     assert.equal(records.length, 1);
@@ -206,7 +223,7 @@ function tiedContributors(empty) {
         [
             ['sword', 3, 2],
             ['ring', 0, 0],
-            ['helm', 1, 0],
+            ['helm', 0, 0],
         ],
     );
     tie.slots[0].actor.battle.contributions.reverse();
@@ -217,6 +234,18 @@ function tiedContributors(empty) {
 try {
     start();
     const empty = game.save();
+    const upgraded = structuredClone(empty.content.world.players[0]);
+    upgraded.gear.levels.helm = 1;
+    assert.deepEqual(
+        lootPool(upgraded).map(({ item, value }) => [item, value]),
+        [
+            ['sword', 30],
+            ['helm', 4],
+            ['ring', 4],
+            ['boots', 2],
+        ],
+        'at equal material cost the enhanced helmet outranks the unenhanced ring',
+    );
     killChallenger();
     noLoot();
     game.load(empty);

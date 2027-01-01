@@ -6,8 +6,13 @@ import { STEP_MS } from './frame.js';
 import { contactOf } from './contacts.js';
 import { diskHits, sweptHits, waveHits } from './attack-shapes.js';
 
-// Possession changes the input owner, not the warden's attack statistics.
-export const SHADOW_ATTACKS = BOSS_ATTACKS;
+// The shadow shares the guardian's timing and shapes but not its lethal damage.
+export const SHADOW_ATTACKS = Object.freeze({
+    cleave: Object.freeze({ ...BOSS_ATTACKS.cleave, damage: 17 }),
+    rush: Object.freeze({ ...BOSS_ATTACKS.rush, damage: 23 }),
+    smash: Object.freeze({ ...BOSS_ATTACKS.smash, damage: 25 }),
+    wave: Object.freeze({ ...BOSS_ATTACKS.wave, damage: 16 }),
+});
 export function offeredVariant(pattern, offerings) {
     if (pattern === 'cleave') {
         return offerings?.normal === 'greatsword' ? 1 : offerings?.normal === 'axe' ? 2 : 0;
@@ -29,7 +34,16 @@ export function attackSpec(actor, attacks) {
         case 2:
             return { ...a, activeMs: 350, halfAngle: M.PI, windupMs: a.windupMs + 200, recoveryMs: a.recoveryMs + 250 };
         case 3:
-            return actor.second ? { ...a, windupMs: 600, activeMs: 500, recoveryMs: 1250, radius: 12, damage: 12 } : a;
+            return actor.second
+                ? {
+                      ...a,
+                      windupMs: 600,
+                      activeMs: 500,
+                      recoveryMs: 1250,
+                      radius: 12,
+                      damage: actor.shadow ? 12 : a.damage,
+                  }
+                : a;
         case 4:
             return { ...a, range: 780, recoveryMs: a.recoveryMs + 200 };
         default:

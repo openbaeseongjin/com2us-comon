@@ -8,11 +8,11 @@ export const MATERIALS = {
 // Weapon order matches combat asset indices. Bare hands have no inventory entry.
 export const UNARMED = 5;
 const weapons = [
-    ['sword', '한손검과 방패', { fang: 2 }],
-    ['greatsword', '양손검', { shard: 4 }],
-    ['spear', '창', { fang: 2, shard: 2 }],
-    ['axe', '도끼', { fang: 4, heart: 1 }],
-    ['hammer', '망치', { shard: 2, heart: 1 }],
+    ['sword', '한손검과 방패', { fang: 8 }],
+    ['greatsword', '양손검', { shard: 8 }],
+    ['spear', '창', { fang: 4, shard: 4 }],
+    ['axe', '도끼', { fang: 6, heart: 1 }],
+    ['hammer', '망치', { shard: 6, heart: 1 }],
 ].map(([id, name, craft], weapon) => ({
     id,
     name,
@@ -24,17 +24,17 @@ const weapons = [
     costs: [{ fang: 16 }, { fang: 2, shard: 4 }, { shard: 4 }, { heart: 1 }, { heart: 1 }],
 }));
 function accessory(id, name, slot, stat, values, craft) {
-    return { id, name, slot, stat, values, craft, costs: [{ shard: 2 }, { heart: 1 }] };
+    return { id, name, slot, stat, values, craft, costs: [{ shard: 2 }, { heart: 1 }].slice(0, values.length - 1) };
 }
 export const ITEMS = [
     ...weapons,
-    accessory('helm', '잿빛 투구', 'head', 'guard', [3, 5, 7], { fang: 2 }),
-    accessory('mail', '파수꾼의 갑옷', 'armor', 'maxHp', [10, 15, 20], { shard: 4 }),
-    accessory('boots', '늑대 가죽 장화', 'feet', 'regen', [5, 10, 15], { fang: 4 }),
-    accessory('ring', '송곳니 반지', 'charm', 'power', [4, 7, 10], { fang: 4, shard: 2 }),
-    accessory('seal', '수호의 인장', 'charm', 'guard', [4, 7, 10], { shard: 2, fang: 2 }),
-    accessory('eye', '매의 눈', 'charm', 'crit', [4, 7, 10], { fang: 4, shard: 2 }),
-    accessory('stone', '잉걸 영혼석', 'soul', 'crit', [6, 10, 14], { heart: 1 }),
+    accessory('helm', '잿빛 투구', 'head', 'helm', [1, 2, 3], { fang: 2 }),
+    accessory('mail', '파수꾼의 갑옷', 'armor', 'block', [100 / 3, 50, 60], { shard: 2 }),
+    accessory('boots', '늑대 가죽 장화', 'feet', 'speed', [50, 75, 100], { fang: 2 }),
+    accessory('ring', '송곳니 반지', 'charm', 'power', [50, 75, 100], { fang: 4 }),
+    accessory('seal', '수호의 인장', 'charm', 'maxHp', [100, 150, 200], { shard: 2, fang: 2 }),
+    accessory('eye', '매의 눈', 'charm', 'crit', [50, 75, 100], { shard: 4 }),
+    accessory('stone', '잉걸 영혼석', 'soul', 'revive', [1], { heart: 2 }),
 ];
 const catalog = new Map(ITEMS.map((item) => [item.id, item]));
 const slots = Object.keys(SLOTS).filter((slot) => slot !== 'weapon');
@@ -68,7 +68,7 @@ export const levelOf = (p, item) => p.gear.levels[item.id];
 export const isEquipped = (p, item) =>
     item.slot === 'weapon' ? p.weapon === item.weapon : p.gear.worn[item.slot] === item.id;
 export function gearStats(p) {
-    const stats = { power: 0, guard: 0, crit: 0, maxHp: 100, regen: 0 };
+    const stats = { power: 0, guard: 0, crit: 0, maxHp: 100, regen: 0, helm: 0, block: 0, speed: 0, revive: 0 };
     const main = weapons[p.weapon];
     if (main && ownsWeapon(p, p.weapon)) {
         stats.power += main.values[levelOf(p, main)];

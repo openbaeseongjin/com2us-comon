@@ -7,6 +7,8 @@ import { STEP_MS } from '../src/sim/frame.js';
 function trial(shadow, offering, pattern, gap, inspect) {
     const physics = createPhysics();
     const b = createBattle();
+    // A fully upgraded seal lets the test observe the complete attack after first contact.
+    Object.assign(b.hero, { hp: 300, maxHp: 300 });
     assert.equal(b.boss.maxHp, 7200);
     b.offerings = offering;
     const attacker = shadow ? createShadow(b, 'a', 0, 0) : b.boss;
@@ -92,7 +94,7 @@ for (const shadow of [false, true]) {
             }
             assert.ok(warned);
             assert.equal(cleared, jump);
-            assert.equal(b.hero.hp, jump ? 100 : 88);
+            assert.equal(b.hero.hp, b.hero.maxHp - (jump ? 0 : shadow ? 12 : 50));
         });
     }
     for (const front of [false, true]) {

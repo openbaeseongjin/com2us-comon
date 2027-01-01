@@ -254,7 +254,7 @@ for (const safe of [true, false]) {
         for (let i = 0; i < 28; i++) {
             stepBattle(b, {}, STEP_MS, phy);
         }
-        assert.equal(b.hero.hp, safe ? 100 : 83);
+        assert.equal(b.hero.hp, safe ? 100 : 50);
     } finally {
         phy.free();
     }

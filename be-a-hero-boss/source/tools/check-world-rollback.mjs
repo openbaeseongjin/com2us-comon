@@ -30,6 +30,9 @@ const solo = createSessionHost({ seats, matchId, mapSeed, decide: (n, i) => acti
 function setup(session) {
     equipSword(session, hunter);
     const state = session.save();
+    const gear = state.match.content.world.players[1].gear;
+    Object.assign(gear.levels, { helm: 2, mail: 0, stone: 0 });
+    Object.assign(gear.worn, { head: 'helm', armor: 'mail', soul: 'stone' });
     atCastleGate(state, [challenger], 0);
     atField(state, [hunter]);
     const { players, hunt } = state.match.content.world;
@@ -90,6 +93,12 @@ function record() {
             assert.equal(a.challenge.playerId, challenger);
             assert.equal(players[1].place, 'castle');
             assert.ok(b.battle.timeMs > 3000);
+            const saved = solo.save();
+            const hero = saved.match.slots[1].actor.battle.hero;
+            assert.ok(hero.blockRoll > 0, 'replay must include a real armor check');
+            assert.ok(hero.helm < 3, 'at least one charge should be spent');
+            solo.load(saved);
+            assert.deepEqual(solo.save().match.slots[1].actor.battle.hero, hero);
             assert.ok(players[0].bag.fang > 0);
             assert.ok(hunt.regions.forest.level > 1);
         }

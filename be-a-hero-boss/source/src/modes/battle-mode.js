@@ -264,6 +264,7 @@ export class BattleMode {
         VIEW.tick = this.match?.tick;
         VIEW.shadows = this.match?.arena?.shadows ?? [];
         VIEW.offerings = this.match?.world.offerings;
+        VIEW.worn = this.match?.world.players.find((p) => p.id === this.match.localId)?.gear.worn;
         this.scene.update(VIEW, VISIBLE_DT, ACTION_DT, null);
         CONTROLS.update();
         this.hud.update(VIEW, RECORDS.displayName, CONTROLS.isTouch(), VISIBLE_DT, this.#variant, this.#sensitivity);
