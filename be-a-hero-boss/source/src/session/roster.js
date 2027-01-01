@@ -1,6 +1,8 @@
 import { createReadyRoom } from '../../vendor/gamekit/game-server.js';
 
 const SIZE = 4;
+// Fresh worlds generate terrain before the first simulation tick.
+export const WORLD_STARTUP_MS = 60000;
 const validId = (id) => typeof id === 'string' && id.trim().length > 0;
 
 // The matching service puts real participants first. Only they can supply

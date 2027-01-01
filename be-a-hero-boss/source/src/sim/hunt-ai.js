@@ -1,9 +1,9 @@
 import { deterministicMath as M } from '../../vendor/gamekit/deterministic.js';
-import { GATES, hasLine, returnGate } from './world-map.js';
+import { hasLine } from './world-map.js';
 import { ITEMS, UNARMED, levelOf } from './gear.js';
 import { canEquip } from './core.js';
 import { HUNT_TYPES } from './hunt.js';
-import { closest, distance, toward, waypoint } from './field-route.js';
+import { castleStep, closest, distance, toward, villageStep, waypoint } from './field-route.js';
 import { offeringFor, shouldReturn, villageDecision, wantedMaterials, wantsChallenge } from './village-ai.js';
 
 // Derive each decision from this seat's snapshot. Local scene changes have no part in travel.
@@ -21,7 +21,7 @@ export function fieldDecision(tick, seat, view) {
         }
     }
     if (p.place === 'village' && view.walk) {
-        return villageDecision(tick, seat, view, p);
+        return villageDecision(view, p);
     }
     if (p.place !== 'field') {
         return null;
@@ -30,10 +30,10 @@ export function fieldDecision(tick, seat, view) {
     const { monsters, drops, seed } = world.hunt;
     const input = (value) => ({ type: 'input', value });
     const walk = (goal) => input(toward(hero, waypoint(hero, goal, seed)));
-    // During another hero's attempt there is time to defend instead of trading hits.
-    const warning =
-        view.challenge &&
-        monsters.find((m) => m.victim === p.id && m.hp && !m.reaction && m.state === 'windup' && m.timerMs <= 300);
+    // Keep enough health to survive the journey after crafting.
+    const warning = monsters.find(
+        (m) => m.victim === p.id && m.hp && !m.reaction && m.state === 'windup' && m.timerMs <= 300,
+    );
     if (warning && !hero.dodgeMs) {
         const facing = { heading: M.atan2(warning.x - hero.x, hero.y - warning.y) };
         if (warning.timerMs > 100) {
@@ -51,8 +51,11 @@ export function fieldDecision(tick, seat, view) {
             return input({ ...facing, ...toward(hero, warning), dodge: true });
         }
     }
-    if (shouldReturn(p) || wantsChallenge(tick, seat, view, p) || offeringFor(view, p)) {
-        return returnGate(hero) ? input({}) : walk(closest(hero, GATES));
+    if (wantsChallenge(tick, seat, view, p)) {
+        return input(castleStep(p, seed, seat % 2));
+    }
+    if (shouldReturn(p) || offeringFor(view, p)) {
+        return input(villageStep(hero, seed));
     }
     const wanted = wantedMaterials(p);
     const need = (key) => !wanted.length || wanted.includes(key);
@@ -64,11 +67,12 @@ export function fieldDecision(tick, seat, view) {
         return distance(hero, drop) < 30 ? input({}) : walk(drop);
     }
     const alive = monsters.filter((m) => m.hp > 0);
-    const target =
-        closest(
-            hero,
-            alive.filter((m) => need(HUNT_TYPES[m.kind].item)),
-        ) ?? closest(hero, alive);
+    // Split the opening hunt across the nearby camps at the road fork.
+    // Once any materials are collected, hunt the nearest available source.
+    const prey = alive.filter((m) => need(HUNT_TYPES[m.kind].item));
+    const opening = p.weapon === UNARMED && !p.bag.fang && !p.bag.shard;
+    const preferred = opening && monsters[seat === 2 ? 5 : seat === 3 ? 1 : 0];
+    const target = preferred?.hp ? preferred : (closest(hero, prey) ?? closest(hero, alive));
     if (!target) {
         return input({});
     }

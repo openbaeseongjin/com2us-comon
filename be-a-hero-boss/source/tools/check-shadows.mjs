@@ -1,14 +1,14 @@
+import { toward } from '../src/sim/field-route.js';
+import { atCastleGate, atField } from './fixtures/castle.mjs';
 import assert from 'node:assert/strict';
 import { createSessionHost } from '../src/session/inputs.js';
 import { createReplicaWorld } from '../src/session/replica.js';
 
 const ids = ['a', 'b', 'c', 'd'];
-const challenge = { type: 'challenge' };
 const join = (challengeId = 1) => ({ type: 'shadow', intent: 'join', challengeId });
 const leave = { type: 'shadow', intent: 'leave', challengeId: 1 };
 const control = (value) => ({ type: 'shadow', intent: 'control', challengeId: 1, value });
 const input = (value) => ({ type: 'input', value });
-const move = (y) => ({ type: 'move', x: 0, y });
 const view = (game, id = 'a') => game.snapshot(id).snapshot;
 const player = (game, id) => game.summary().world.players[ids.indexOf(id)];
 const host = (sources, decide) =>
@@ -32,7 +32,7 @@ function holdBoss(game, hp = 7200, id = 'a') {
 function checkStreams() {
     const tape = (tick) => {
         if (tick === 0) {
-            return { a: challenge };
+            return {};
         }
         if (tick === 1) {
             return { b: join(), c: join(), d: join() };
@@ -54,6 +54,8 @@ function checkStreams() {
     const advance = (tick, commands) =>
         peers.step(new Map(Object.entries(commands).map(([id, action]) => [id, [action]])), tick + 1);
     try {
+        atCastleGate(solo, ['a']);
+        atCastleGate(peers, ['a']);
         let checkpoint;
         for (let tick = 0; tick < 48; tick++) {
             const commands = tape(tick);
@@ -88,35 +90,41 @@ function checkStreams() {
 function checkReturns() {
     const game = host(remote);
     try {
-        // D walks to the ruins. Give this fixture a recognizable HP and equipment profile.
+        // D starts at the field entrance. Give this fixture a recognizable HP and equipment profile.
         const setup = game.save();
         const d = setup.match.content.world.players[3];
         d.hp = 73;
         d.gear.levels.helm = 0;
         d.gear.worn.head = 'helm';
         game.load(setup);
-        for (let i = 0; i < 16; i++) {
-            frame(game, { d: move(i < 10 ? 1 : 0) });
-        }
+        atField(game, ['d']);
         assert.equal(player(game, 'd').place, 'field');
-        frame(game, { a: challenge });
+        atCastleGate(game, ['a']);
+        frame(game);
         holdBoss(game);
         const safe = game.save();
         frame(game, { d: input({ attackPressed: true }) });
         assert.ok(player(game, 'd').battle.hero.attack);
         frame(game, { d: join() });
         assert.equal(player(game, 'd').place, 'field', 'cannot escape during an attack');
-        game.load(safe);
+        const huntStart = structuredClone(safe);
+        const { hunt, players } = huntStart.match.content.world;
+        const wolf = hunt.monsters[0];
+        Object.assign(players[3].battle.hero, { x: wolf.x, y: wolf.y + 310 });
+        players[3].region = wolf.region;
+        game.load(huntStart);
+        const approach = () =>
+            frame(game, { d: input(toward(player(game, 'd').battle.hero, game.summary().world.hunt.monsters[0])) });
         const targeted = () => game.summary().world.hunt.monsters.some((monster) => monster.victim === 'd');
-        for (let i = 0; i < 30 && !targeted(); i++) {
-            frame(game, { d: input({ moveY: -1 }) });
+        for (let i = 0; i < 80 && !targeted(); i++) {
+            approach();
         }
         assert.ok(targeted());
         assert.equal(player(game, 'd').hp, 73);
         frame(game, { d: join() });
         assert.equal(player(game, 'd').place, 'field', 'already targeted before taking damage');
         for (let i = 0; i < 80 && player(game, 'd').hp === 73; i++) {
-            frame(game, { d: input({ moveY: 0 }) });
+            approach();
         }
         const hurt = player(game, 'd');
         assert.ok(hurt.hp < 73 && hurt.hp > 0, 'expected a real hunting hit');
@@ -251,7 +259,8 @@ function checkReturns() {
         assert.equal(view(game).challenge, null);
         checkField();
         const next = game.tick + 600;
-        frame(game, { c: challenge });
+        atCastleGate(game, ['c']);
+        frame(game);
         assert.equal(view(game).challenge.id, 2);
         holdBoss(game, 7200, 'c');
         frame(game, { b: join(2) });

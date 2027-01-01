@@ -4,6 +4,7 @@ import { ARENA, WARDEN_HALF_HEIGHT, createBattle, equip, stepBattle } from '../s
 import { STEP_MS } from '../src/sim/frame.js';
 import { createPhysics } from '../src/sim/physics.js';
 import { UNARMED } from '../src/sim/gear.js';
+import { groundHeight } from '../src/sim/world-map.js';
 
 const ids = ['a', 'b', 'c', 'd'];
 const jump = (forward, heavy) => (t) => ({ jump: t === 1, moveY: t <= forward ? -1 : 0, heavyPressed: t === heavy });
@@ -14,7 +15,7 @@ const combo = (lights, heavy, move) => (t) => ({
 });
 const cases = [
     { name: 'aerial link', gap: 165, input: jump(8, 8), variant: 3 },
-    { name: 'jump', gap: 125, input: jump(7), spawn: 5 },
+    { name: 'jump', gap: 125, input: jump(7), spawn: 4 },
     { name: 'slam', gap: 135, input: jump(8, 10), variant: 1 },
     { name: 'clear dash', gap: 175, input: jump(8, 9), variant: 2 },
     { name: 'sword hit', gap: 74, input: combo([1, 7, 13], 20, 28) },
@@ -28,8 +29,8 @@ function gameFor(source, decide) {
 function fieldStart() {
     const game = gameFor('local');
     try {
-        for (let t = 0; t < 16; t++) {
-            assert.ok(game.send('local', 'a', { type: 'move', x: 0, y: t < 10 ? 1 : 0 }));
+        for (let t = 0; t < 46; t++) {
+            assert.ok(game.send('local', 'a', { type: 'move', x: 0, y: -1 }));
             game.step();
         }
         const state = game.save();
@@ -69,6 +70,7 @@ function trace(start, scenario, source = 'local', expected, offset = 0) {
 
 const field = fieldStart();
 for (const scenario of cases) {
+    // Use the gentler approach for the landing fixtures.
     const { gap, spawn = 8, weapon = 0, variant = 1, name } = scenario;
     const start = structuredClone(field);
     const world = start.match.content.world,
@@ -105,6 +107,8 @@ for (const scenario of cases) {
         }
     }
     if (name === 'aerial link') {
+        const floor = (actor) => groundHeight(actor.x, actor.y, world.hunt.seed);
+        assert.ok(Math.abs(floor(player.battle.hero) - floor(enemy)) > 0.15, 'exercise an actual slope');
         assert.ok(contact);
         for (const other of ['remote', 'ai', 'replay']) {
             trace(start, scenario, other, frames);

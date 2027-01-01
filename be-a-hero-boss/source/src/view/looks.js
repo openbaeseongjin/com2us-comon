@@ -139,3 +139,15 @@ export const MORNING = look(
     mist([0.5, 0.46, 0.36], 20, 60),
     { lens: FILM_LENS },
 );
+
+export const OVERWORLD = look(
+    light([1, 0.89, 0.74], 1.65, [42, 38]),
+    light([0.65, 0.79, 1], 0.62, [30, 155]),
+    [
+        [0.48, 0.54, 0.61],
+        [0.38, 0.41, 0.36],
+        [0.22, 0.2, 0.16],
+    ],
+    mist([0.75, 0.82, 0.88], 54, 495),
+    { lens: { near: 0.09, far: 2300 }, shadow: { reach: 19, strength: 0.8 } },
+);

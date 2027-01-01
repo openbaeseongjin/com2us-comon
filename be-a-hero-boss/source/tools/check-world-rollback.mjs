@@ -1,3 +1,4 @@
+import { atCastleGate, atField, villageExit } from './fixtures/castle.mjs';
 import assert from 'node:assert/strict';
 import { createPeerSync } from '../src/net/rollback.js';
 import { createSessionHost } from '../src/session/inputs.js';
@@ -10,59 +11,66 @@ import { equipSword } from './fixtures/sword.mjs';
 
 const seats = soloSeats('hunter');
 const ids = seats.map((s) => s.id),
-    [hunter, challenger] = ids;
+    [hunter, challenger, traveler] = ids;
 const matchId = 'world-rollback';
 const mapSeed = 234241;
 const tape = new Map();
-// W to the village crossroads, D to the gate. Continue fighting while a second player enters the castle.
+// Use three simultaneous seats so the lag window covers both a real gate crossing and a real hunt.
+const entranceTick = 46;
 function action(t, seat) {
-    if (seat === 1 && t === 62) {
-        return { type: 'challenge' };
+    if (seat === 2 && t > 0 && t <= entranceTick) {
+        return villageExit(t - 1);
     }
     if (seat !== 0) {
         return null;
     }
-    if (t === 4 || t === 11) {
-        return { type: 'move', x: 0, y: -1 };
-    }
-    if (t < 56) {
-        return t >= 19 && (t - 19) % 8 === 0 ? { type: 'move', x: 1, y: 0 } : null;
-    }
-    if (t === 56) {
-        return { type: 'move', x: 0, y: 0 };
-    }
     return tape.get(t);
 }
 const solo = createSessionHost({ seats, matchId, mapSeed, decide: (n, i) => action(n + 1, i) });
-equipSword(solo, hunter);
+function setup(session) {
+    equipSword(session, hunter);
+    const state = session.save();
+    atCastleGate(state, [challenger], 0);
+    atField(state, [hunter]);
+    const { players, hunt } = state.match.content.world;
+    const wolf = hunt.monsters[12];
+    assert.equal(wolf.kind, 'wolf');
+    Object.assign(players[0].battle.hero, { x: wolf.x, y: wolf.y + 310 });
+    players[0].region = wolf.region;
+    session.load(state);
+}
+setup(solo);
 const codec = createValueCodec();
 function digest(state) {
     return hashBytes(codec.encode(state));
 }
 const expected = new Map();
-const limit = 157;
+const limit = 175;
 function record() {
+    const { hunt } = solo.snapshot(hunter).snapshot.content.world;
+    assert.deepEqual(
+        hunt.monsters.map(({ id, x, y, kind, region }) => ({ id, x, y, kind, region })),
+        fieldLayout(mapSeed).spawns,
+    );
     for (let t = 1; t <= limit; t++) {
-        if (t > 61) {
-            const state = solo.snapshot(hunter).snapshot.content.world;
-            const player = state.players[0],
-                monster = state.hunt.monsters.find((m) => m.kind === 'wolf');
-            assert.equal(player.place, 'field');
-            const hero = player.battle.hero;
-            const dx = monster.x - hero.x,
-                dy = monster.y - hero.y,
-                d = Math.hypot(dx, dy);
-            tape.set(t, {
-                type: 'input',
-                value: {
-                    aimBoss: true,
-                    moveX: d > 55 ? dx / d : 0,
-                    moveY: d > 55 ? dy / d : 0,
-                    attackPressed: t % 4 === 1,
-                    heavyPressed: t % 23 === 5,
-                },
-            });
-        }
+        const state = solo.snapshot(hunter).snapshot.content.world;
+        const player = state.players[0],
+            monster = state.hunt.monsters[12];
+        assert.equal(player.place, 'field');
+        const hero = player.battle.hero;
+        const dx = monster.x - hero.x,
+            dy = monster.y - hero.y,
+            d = Math.hypot(dx, dy);
+        tape.set(t, {
+            type: 'input',
+            value: {
+                aimBoss: true,
+                moveX: d > 55 ? dx / d : 0,
+                moveY: d > 55 ? dy / d : 0,
+                attackPressed: t % 4 === 1,
+                heavyPressed: t % 23 === 5,
+            },
+        });
         const input = action(t, 0);
         if (input) {
             assert.ok(solo.send('local', hunter, input));
@@ -72,14 +80,10 @@ function record() {
             b = solo.snapshot(challenger).snapshot;
         expected.set(t, digest([a, b.battle]));
 
-        if (t === 61) {
-            assert.equal(a.content.world.players[0].place, 'field');
+        if (t === entranceTick) {
+            assert.equal(a.content.world.players[2].place, 'field');
             const { hunt } = a.content.world;
             assert.equal(hunt.seed, mapSeed);
-            assert.deepEqual(
-                hunt.monsters.map(({ id, x, y, kind, region }) => ({ id, x, y, kind, region })),
-                fieldLayout(mapSeed).spawns,
-            );
         }
         if (t === limit) {
             const { players, hunt } = a.content.world;
@@ -110,7 +114,7 @@ function peer(id) {
             }
         },
     });
-    equipSword(world, hunter);
+    setup(world);
     const sync = createPeerSync({
         id,
         ids,
@@ -119,7 +123,7 @@ function peer(id) {
         onInvalid: assert.fail,
         send(to, bytes) {
             // A delayed gate command and combat inputs force resimulation across the region change.
-            const lag = id === hunter && frame >= 35 ? 3 : 1;
+            const lag = (id === hunter || id === traveler) && frame >= 35 ? 3 : 1;
             packets.push({ to, from: id, bytes: bytes.slice(), due: frame + lag });
             return true;
         },
@@ -174,6 +178,7 @@ try {
         assert.deepEqual(p.events, confirmedEvents);
     }
     assert.ok(peers.get(challenger).sync.status().rollbacks > 0);
+    assert.ok(confirmedEvents.some((e) => e.type === 'world-enter' && e.id === traveler));
     assert.ok(confirmedEvents.some((e) => e.type === 'hunt-pickup'));
     assert.deepEqual(
         confirmedEvents.filter((e) => e.type === 'world-boss'),

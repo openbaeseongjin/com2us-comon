@@ -3,10 +3,10 @@ import { Worker, isMainThread, parentPort, workerData } from 'node:worker_thread
 import { createSessionHost } from '../src/session/inputs.js';
 import { soloSeats } from '../src/session/roster.js';
 import { ITEMS, UNARMED, ready } from '../src/sim/gear.js';
-import { villageRoute, visitAltar } from '../src/sim/village-ai.js';
+import { northGate, toSmith, visitAltar } from '../src/sim/village-ai.js';
 import { STEP_MS } from '../src/sim/frame.js';
 import { createBossPilot } from './fixtures/boss-pilot.mjs';
-import { createFieldPilot, destination } from './fixtures/field-pilot.mjs';
+import { castleAction, createFieldPilot } from './fixtures/field-pilot.mjs';
 
 const stop = { type: 'move', x: 0, y: 0 };
 const seconds = (t) => (t * STEP_MS) / 1000;
@@ -15,14 +15,12 @@ const id = 'player';
 function prepare(game, item, donate = false) {
     let offered = false;
     const field = item && createFieldPilot(item);
-    let last = '',
-        path,
-        atSmith = 0,
+    let atSmith = 0,
         fieldTicks = 0,
         craftTick = null,
         pickups = 0,
         kills = 0;
-    while (game.tick < 3600) {
+    while (game.tick < 12000) {
         const v = game.snapshot(id).snapshot,
             world = v.content.world,
             p = world.players[0];
@@ -55,54 +53,33 @@ function prepare(game, item, donate = false) {
             }
             return { prep: seconds(game.tick), field: seconds(fieldTicks), hpIn: p.hp, kills, pickups, offered };
         }
+        assert.ok(!game.ended, 'A rival won before the player entered the castle at tick ' + game.tick);
         assert.notEqual(p.place, 'dead', 'Died while gathering for ' + item?.id);
         let action;
         if (p.place === 'field') {
             fieldTicks++;
-            last = '';
-            action = { type: 'input', value: field(world, p) };
-        } else if (donate && !offered && p.weapon === item.weapon) {
-            last = '';
+        }
+        if (!item || offered || (!donate && p.weapon === item.weapon)) {
+            action = castleAction(v, p);
+        } else if (donate && p.weapon === item.weapon) {
             action = visitAltar(v.walk, p, item);
+        } else if (p.place === 'field') {
+            action = { type: 'input', value: field(world, p) };
+        } else if (!ready(p, item.craft)) {
+            action = northGate(v.walk);
+        } else if (v.walk.nearby !== 'smith') {
+            action = toSmith(v.walk);
+        } else if (++atSmith === 1000 / STEP_MS) {
+            craftTick = game.tick;
+            action = { type: 'world', intent: 'forge', item: item.id, level: -1 };
         } else {
-            const target =
-                !item || offered || p.weapon === item.weapon
-                    ? 'boss'
-                    : ready(p, item.craft)
-                      ? 'smith'
-                      : destination(item);
-            if (target !== last) {
-                last = target;
-                path = villageRoute(target, v.walk);
-                if (offered && v.walk.x > 810 && v.walk.y < 370) {
-                    path.unshift([851, 395]);
-                }
-            }
-            const { x, y, nearby } = v.walk;
-            if (nearby === (target === 'forest' ? 'hunt' : target)) {
-                action = stop;
-                // Allow a second for opening the smith menu, selecting a blueprint and confirming.
-                if (target === 'smith' && ++atSmith === 1000 / STEP_MS) {
-                    craftTick = game.tick;
-                    action = { type: 'world', intent: 'forge', item: item.id, level: -1 };
-                }
-            } else {
-                if (path.length > 1 && Math.hypot(path[0][0] - x, path[0][1] - y) < 7) {
-                    path.shift();
-                }
-                const dx = path[0][0] - x,
-                    dy = path[0][1] - y,
-                    d = Math.hypot(dx, dy);
-                action = { type: 'move', x: dx / d, y: dy / d };
-            }
-            if (target === 'smith' && atSmith > 1000 / STEP_MS) {
-                throw Error('Cannot craft ' + item.id);
-            }
+            assert.ok(atSmith < 1000 / STEP_MS, 'Cannot craft ' + item.id);
+            action = stop;
         }
         assert.ok(game.send('local', id, action));
         game.step();
     }
-    throw Error('Route timed out: ' + item?.id + ' ' + last);
+    throw Error('Route timed out: ' + item?.id);
 }
 function fight(game, missEvery) {
     const input = createBossPilot({ missEvery });

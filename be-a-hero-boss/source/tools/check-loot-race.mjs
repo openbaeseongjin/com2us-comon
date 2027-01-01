@@ -2,41 +2,18 @@ import assert from 'node:assert/strict';
 import { createSessionHost } from '../src/session/inputs.js';
 import { soloSeats } from '../src/session/roster.js';
 import { ITEMS, ready } from '../src/sim/gear.js';
-import { GATE_WAIT_MS } from '../src/sim/world-map.js';
-import { EXITS } from '../src/sim/village.js';
-import { villageRoute } from '../src/sim/village-ai.js';
+import { northGate, toSmith } from '../src/sim/village-ai.js';
 import { STEP_MS } from '../src/sim/frame.js';
 import { shadowDecision } from '../src/sim/shadow-ai.js';
 import { createBossPilot } from './fixtures/boss-pilot.mjs';
-import { createFieldPilot, destination } from './fixtures/field-pilot.mjs';
+import { castleAction, createFieldPilot } from './fixtures/field-pilot.mjs';
 
 const id = 'player';
 const seconds = (t) => (t * STEP_MS) / 1000;
 const stop = { type: 'move', x: 0, y: 0 };
-const north = EXITS.find((e) => e.id === 'boss');
 const weaponOf = (p) => ITEMS.find((i) => i.weapon === p.weapon)?.id ?? 'bare';
 // Each race starts from a fresh lobby. No teleports, pre-owned items,
 // action shortcuts into the castle or adjustments to the combat clock.
-function route() {
-    let last, path;
-    return (target, walk) => {
-        if (target !== last) {
-            last = target;
-            path = villageRoute(target, walk);
-        }
-        if (walk.nearby === (target === 'forest' ? 'hunt' : target)) {
-            return stop;
-        }
-        if (path.length > 1 && Math.hypot(path[0][0] - walk.x, path[0][1] - walk.y) < 7) {
-            path.shift();
-        }
-        const dx = path[0][0] - walk.x,
-            dy = path[0][1] - walk.y,
-            d = Math.hypot(dx, dy);
-        return { type: 'move', x: dx / d, y: dy / d };
-    };
-}
-
 function race(name) {
     const greatsword = name === 'greatsword' || name === 'greatsword-keep';
     const farm = name === 'farm' || name === 'combined' || greatsword,
@@ -44,8 +21,7 @@ function race(name) {
     const item = ITEMS.find((i) => i.id === (greatsword ? 'greatsword' : 'sword'));
     const game = createSessionHost({ matchId: 'full-match', seats: soloSeats(id) });
     const field = createFieldPilot(item);
-    let walk = route(),
-        pilot,
+    let pilot,
         smith = 0,
         gathered = false,
         joined = false,
@@ -68,7 +44,7 @@ function race(name) {
         attempts: [],
     };
     try {
-        while (game.tick < 9000) {
+        while (game.tick < 21600) {
             const v = game.snapshot(id).snapshot,
                 world = v.content.world,
                 p = world.players[0],
@@ -94,7 +70,6 @@ function race(name) {
                 }
                 if (e.type === 'world-fall' && e.id === id) {
                     result.deaths++;
-                    walk = route();
                 }
             }
             if (joined && p.shadowResult && !result.returned) {
@@ -111,7 +86,6 @@ function race(name) {
                     hp: v.battle.hero.hp,
                 });
                 playerBoss = null;
-                walk = route();
             }
             if (game.ended) {
                 break;
@@ -145,7 +119,7 @@ function race(name) {
                 } else if (v.walk.nearby === 'smith' && ++smith === 1000 / STEP_MS) {
                     action = { type: 'world', intent: 'forge', item: item.id, level: -1 };
                 } else {
-                    action = walk(ready(p, item.craft) ? 'smith' : destination(item), v.walk);
+                    action = ready(p, item.craft) ? toSmith(v.walk) : northGate(v.walk);
                 }
             } else if (intervene && !settled) {
                 if (!challenge && v.challenge) {
@@ -158,8 +132,8 @@ function race(name) {
                 }
                 if (challenge && !joined) {
                     action = { type: 'shadow', intent: 'join', challengeId: challenge };
-                } else if (joined && Math.hypot(v.walk.x - north.x, v.walk.y - north.y) > north.radius + 11) {
-                    action = walk('boss', v.walk);
+                } else if (joined) {
+                    action = castleAction(v, p);
                 } else {
                     action = stop;
                 }
@@ -173,12 +147,8 @@ function race(name) {
                 const loot = result.reward.item;
                 equipped = true;
                 action = { type: 'world', intent: 'equip', item: loot, level: p.gear.levels[loot] };
-            } else if (v.walk.nearby === 'boss' && p.waitMs >= GATE_WAIT_MS) {
-                action = { type: 'move', x: 0, y: 1 };
-            } else if (v.challenge) {
-                action = stop;
             } else {
-                action = walk('boss', v.walk);
+                action = castleAction(v, p);
             }
             assert.ok(action && game.send('local', id, action));
             game.step();

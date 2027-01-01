@@ -1,3 +1,4 @@
+import { fieldLayout } from '../sim/world-map.js';
 // 보스전을 전투 실행부(Worker)와 잇고, 결과를 기록에 남깁니다.
 import { onlineEvent } from '../ui/online.js';
 import { createSimulationHost } from '../../vendor/gamekit/simulation-host.js';
@@ -13,6 +14,7 @@ import {
     readFrame,
 } from '../sim/frame.js';
 import { RESULT_DELAY_MS } from '../sim/runtime.js';
+import { WORLD_STARTUP_MS } from '../session/roster.js';
 import { PROBE_BYTES, readProbe } from '../sim/input-probe.js';
 import { Hud, PATTERN_NAMES } from '../ui/hud.js';
 
@@ -50,6 +52,7 @@ export class BattleMode {
             workerUrl: fileUrl('vendor/gamekit/simulation-host-worker.js'),
             frameBytes: this.game.latency ? PROBE_BYTES : FRAME_BYTES,
             mode: 'auto',
+            startupTimeoutMs: WORLD_STARTUP_MS,
             init: {
                 practice: this.game.practice,
                 peer: this.game.online?.init ?? null,
@@ -57,6 +60,11 @@ export class BattleMode {
                 reportMatch: true,
             },
             onEvent: (event) => {
+                if (event.type === 'terrain-ready') {
+                    fieldLayout(event.seed, event.baked);
+                    this.mapSeed = event.seed;
+                    return;
+                }
                 if (this.game.online && (event.type === 'match' || event.type.startsWith('peer-'))) {
                     onlineEvent(this.game, event);
                     if (event.type !== 'match') {

@@ -1,3 +1,4 @@
+import { atField } from './fixtures/castle.mjs';
 import assert from 'node:assert/strict';
 import { createSessionHost } from '../src/session/inputs.js';
 import { STEP_MS } from '../src/sim/frame.js';
@@ -46,14 +47,13 @@ function verifyInputs(start, trace, tape = frames) {
 try {
     assert.equal(game.send('local', 'a', choose), false);
     assert.equal(game.send('local', 'a', { type: 'world', intent: 'interact' }), false);
-    for (let t = 0; t < 16; t++) {
-        const move = { type: 'move', x: 0, y: t < 10 ? 1 : 0 };
-        frame({ a: move, b: move, c: move, d: move });
-    }
+    atField(game, ids);
     const start = game.save();
     const { players, hunt } = start.match.content.world;
     assert.ok(players.every((p) => p.place === 'field'));
-    const wolf = hunt.monsters.find((m) => m.kind === 'wolf');
+    // A level clearing keeps this first-contact drop test independent of hillside reach.
+    const wolf = hunt.monsters[12];
+    assert.equal(wolf.kind, 'wolf');
     wolf.hp = 1;
     Object.assign(players[2].battle.hero, { x: wolf.x, y: wolf.y + 72 });
     players[0].bag.fang = 7;

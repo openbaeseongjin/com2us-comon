@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createBattle, equip } from '../src/sim/core.js';
 import { createHunt, HUNT_TYPES, stepHunt } from '../src/sim/hunt.js';
+import { groundHeight } from '../src/sim/world-map.js';
 import { STEP_MS } from '../src/sim/frame.js';
 import { UNARMED } from '../src/sim/gear.js';
 
@@ -11,8 +12,10 @@ function actor(id, m, weapon = 0) {
     return { id, battle, bag: { fang: 0, shard: 0, heart: 0 }, input: {} };
 }
 function setup(kind, weapon = 0) {
+    // Keep the weapon comparison on gentle terrain, using the real valley spawns.
     const hunt = createHunt(),
-        m = hunt.monsters.find((monster) => monster.kind === kind);
+        m = hunt.monsters[{ wolf: 12, challenger: 4, ember: 8 }[kind]];
+    assert.equal(m.kind, kind);
     const player = actor('A', m, weapon),
         hero = player.battle.hero,
         events = [];
@@ -47,6 +50,25 @@ function duel(kind, weapon, defend, level = 1) {
         });
     }
     return { ...scene, ticks };
+}
+// Seed 1: the third hunter used to swing above the same wolf for 35 attempts.
+for (const distance of [58.22, 150]) {
+    const hunt = createHunt(1),
+        m = hunt.monsters[1],
+        p = actor('A', m, UNARMED),
+        h = p.battle.hero;
+    const yaw = -1.948;
+    Object.assign(h, { x: m.x - Math.cos(yaw) * distance, y: m.y - Math.sin(yaw) * distance, angle: yaw });
+    m.angle = yaw + Math.PI;
+    const delta = groundHeight(h.x, h.y, 1) - groundHeight(m.x, m.y, 1);
+    const events = [];
+    for (let tick = 1; tick <= 4; tick++) {
+        p.input = { heading: yaw + Math.PI / 2, attackPressed: tick === 1 };
+        stepHunt(hunt, [p], tick, (e) => events.push(e));
+    }
+    console.log('Downhill strike', distance, delta, h.guardDrop, m.maxHp - m.hp);
+    assert.ok(delta > 0.3);
+    assert.equal(events.filter((e) => e.type === 'hunt-hit').length, distance < 60 ? 1 : 0);
 }
 for (const kind of Object.keys(HUNT_TYPES)) {
     // Same sword, range and attack cadence. Only respond to the telegraph in the second run.

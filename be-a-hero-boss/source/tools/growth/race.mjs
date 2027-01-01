@@ -69,9 +69,9 @@ async function race(config, join = false) {
     const original = sword.costs[0].fang;
     sword.costs[0].fang = cost;
     try {
-        const game = createSessionHost({ matchId, seats, decide });
+        const game = createSessionHost({ matchId, mapSeed: seed, seats, decide });
         try {
-            while (!game.ended && game.tick < 6000) {
+            while (!game.ended && game.tick < 21600) {
                 game.step();
             }
             const v = game.snapshot(id).snapshot;

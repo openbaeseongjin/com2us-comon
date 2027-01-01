@@ -67,7 +67,11 @@ export class BattleScene {
         const horizontal = clamp(dx, -55, 55) * 0.00225 * this.sensitivity;
         const vertical = clamp(dy, -40, 40) * 0.076 * this.sensitivity;
         this.targetYaw = this.yaw + clamp(this.targetYaw - this.yaw + horizontal, -0.235, 0.235);
-        this.targetPitch = clamp(this.pitch + clamp(this.targetPitch - this.pitch + vertical, -7, 7), 7, 56);
+        this.targetPitch = clamp(
+            this.pitch + clamp(this.targetPitch - this.pitch + vertical, -7, 7),
+            this.motion?.boss ? 7 : -22,
+            56,
+        );
     }
 
     faceBoss(view) {
@@ -94,6 +98,10 @@ export class BattleScene {
 
     enter(fieldLook = null) {
         const { motion } = this.stage;
+        if (!fieldLook) {
+            this.zoom = CAMERA.distance;
+            this.distance = CAMERA.distance;
+        }
         this.motion = new BattleMotion(fieldLook ? { hero: motion.hero } : motion);
         this.stage.dress(fieldLook ?? BATTLE, fieldLook ? ['hero'] : ['arena', 'hero', 'boss']);
         if (this.hint) {
@@ -136,7 +144,9 @@ export class BattleScene {
             this.#wanted,
             hero.x,
             hero.y,
-            (view.shadowId ? WARDEN_HALF_HEIGHT : CAMERA.height) + Math.max(0, (hero.z || 0) - 0.75) * 0.13,
+            (hero.ground ?? 0) +
+                (view.shadowId ? WARDEN_HALF_HEIGHT : CAMERA.height) +
+                Math.max(0, (hero.z || 0) - 0.75) * 0.13,
         );
     }
 
@@ -195,7 +205,7 @@ export class BattleScene {
             const ahead = this.#ahead.set(M.sin(this.yaw), 0, -M.cos(this.yaw));
             VIEW.position.addScaledVector(ahead, 1.35);
         }
-        const near = this.motion.boss ? 0.25 : Math.max(0.2, this.distance - 4.65);
+        const near = this.motion.boss ? 0.25 : 0.15;
         if (Math.abs(VIEW.near - near) > 0.001) {
             VIEW.near = near;
             VIEW.updateProjectionMatrix();

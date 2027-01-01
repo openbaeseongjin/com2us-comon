@@ -10,7 +10,7 @@ import { hashBytes, statelessRandom } from '../../vendor/gamekit/deterministic.j
 const noop = () => {};
 const silent = { emit: noop, publish: noop, emitFrameBoundary: noop };
 const number = (v) => Number.isFinite(v) && Math.abs(v) <= 1.001;
-const flags = ['attackPressed', 'heavyPressed', 'heavyHeld', 'parryPressed', 'dodge', 'jump', 'aimBoss'];
+const flags = ['attackPressed', 'heavyPressed', 'heavyHeld', 'parryPressed', 'dodge', 'jump', 'aimBoss', 'blockTravel'];
 function valid(action) {
     if (!action || typeof action !== 'object') {
         return false;
@@ -26,7 +26,6 @@ function valid(action) {
             );
         case 'move':
             return number(action.x) && number(action.y);
-        case 'challenge':
         case 'respawn':
             return true;
         case 'variant':
@@ -117,12 +116,13 @@ export function createMatch({ matchId, ids, mapSeed = 1, output = () => silent, 
     });
     function begin(slot) {
         const p = adventurer(slot.id);
-        if (challenge || slot.actor.state !== 'title' || winner || p.place !== 'village') {
+        if (challenge || slot.actor.state !== 'title' || winner || p.place !== 'field') {
             return false;
         }
         challenge = { id: ++serial, playerId: slot.id };
         slot.actor.command({ type: 'walk', id: slot.walkId });
-        p.place = 'castle';
+        slot.actor.neutral();
+        Object.assign(p, { place: 'castle', region: null, battle: null, input: {}, gate: null, waitMs: 0 });
         slot.actor.command({ type: 'start', gear: combatGear(p, slot, tick) });
         slot.actor.arena.challengeId = challenge.id;
         slot.actor.arena.offerings = { ...features.get('world').offerings };
@@ -154,10 +154,10 @@ export function createMatch({ matchId, ids, mapSeed = 1, output = () => silent, 
             scene: 'village',
             id: slot.walkId,
             graves: slot.graves,
-            at: at?.x !== undefined ? at : undefined,
+            at: { ...at, seed: mapSeed },
         });
     }
-    function apply(slot, action, requests, summons) {
+    function apply(slot, action, summons) {
         const actor = slot.actor;
         const p = adventurer(slot.id);
         if (action.type === 'shadow') {
@@ -188,11 +188,6 @@ export function createMatch({ matchId, ids, mapSeed = 1, output = () => silent, 
             return;
         }
         switch (action.type) {
-            case 'challenge':
-                if (actor.state === 'title' && p.place === 'village') {
-                    requests.add(slot);
-                }
-                break;
             case 'respawn':
                 if (actor.state === 'dead') {
                     village(slot);
@@ -201,7 +196,6 @@ export function createMatch({ matchId, ids, mapSeed = 1, output = () => silent, 
             case 'move':
                 if (actor.state === 'title' && p.place === 'village') {
                     p.blockTravel = !!action.blockTravel;
-                    p.lockBoss = !!action.lockBoss;
                     actor.command({ type: 'walk', id: slot.walkId, move: { x: action.x, y: action.y } });
                 }
                 break;
@@ -286,7 +280,7 @@ export function createMatch({ matchId, ids, mapSeed = 1, output = () => silent, 
                 }
                 for (const { lifeId, action, epoch } of inbox.queue) {
                     if (epoch === slot.epoch && lifeId === slot.lifeId) {
-                        apply(slot, action, requests, summons);
+                        apply(slot, action, summons);
                     }
                 }
                 slot.ackSeq = slot.pending.at(-1)?.seq ?? slot.ackSeq;
@@ -318,7 +312,7 @@ export function createMatch({ matchId, ids, mapSeed = 1, output = () => silent, 
             if (requests.size && !winner) {
                 // Stable seat order regardless of input source, packet order or repeated requests.
                 const candidates = [...slots.values()].filter(
-                    (slot) => requests.has(slot) && adventurer(slot.id).place === 'village',
+                    (slot) => requests.has(slot) && adventurer(slot.id).place === 'field',
                 );
                 let selected = candidates[0];
                 if (!challenge && candidates.length > 1) {
@@ -552,6 +546,10 @@ export function createMatch({ matchId, ids, mapSeed = 1, output = () => silent, 
             ) {
                 return false;
             }
+            const navigation = seat.actor.navigation;
+            if (navigation?.scene === 'village' && navigation.at?.seed !== mapSeed) {
+                return false;
+            }
             const physics = seat.actor.physics;
             const p = saved.content.world.players[i];
             if (
@@ -714,16 +712,10 @@ export function createMatch({ matchId, ids, mapSeed = 1, output = () => silent, 
                     }
                     break;
                 case 'start':
-                    if (!challenge) {
-                        begin(slot);
-                    }
+                    // Only a completed field gate request can start a match encounter.
                     break;
                 case 'confirm':
-                    if (actor.state === 'title') {
-                        begin(slot);
-                    } else {
-                        actor.command(message);
-                    }
+                    actor.command(message);
                     break;
                 case 'leave':
                     leaveBattle(slot);

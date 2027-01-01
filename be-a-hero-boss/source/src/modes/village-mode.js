@@ -10,7 +10,7 @@ const NOTICES = {
     elder: {
         eyebrow: '마을지기',
         title: '길을 잃지 마시오.',
-        body: '북쪽은 파수꾼의 정원, 동쪽은 잿빛 숲, 남쪽은 잉걸 폐허요. 문 앞에서 잠시 멈추면 길이 열리오.\n광장 한가운데에는 언젠가 영웅의 이름이 새겨질 것이오.',
+        body: '붉은 첨탑을 따라 내려가시오. 성문 앞에 잠시 멈추면 마왕에게 도전할 수 있소.\n길가 기념비에는 언젠가 영웅의 이름이 새겨질 것이오.',
     },
 };
 
@@ -22,7 +22,43 @@ export class VillageMode {
     /** @param {import('../main.js').Game} game */
     constructor(game) {
         this.game = game;
-        this.scene = new VillageScene(game.stage, game.records, game.walk);
+        this.scene = new VillageScene(game.stage, game.records, game.walk, game.battle.scene);
+        const canvas = game.stage.renderer.domElement;
+        const options = { signal: game.stage.signal };
+        let drag = null;
+        canvas.addEventListener(
+            'pointerdown',
+            (e) => {
+                if (game.current !== this || !this.walking || game.practice) {
+                    return;
+                }
+                drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
+                canvas.setPointerCapture(e.pointerId);
+            },
+            options,
+        );
+        canvas.addEventListener(
+            'pointermove',
+            (e) => {
+                if (e.pointerId !== drag?.id || game.current !== this || !this.walking) {
+                    return;
+                }
+                const rig = this.scene.rig;
+                rig.targetYaw += (e.clientX - drag.x) * 0.005;
+                rig.targetPitch = Math.max(-9, Math.min(57, rig.targetPitch + (e.clientY - drag.y) * 0.13));
+                drag.x = e.clientX;
+                drag.y = e.clientY;
+            },
+            options,
+        );
+        canvas.addEventListener(
+            'lostpointercapture',
+            () => {
+                drag = null;
+            },
+            options,
+        );
+
         this.ui = new VillageUi(document.querySelector('#village'), this.scene.labels);
         const { prompt, rename, replay, newRound } = this.ui.parts.elements;
         prompt.addEventListener('click', () => this.command('interact'));
@@ -46,7 +82,10 @@ export class VillageMode {
         const arrival = this.returnAt ?? EXITS.find((exit) => exit.region === this.returnRegion)?.arrival;
         this.returnAt = null;
         this.returnRegion = null;
-        this.scene.enter(arrival);
+        this.scene.enter(arrival, this.game.battle.match?.world.hunt.seed ?? this.game.battle.mapSeed);
+        if (arrival) {
+            this.#fade = 0;
+        }
         this.ui.shown = true;
         if (!this.game.records.data.nickname) {
             this.#askName();
@@ -62,6 +101,7 @@ export class VillageMode {
     }
 
     exit() {
+        this.scene.exit();
         this.game.walk.leave();
         this.ui.shown = false;
     }
@@ -79,7 +119,7 @@ export class VillageMode {
     frame(dt) {
         const { game: GAME } = this;
         if (GAME.practice) {
-            this.scene.update(dt, GAME.controls.move(), true);
+            this.scene.update(dt, this.scene.relative(GAME.controls.move()), true);
             return;
         }
         if (
@@ -97,18 +137,26 @@ export class VillageMode {
             GAME.go(this.#leavingFor);
             return;
         }
+        const seed = GAME.battle.match?.world.hunt.seed;
+        if (seed !== undefined) {
+            this.scene.setMap(seed);
+        }
+        const move = this.walking ? GAME.controls.move() : STILL;
+        const relative = this.scene.relative(move);
         this.scene.update(
             dt,
             {
-                ...(this.walking ? GAME.controls.move() : STILL),
+                x: relative.x,
+                y: relative.y,
+                fast: move.fast,
                 blockTravel: !this.walking || document.hidden,
                 lockBoss: !GAME.online && !!GAME.records.data.champion,
             },
             this.ui.busy,
             GAME.battle.match?.players,
-            GAME.modes.hunt.self?.waitMs ?? 0,
             GAME.modes.hunt.self?.weapon,
             GAME.battle.match?.seat,
+            GAME.battle.match?.world,
         );
         this.ui.update(this.scene, GAME.records, {
             adventurer: GAME.modes.hunt.self,
@@ -198,7 +246,6 @@ export class VillageMode {
                 this.game.records.data.champion && !this.game.online ? this.#showGate() : this.game.altar.open(),
             smith: () =>
                 this.game.records.data.champion && !this.game.online ? this.#showGate() : this.game.gear.open(true),
-            boss: () => this.#showGate(),
             graves: () => this.#showGraves(),
             monument: () => this.#showHeroes(),
         };

@@ -1,3 +1,4 @@
+import { atCastleGate } from './fixtures/castle.mjs';
 import assert from 'node:assert/strict';
 import { createValueCodec, hashBytes } from '../vendor/gamekit/deterministic.js';
 import { createPeerSync } from '../src/net/rollback.js';
@@ -11,18 +12,22 @@ const matchId = 'input-unity';
 const codec = createValueCodec({ omitUndefined: true });
 const digest = (state) => hashBytes(codec.encode(state));
 // Allow the challenger to cross the larger arena before the delayed swing.
-const attackTick = 41;
+const attackTick = 46;
 const limit = attackTick + 13;
 
-// Index decisions by source tick, not wall time. B is an AI challenger in
-// local mode and a real GameKit sender in mesh mode. C is the local human.
+// B keeps moving inside the gate, then releases on source tick 5. The release
+// applies on tick 8, so the sixth stationary tick is 13 on every replica.
+// B is an AI in solo and a real GameKit sender online. C is the local human.
 function decide(tick, i) {
+    if (i === 1 && tick === 0) {
+        return { type: 'input', value: { moveY: -1 } };
+    }
     if (tick < 5 || tick >= attackTick + 7) {
         return null;
     }
     if (i === 1) {
-        if (tick === 5) {
-            return { type: 'challenge' };
+        if (tick < 11) {
+            return { type: 'input', value: { moveY: 0 } };
         }
         return {
             type: 'input',
@@ -63,6 +68,7 @@ function runSeat(id, local) {
         },
     });
     equipSword(world, 'B');
+    atCastleGate(world, ['B'], 0);
     const sync = createPeerSync({
         id,
         ids,
@@ -149,8 +155,8 @@ function compare() {
                 );
             }
         }
-        assert.equal(local.history.get(7).challenge, undefined);
-        assert.equal(local.history.get(8).challenge, 'B');
+        assert.equal(local.history.get(12).challenge, undefined);
+        assert.equal(local.history.get(13).challenge, 'B');
         assert.ok(local.history.get(limit).damage > 0, 'No combat after delayed challenge');
     } finally {
         local.close();
@@ -163,32 +169,35 @@ function compare() {
 // A disconnect cancels pending human commands. The AI's first command must
 // wait the same two ticks, including across save/load and replay.
 function takeover() {
+    const move = { type: 'input', value: { moveY: -1 } };
     const tape = new Map();
     const world = createReplicaWorld({
         id: 'A',
         ids,
         matchId,
         inputDelayTicks,
-        decide: (tick, i) => (tick === 1 && i === 1 ? { type: 'challenge' } : null),
+        decide: (tick, i) => (tick === 1 && i === 1 ? move : null),
         onInputs(tick, map) {
             tape.set(tick, structuredClone(map));
         },
     });
+    atCastleGate(world, ['B'], 0);
     const dropped = ids.filter((id) => id !== 'B');
     try {
-        world.step(new Map([['B', [{ type: 'move', x: 1, y: 0 }]]]), 1, ids);
+        world.step(new Map([['B', [{ type: 'input', value: { moveX: 1 } }]]]), 1, ids);
         world.step(new Map(), 2, dropped);
         const saved = world.save();
         assert.ok(world.validate(saved));
         assert.equal(saved.queue.length, 1);
-        assert.equal(saved.queue[0].packet.action.type, 'challenge');
+        assert.deepEqual(saved.queue[0].packet.action, move);
         const replay = () => {
             world.step(new Map(), 3, dropped);
             assert.equal(world.summary().challenge, null);
+            assert.equal(world.summary().world.players[1].waitMs, 3 * STEP_MS);
             assert.deepEqual(tape.get(3).get('B'), []);
             world.step(new Map(), 4, dropped);
-            assert.equal(world.summary().challenge.playerId, 'B');
-            assert.deepEqual(tape.get(4).get('B'), [{ type: 'challenge' }]);
+            assert.equal(world.summary().world.players[1].waitMs, 0);
+            assert.deepEqual(tape.get(4).get('B'), [move]);
             return world.hash();
         };
         const hash = replay();

@@ -1,57 +1,83 @@
 import assert from 'node:assert/strict';
-import { fieldLayout, GATES, FIELD_WIDTH, FIELD_HEIGHT, hasLine, regionAt } from '../src/sim/world-map.js';
+import {
+    fieldLayout,
+    castleGate,
+    villageGate,
+    villageToField,
+    fieldToVillage,
+    atCastle,
+    returnGate,
+    hasLine,
+    regionAt,
+    groundHeight,
+    roadX,
+} from '../src/sim/world-map.js';
+import { N, R, STEP } from '../src/sim/overworld/terrain.js';
 import { distance, waypoint } from '../src/sim/field-route.js';
 
-let journeys = 0;
-function walk(seed, start, goal) {
-    let from = start;
-    const visited = new Set();
-    while (distance(from, goal) > 6) {
-        const next = waypoint(from, goal, seed);
-        const label = 'seed ' + seed + ' from ' + (start.id ?? start.region) + ' to ' + (goal.id ?? goal.region);
-        assert.ok(hasLine(from, next, seed, 12), 'blocked route ' + label);
-        const key = next.x + ',' + next.y;
-        assert.ok(!visited.has(key), 'route loop ' + label);
-        visited.add(key);
-        from = next;
-    }
-    journeys++;
-}
+const px = 40;
+assert.equal((N - 1) * STEP, 4096);
+assert.equal(R * 2, 4096);
 
-const original = structuredClone(fieldLayout(0));
-// The final central ridge in seed 451 used to leave only 40 px at the southern edge.
-const routeSeeds = [0, 1, 451, 0xffffffff];
-for (const seed of [...routeSeeds, ...Array.from({ length: 12 }, (_, i) => i + 2)]) {
-    const { walls, spawns, spawnById } = fieldLayout(seed);
-    assert.ok(walls.length && spawns.length);
+function describe(seed) {
+    const { terrain, spawns, spawnById, obstacles } = fieldLayout(seed);
+    const gate = villageGate(seed),
+        castle = castleGate(seed);
+    assert.equal(terrain.H.length, N * N);
+    assert.ok(terrain.H.every(Number.isFinite));
+    assert.ok(distance(gate, castle) > 900 * px);
+    assert.ok(atCastle(castle, seed));
+    assert.ok(!atCastle({ ...castle, x: castle.x + castle.radius + 1 }, seed));
+    for (const x of [380, 450, 560, 670, 740]) {
+        const village = { x, y: 61, angle: -Math.PI / 2 };
+        const field = villageToField(village, seed);
+        assert.ok(distance(fieldToVillage(field, seed), village) < 0.01);
+        assert.ok(!returnGate(field, seed));
+        assert.ok(returnGate(villageToField({ ...village, y: 83 }, seed), seed));
+    }
+    assert.equal(spawns.length, 24);
     assert.equal(spawnById.size, spawns.length);
-    if (seed !== 0) {
-        assert.notDeepEqual(walls, original.walls);
-        assert.notDeepEqual(spawns, original.spawns);
-    }
-    for (const [i, { x, y, w, h }] of walls.entries()) {
-        assert.ok(
-            x >= 150 && y >= 150 && x + w <= FIELD_WIDTH - 150 && y + h <= FIELD_HEIGHT - 150,
-            'blocked field edge in seed ' + seed,
-        );
-        for (const other of walls.slice(i + 1)) {
-            const gapX = Math.max(x - other.x - other.w, other.x - x - w);
-            const gapY = Math.max(y - other.y - other.h, other.y - y - h);
-            assert.ok(Math.max(gapX, gapY) >= 150, 'narrow passage in seed ' + seed);
-        }
-    }
+    assert.ok(obstacles.length > 0);
     for (const site of spawns) {
-        assert.equal(site.region, regionAt(site.x, site.y));
+        assert.equal(site.region, regionAt(site.x, site.y, seed));
         assert.equal(spawnById.get(site.id), site);
-        assert.ok(hasLine(site, site, seed, 179), 'blocked clearing ' + site.id);
-        if (routeSeeds.includes(seed)) {
-            for (const gate of GATES) {
-                walk(seed, gate, site);
-                walk(seed, site, gate);
-            }
+        assert.ok(hasLine(site, site, seed, 60), 'blocked spawn ' + site.id);
+        assert.ok(Number.isFinite(groundHeight(site.x, site.y, seed)));
+    }
+    for (const index of [0, 5]) {
+        const metres = distance(gate, spawns[index]) / px;
+        assert.ok(metres >= 65 && metres <= 120, 'starter hunt ' + index + ' at ' + metres + 'm');
+    }
+
+    let longestFork = 0;
+    for (let y = gate.y; y >= castle.y; y -= px * 4) {
+        const left = roadX(y, 'forest', seed),
+            right = roadX(y, 'ruins', seed);
+        longestFork = Math.max(longestFork, right - left);
+        for (const x of [left, right]) {
+            assert.ok(Number.isFinite(groundHeight(x, y, seed)));
+            assert.ok(hasLine({ x, y }, { x, y }, seed, 12), 'blocked road at ' + x + ',' + y);
         }
     }
+    assert.ok(longestFork > px * 20);
+    for (const lane of ['forest', 'ruins']) {
+        const start = gate;
+        let point = start;
+        for (let t = 0; t < 500 && distance(point, castle) > 6; t++) {
+            const next = waypoint(point, castle, seed, lane);
+            assert.ok(hasLine(point, next, seed, 12), 'blocked path in ' + lane + ' seed ' + seed);
+            assert.ok(distance(point, next) > 0);
+            point = next;
+        }
+        assert.ok(atCastle(point, seed), 'could not reach castle on ' + lane);
+    }
+    return { spawns, castle, gate, obstacles, heights: terrain.H };
 }
-// Regenerate after cycling through more fields than the layout cache holds.
-assert.deepEqual(fieldLayout(0), original);
-console.log('Field layout: deterministic regeneration, clearings, wall gaps and', journeys, 'gate routes passed.');
+const baseline = describe(1);
+for (const seed of [0, 451]) {
+    const current = describe(seed);
+    assert.notDeepEqual(current.spawns, baseline.spawns);
+    assert.notDeepEqual(current.obstacles, baseline.obstacles);
+}
+assert.deepEqual(describe(1), baseline);
+console.log('Field layout: 4096m terrain, seeded spawns, village round trips and both castle roads passed.');

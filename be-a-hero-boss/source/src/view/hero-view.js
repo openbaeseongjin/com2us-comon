@@ -58,7 +58,7 @@ export class HeroView {
         } else {
             this.models?.update(null, 0);
         }
-        placeInto(this.#position, HERO.x, HERO.y);
+        placeInto(this.#position, HERO.x, HERO.y, HERO.ground ?? 0);
         const RIGHT = dt > 0 ? (this.#position.x - this.#previous.x) / dt : 0;
         const AHEAD = dt > 0 ? -(this.#position.z - this.#previous.z) / dt : 0;
         const PACE = Math.hypot(RIGHT, AHEAD);

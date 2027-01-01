@@ -10,6 +10,9 @@ const matchId = 'mixed-peers';
 const finish = process.argv.includes('--finish');
 const mapSeed = Number(process.argv.find((arg) => arg.startsWith('--seed='))?.slice(7) ?? 1);
 const limit = 65;
+const fiveMinutes = (5 * 60 * 1000) / STEP_MS;
+// Allow for the full overland journey and retries, as in check-competition.
+const finishLimit = (18 * 60 * 1000) / STEP_MS;
 const codec = createValueCodec({ omitUndefined: true });
 
 // Script only the human seats. Every bot makes its own decision from each
@@ -105,10 +108,20 @@ async function check(humanCount) {
             local.advance();
         }
         if (finish) {
-            for (; !local.world.ended && frame <= 6000; frame++) {
+            for (; !local.world.ended && frame <= finishLimit; frame++) {
                 local.advance();
+                if (frame === fiveMinutes && !local.world.ended) {
+                    console.log('No winner at 300s. Continuing the same match to 1080s.');
+                }
             }
-            assert.ok(local.world.ended, 'No winner in five minutes');
+            const winner = local.world.summary().winner;
+            console.log('Solo replay', {
+                mapSeed,
+                elapsedSeconds: ((frame - 1) * STEP_MS) / 1000,
+                winner,
+                wonWithinFiveMinutes: !!winner && winner.tick <= fiveMinutes,
+            });
+            assert.ok(local.world.ended, 'No winner in eighteen minutes');
         }
         frame = 0;
         await run(limit + 15);

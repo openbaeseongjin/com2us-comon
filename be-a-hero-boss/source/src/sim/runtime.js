@@ -1,3 +1,4 @@
+import { fieldLayout } from './world-map.js';
 import { createDeadlineScheduler } from '../../vendor/gamekit/simloop.js';
 import { hashBytes } from '../../vendor/gamekit/deterministic.js';
 import { createSessionDriver } from '../session/peer-driver.js';
@@ -15,8 +16,9 @@ export function createSimulationRuntime(
     io,
     { manual = false, latency = false, reportMatch = false, peer = null, inputDelayTicks, practice = false } = {},
 ) {
-    if (practice) {
-        return new WaitingPracticeRuntime(io, { manual });
+    // Probes and manual battle previews have no match to enter or win.
+    if (!peer && (practice || latency || (manual && !reportMatch))) {
+        return new WaitingPracticeRuntime(io, { manual, latency, diagnostic: !practice });
     }
     let round = 0,
         clockMs = epochNow(),
@@ -32,6 +34,11 @@ export function createSimulationRuntime(
             : manual
               ? 1
               : crypto.getRandomValues(new Uint32Array(1))[0];
+        if (reportMatch && !manual) {
+            // Local worker-to-view event only; no terrain arrays in peer packets or tick history.
+            const { H, wet, flow } = fieldLayout(mapSeed).terrain;
+            io.emit({ type: 'terrain-ready', seed: mapSeed, baked: { H, wet, flow } });
+        }
         return createSessionDriver(io, {
             ...room,
             mapSeed,
@@ -91,7 +98,7 @@ export function createSimulationRuntime(
                 return;
             }
         }
-        if (m.type === 'start' || (m.type === 'walk' && m.scene === 'village')) {
+        if (m.type === 'walk' && m.scene === 'village') {
             if (!active) {
                 clockMs = epochNow();
                 active = true;

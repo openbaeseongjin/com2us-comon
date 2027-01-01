@@ -1,4 +1,5 @@
 import { STEP_MS } from './frame.js';
+import { GATE_WAIT_MS } from './world-map.js';
 import { createShadow, SHADOW_BUFFER_MS, SHADOW_BUTTONS } from './shadow-combat.js';
 
 export const SHADOW_REJOIN_TICKS = 30000 / STEP_MS;
@@ -57,8 +58,11 @@ export function joinShadow(world, slot, arena, tick, challengeId) {
     p.lastShadowId = challengeId;
     p.place = 'shadow';
     p.input = {};
-    p.gate = null;
-    p.waitMs = 0;
+    // Cancel a partial stop, but a rejected applicant must still move to reapply.
+    if (p.waitMs < GATE_WAIT_MS) {
+        p.gate = null;
+        p.waitMs = 0;
+    }
     if (p.battle) {
         p.battle.queued = null;
     }

@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import { RigidBatch } from '../../vendor/gamekit/three-kit.js';
 import { createBattle } from '../sim/core.js';
 import { UNARMED } from '../sim/gear.js';
-import { START } from '../sim/village.js';
 import { BattleMotion } from './battle-motion.js';
 import { HeroView } from './hero-view.js';
 import { CharacterRig } from './rig.js';
@@ -76,7 +75,12 @@ export class VillagePeers {
                 actor = makeActor(this.stage, index, this.parent);
                 this.#actors.set(index, actor);
             }
-            const init = actor.id !== peer.id;
+            const init = actor.id !== peer.id || !!actor.motion !== !!peer.battle;
+            if (!peer.battle && actor.motion) {
+                actor.motion.dispose();
+                actor.motion = null;
+                actor.pose = createBattle();
+            }
             actor.id = peer.id;
             actor.group.visible = true;
             const [dx, dy] = actor.offset;
@@ -88,7 +92,7 @@ export class VillagePeers {
             }
             // Keep waiting heroes in their own spots when the local player walks past the spawn.
             if (!peer.battle) {
-                distance = Math.min(distance, Math.hypot(peer.x - START.x, peer.y - START.y));
+                distance = Math.min(distance, peer.spawnDistance ?? Infinity);
             }
             const spread = 1 - THREE.MathUtils.smoothstep(distance, 2, 34);
             const { pose, view } = actor;
@@ -106,6 +110,7 @@ export class VillagePeers {
             pose.timeMs = peer.timeMs;
             pose.hero.x = THREE.MathUtils.lerp(previousX, peer.x + dx * spread, blend);
             pose.hero.y = THREE.MathUtils.lerp(previousY, peer.y + dy * spread, blend);
+            pose.hero.ground = peer.ground ?? 0;
             pose.hero.angle = peer.angle;
             pose.hero.walk = peer.walk;
             if (init) {

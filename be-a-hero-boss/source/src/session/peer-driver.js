@@ -27,8 +27,7 @@ export function createSessionDriver(io, peer) {
         confirmed = null;
     let finished = false,
         lastPlayableSummary = null,
-        joining = false,
-        previous = null;
+        announcedChallenge = null;
     const emit = (type, value) => io.emit({ type, value });
     const world = createReplicaWorld({
         ...peer,
@@ -38,14 +37,6 @@ export function createSessionDriver(io, peer) {
             confirmed = summary;
             if (local) {
                 return;
-            }
-            if (summary.challenge?.playerId === id && previous !== summary.challenge.id) {
-                previous = summary.challenge.id;
-                joining = false;
-                emit('peer-enter', summary.challenge.id);
-            } else if (joining && summary.challenge && summary.challenge.playerId !== id) {
-                joining = false;
-                emit('peer-busy', true);
             }
             if (summary.winner && !finished) {
                 finished = true;
@@ -85,7 +76,7 @@ export function createSessionDriver(io, peer) {
         if (
             local &&
             (['pause', 'confirm', 'clear'].includes(m.type) ||
-                (manual && ['arrange', 'start', 'leave'].includes(m.type)) ||
+                (manual && ['arrange', 'leave'].includes(m.type)) ||
                 (world.ended && m.type === 'leave'))
         ) {
             if (m.type !== 'arrange') {
@@ -133,18 +124,12 @@ export function createSessionDriver(io, peer) {
                             x: m.move.x,
                             y: m.move.y,
                             blockTravel: !!m.move.blockTravel,
-                            lockBoss: !!m.move.lockBoss,
                         };
                     } else {
                         walkId = null;
                         move = null;
                     }
                 }
-                break;
-            case 'start':
-                previousHold = '';
-                joining = true;
-                enqueue({ type: 'challenge' });
                 break;
             case 'input':
                 // Keep button edges in order; the newest aiming sample replaces a held sample.
@@ -219,6 +204,21 @@ export function createSessionDriver(io, peer) {
             players,
             net: local ? null : { ...status, message: lastStatus },
         });
+        // Publish the battle frame and current roster before changing cameras.
+        // A predicted admission alone must not take a losing player off the field.
+        const admission = confirmed?.challenge;
+        if (
+            !local &&
+            !finished &&
+            !status.paused &&
+            admission?.playerId === id &&
+            admission.id !== announcedChallenge &&
+            summary.challenge?.id === admission.id &&
+            summary.challenge.playerId === id
+        ) {
+            announcedChallenge = admission.id;
+            emit('peer-enter', admission.id);
+        }
     }
     return {
         command,

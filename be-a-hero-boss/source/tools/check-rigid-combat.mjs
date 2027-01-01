@@ -3,7 +3,8 @@ import { ARENA, BOSS_ATTACKS, createBattle, equip, stepBattle } from '../src/sim
 import { createHunt, disposeHunt, stepHunt } from '../src/sim/hunt.js';
 import { createPhysics, PHYSICS_HZ, SUBSTEPS } from '../src/sim/physics.js';
 import { STEP_MS } from '../src/sim/frame.js';
-import { GATES, fieldLayout } from '../src/sim/world-map.js';
+import { villageGate } from '../src/sim/world-map.js';
+import { isolatedObstacle } from './fixtures/obstacle.mjs';
 
 assert.equal(PHYSICS_HZ, 60);
 assert.equal(SUBSTEPS, 3);
@@ -169,38 +170,38 @@ try {
         // and the back attacker must not pass through the front one.
         const hunt = createHunt();
         const [first, second] = hunt.monsters;
-        const west = fieldLayout(hunt.seed).walls.find((w) => w.kind === 'ridge');
-        const y = west.y + west.h / 2;
-        const pinned = player('A', west.x - 12, y);
+        const west = isolatedObstacle(hunt.seed);
+        const y = west.y;
+        const pinned = player('A', west.left - 12, y);
         const h = pinned.battle.hero;
-        charge(first, pinned, west.x - 105, y, west.x + 110, y);
-        charge(second, pinned, west.x - 175, y, west.x + 40, y);
+        charge(first, pinned, west.left - 105, y, west.left + 110, y);
+        charge(second, pinned, west.left - 175, y, west.left + 40, y);
         const { advance } = run(hunt, [pinned]);
         for (let i = 0; i < 8; i++) {
             advance();
-            assert.ok(h.x <= west.x - h.radius + slop, 'hero pushed through cliff');
+            assert.ok(h.x <= west.left - h.radius + slop, 'hero pushed through obstacle');
             assert.ok(second.x < first.x && first.x < h.x, 'wall pile-up reordered');
             apart(first, second, 'simultaneous rush');
             apart(first, h, 'pinned hero');
         }
     }
     {
-        // A one-tick displacement longer than the entire cliff width must not jump across it.
+        // A one-tick displacement longer than the entire obstacle width must not jump across it.
         const hunt = createHunt(),
             wolf = hunt.monsters[0];
-        const wall = fieldLayout(hunt.seed).walls.find((w) => w.kind === 'ridge');
-        const y = wall.y + wall.h / 2;
-        const target = player('A', wall.x + wall.w + 52, y);
-        charge(wolf, target, wall.x - 48, y, wall.x + wall.w + 80, y, STEP_MS);
+        const wall = isolatedObstacle(hunt.seed);
+        const y = wall.y;
+        const target = player('A', wall.right + 52, y);
+        charge(wolf, target, wall.left - 48, y, wall.right + 80, y, STEP_MS);
         const { advance } = run(hunt, [target]);
         advance();
-        assert.ok(wolf.x > wall.x - 48, 'charge moved toward the ridge');
-        assert.ok(wolf.x <= wall.x - wolf.radius + slop, 'wall tunnelling');
+        assert.ok(wolf.x > wall.left - 48, 'charge moved toward the obstacle');
+        assert.ok(wolf.x <= wall.left - wolf.radius + slop, 'wall tunnelling');
         assert.equal(target.battle.hero.hp, 100);
     }
     {
         const hunt = createHunt();
-        const { x, y } = GATES[0];
+        const { x, y } = villageGate(hunt.seed);
         const a = player('A', x - 30, y - 100),
             b = player('B', x + 30, y - 100);
         const { advance } = run(hunt, [a, b]);
@@ -226,16 +227,16 @@ try {
     {
         // A second live world must use its own generated collider positions.
         const hunt = createHunt(273);
-        const wall = fieldLayout(hunt.seed).walls.find((w) => w.kind === 'grove');
-        const target = player('A', wall.x - 25, wall.y + wall.h / 2);
+        const wall = isolatedObstacle(hunt.seed);
+        const target = player('A', wall.left - 25, wall.y);
         const hero = target.battle.hero;
         target.input = { moveX: 1 };
         worlds.add(hunt);
         for (let tick = 1; tick <= 24; tick++) {
             stepHunt(hunt, [target], tick, () => {});
-            assert.ok(hero.x <= wall.x - hero.radius + slop, 'generated grove blocked movement');
+            assert.ok(hero.x <= wall.left - hero.radius + slop, 'generated grove blocked movement');
         }
-        assert.ok(hero.x > wall.x - 25, 'hero approached the grove');
+        assert.ok(hero.x > wall.left - 25, 'hero approached the grove');
     }
     {
         // Catch rush trajectories that are projected onto the rim after the hero has

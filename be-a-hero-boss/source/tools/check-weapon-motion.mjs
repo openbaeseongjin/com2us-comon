@@ -12,15 +12,16 @@ import { weaponAttack } from '../src/sim/weapons.js';
 const model = JSON.parse(gunzipSync(readFileSync(new URL('../assets/models.json.gz', import.meta.url)))).rigs.hero;
 const rig = new CharacterRig(model, [], 0.05);
 const tip = new Vector3();
+const wall = fieldLayout().staticBoxes.find((b) => b.id === 'castle');
+const clearing = fieldLayout().spawns[12];
 function simulate(weapon, heavy, index, obstacle) {
     const motion = new WeaponMotion();
     const h = createBattle().hero;
     equip(h, weapon);
     const enemy = createBattle().boss;
-    const wall = fieldLayout().walls.find((w) => w.kind === 'ridge');
     Object.assign(h, {
-        x: obstacle === 'wall' ? wall.x + wall.w / 2 : 1120,
-        y: obstacle === 'wall' ? wall.y + wall.h + 48 : 2650,
+        x: obstacle === 'wall' ? wall.x : clearing.x,
+        y: obstacle === 'wall' ? wall.y + wall.h / 2 + 48 : clearing.y,
         angle: -Math.PI / 2,
         chain: heavy ? 0 : index,
         reach: heavy ? index : 0,

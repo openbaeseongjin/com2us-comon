@@ -1,4 +1,4 @@
-import { humanSeats } from '../session/roster.js';
+import { humanSeats, WORLD_STARTUP_MS } from '../session/roster.js';
 import { STEP_MS } from '../sim/frame.js';
 import { createRoomSession, profiles } from '../../vendor/gamekit/rollback.js';
 import { createValueCodec } from '../../vendor/gamekit/deterministic.js';
@@ -114,6 +114,7 @@ function checkpoints(session, peers, quorum) {
         agreement,
         newerMajority,
         observedMajority,
+        observedAll: (live) => peers.every((peer) => live(peer) && remote.has(peer)),
         invalidate: (peer) => remote.delete(peer),
     };
 }
@@ -398,6 +399,8 @@ export function createPeerSync({
     }
     const pending = [];
     let recovering = room.resumed;
+    let loading = !!roomMeta && !room.resumed;
+    let loadingSince;
     function waitForQuorum(now, continueControl = false) {
         if (pauseAt === null) {
             pauseAt = now;
@@ -428,6 +431,20 @@ export function createPeerSync({
         // Once a physical majority returns, run only recovery control until a
         // shared boundary and an active majority have both been restored.
         const live = (p) => (!roomMeta || links.get(p).connected) && now - last.get(p) < silenceMs;
+        // A fresh room's first vote comes from a fully initialized simulation.
+        // Do not run GameKit's disconnect clock while other workers build terrain.
+        // Rejoins must use the original room's quorum recovery instead.
+        if (loading) {
+            loadingSince ??= now;
+            if (!votes.observedAll(live)) {
+                report('다른 참가자가 지형을 준비하고 있어요');
+                if (now - loadingSince >= WORLD_STARTUP_MS) {
+                    fail('참가자의 지형 준비 시간이 초과되었습니다.');
+                }
+                return status();
+            }
+            loading = false;
+        }
         if (
             !local &&
             (1 + peers.filter(live).length < quorum ||

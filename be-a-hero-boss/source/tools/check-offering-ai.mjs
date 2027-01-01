@@ -1,3 +1,4 @@
+import { atCastleGate } from './fixtures/castle.mjs';
 import assert from 'node:assert/strict';
 import { createSessionHost } from '../src/session/inputs.js';
 import { bossDecision } from '../src/sim/boss-ai.js';
@@ -37,16 +38,17 @@ try {
     donor.gear.levels.sword = 0;
     donor.weapon = 0;
     game.load(base);
-    game.control('challenger', { type: 'start' });
+    atCastleGate(game, ['challenger']);
+    game.step();
     game.control('challenger', { type: 'arrange', boss: { hp: 4400, timerMs: 60000, durationMs: 60000 } });
     assert.ok(!offeringFor(view(), player()), 'keep the only weapon');
     const prepared = game.save();
     prepared.match.content.world.players[1].gear.levels.spear = 1;
     for (const [x, y] of [
         [560, 576],
-        [893, 395],
-        [293, 268],
-        [555, 150],
+        [670, 236],
+        [450, 236],
+        [560, 83],
     ]) {
         Object.assign(prepared.match.slots[1].actor.navigation.at, { x, y });
         game.load(prepared);

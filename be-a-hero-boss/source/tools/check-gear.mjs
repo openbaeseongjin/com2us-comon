@@ -1,3 +1,6 @@
+import { villageStep } from '../src/sim/field-route.js';
+import { northGate } from '../src/sim/village-ai.js';
+import { atCastleGate } from './fixtures/castle.mjs';
 import { BOSS_ATTACKS } from '../src/sim/core.js';
 import assert from 'node:assert/strict';
 import { createSessionHost } from '../src/session/inputs.js';
@@ -55,17 +58,16 @@ function step(action, count = 1) {
     }
 }
 const walk = (x, y, count) => step({ type: 'move', x, y }, count);
-function walkToRuins() {
-    walk(1, 0, 16);
-    walk(0, 1, 28);
-    walk(1, 0, 11);
-    walk(0, 1, 10);
-    step(stop, 6);
+function walkToField() {
+    for (let tick = 0; tick < 80 && player().place === 'village'; tick++) {
+        step(northGate(view().walk));
+    }
     assert.equal(player().place, 'field');
 }
 function returnToVillage() {
-    step({ type: 'input', value: { moveY: 1 } }, 10);
-    step({ type: 'input', value: { moveY: 0 } }, 6);
+    for (let t = 0; t < 35 && player().place === 'field'; t++) {
+        step({ type: 'input', value: villageStep(player().battle.hero, game.summary().world.hunt.seed) });
+    }
     assert.equal(player().place, 'village');
 }
 function checkStats(smith) {
@@ -89,7 +91,7 @@ function checkStats(smith) {
     step(gear('equip', mail, 0));
     assert.equal(player().hp, 1, 're-equipping armor cannot heal lethal overflow');
     game.load(worn);
-    walkToRuins();
+    walkToField();
     const assertStats = (actor) => {
         for (const [stat, value] of Object.entries(expected)) {
             assert.equal(actor[stat], value, stat);
@@ -111,7 +113,8 @@ function checkStats(smith) {
     }
     assertStats(player().battle.hero);
     returnToVillage();
-    step({ type: 'challenge' });
+    atCastleGate(game, ['a']);
+    game.step();
     assertStats(view().battle.hero);
 }
 try {
@@ -137,9 +140,8 @@ try {
     assert.equal(levelOf(player(), helm), -1);
     assert.equal(levelOf(player(), sword), -1);
 
-    walk(-1, 0, 11);
-    walk(0, -1, 28);
-    walk(-1, 0, 16);
+    walk(0, -1, 31);
+    walk(-1, 0, 10);
     step(stop);
     assert.equal(view().walk.nearby, 'smith');
     const smith = game.save();
@@ -206,7 +208,7 @@ try {
     step(gear('equip', sword, 1));
     assert.equal(player().weapon, sword.weapon);
 
-    walkToRuins();
+    walkToField();
     assert.equal(player().battle.hero.power, 10);
     assert.equal(player().battle.hero.guard, 3);
     assert.equal(game.send('local', 'a', { type: 'weapon', weapon: 2 }), false);
@@ -232,7 +234,8 @@ try {
     returnToVillage();
     assert.deepEqual(player().gear, equipped);
 
-    step({ type: 'challenge' });
+    atCastleGate(game, ['a']);
+    game.step();
     assert.equal(view().battle.hero.power, 10);
     assert.equal(view().battle.hero.guard, 3);
     step(remove);

@@ -31,18 +31,16 @@ const { createReplicaWorld } = await import('../src/session/replica.js');
 const { createPeerSync } = await import('../src/net/rollback.js');
 const { STEP_MS } = await import('../src/sim/frame.js');
 
+const { atCastleGate } = await import('./fixtures/castle.mjs');
 const matchId = 'rule-parity';
 const seats = soloSeats('A');
 const ids = seats.map((seat) => seat.id);
 const [attacker] = ids;
 
 let swung = false;
-function intent(frame, seat) {
+function intent(seat) {
     if (seat !== 0) {
         return { type: 'move', x: seat === 1 ? 1 : 0, y: seat === 2 ? -1 : 0 };
-    }
-    if (frame === 4) {
-        return { type: 'challenge' };
     }
     // Follow the visible boss instead of assuming the opening walk is due south.
     // One punch only. The same confirmed commands are replayed in the solo run.
@@ -80,6 +78,7 @@ function peer(id) {
             events.push(...event.events);
         },
     });
+    atCastleGate(world, [attacker], 0);
     const history = new Map();
     let confirmed = 0;
     const sync = createPeerSync({
@@ -142,7 +141,7 @@ function run() {
             wire.splice(index, 1);
             peers.get(packet.to).sync.receive(packet.from, packet.bytes);
         }
-        ids.forEach((id, seat) => peers.get(id).sync.advance(1000 + frame * STEP_MS, [intent(frame, seat)]));
+        ids.forEach((id, seat) => peers.get(id).sync.advance(1000 + frame * STEP_MS, [intent(seat)]));
         if ([...peers.values()].every((p) => p.confirmed >= 57)) {
             break;
         }
@@ -160,6 +159,7 @@ function run() {
         matchId,
         decide: (_tick, index) => commands.get(ids[index])?.[0] ?? null,
     });
+    atCastleGate(solo, [attacker], 0);
     const soloEvents = [];
     const beforeHit = createHash('sha256');
     let firstHit;
