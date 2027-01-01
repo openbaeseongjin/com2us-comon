@@ -1,9 +1,10 @@
 import * as THREE from 'three';
+import { WARDEN_SCALE, WARDEN_RADIUS, WARDEN_HALF_HEIGHT } from '../sim/arena.js';
 import { RigidBatch } from '../../vendor/gamekit/three-kit.js';
 import { CharacterRig } from './rig.js';
 import { BossView } from './boss-view.js';
 import { paintColor, withAlpha, directionOf } from './paint.js';
-import { approach, clamp01, place } from './space.js';
+import { approach, clamp01, place, metres } from './space.js';
 
 // The seat colour follows the summoner even when the other shades leave.
 const TINT = [0x7affbd, 0xff736e, 0x6ecaff, 0xffcd65];
@@ -19,7 +20,7 @@ function makeShadow(stage, seat) {
         skin.add();
     }
     const bones = new CharacterRig(source, skin.bones, rig.sole);
-    bones.root.scale.setScalar(0.55);
+    bones.root.scale.setScalar(WARDEN_SCALE);
     const root = new THREE.Group();
     root.add(bones.root, skin.root);
     stage.scene.add(root);
@@ -98,15 +99,16 @@ export function markShadow(paint, s, view, camera) {
     const mine = s.id === view.shadowId;
     const colour = withAlpha(colours[s.seat], 0.95);
     const at = place(s.x, s.y, 0.095);
+    const radius = metres(s.radius ?? WARDEN_RADIUS);
     if (s.spawning) {
         const t = clamp01(1 - (s.spawnUntil - view.tick) / 30);
-        paint.circle(at, 0, 0.95, withAlpha(colour, 0.18));
-        paint.circle(at, 0.89, 0.95, colour);
-        paint.arc(at, 0.69, 0.8, -Math.PI / 2, tau * t - Math.PI / 2, white);
+        paint.circle(at, 0, radius, withAlpha(colour, 0.18));
+        paint.circle(at, radius - 0.06, radius, colour);
+        paint.arc(at, radius - 0.26, radius - 0.15, -Math.PI / 2, tau * t - Math.PI / 2, white);
         for (let i = 0; i < 6; i++) {
-            const point = at.clone().addScaledVector(directionOf((i * tau) / 6 + t * 2), 0.82 - 0.42 * t);
+            const point = at.clone().addScaledVector(directionOf((i * tau) / 6 + t * 2), radius - 0.13 - 0.42 * t);
             const side = directionOf((i * tau) / 6 + t * 2 + Math.PI / 2).multiplyScalar(0.045);
-            const top = point.clone().setY(1.1 + t * 1.8);
+            const top = point.clone().setY(1.1 + t * (2 * WARDEN_HALF_HEIGHT - 1.1));
             const fade = withAlpha(colour, 0);
             paint.quad(
                 point.clone().add(side),
@@ -121,10 +123,15 @@ export function markShadow(paint, s, view, camera) {
         }
         return;
     }
-    paint.circle(at, 0.49, mine ? 0.61 : 0.55, colour);
+    paint.circle(at, radius - 0.12, radius + (mine ? 0.12 : 0.06), colour);
     if (mine) {
         const dir = directionOf(s.angle);
-        paint.line(at.clone().addScaledVector(dir, 0.62), at.clone().addScaledVector(dir, 1.17), 0.15, white);
+        paint.line(
+            at.clone().addScaledVector(dir, radius + 0.13),
+            at.clone().addScaledVector(dir, radius + 0.68),
+            0.15,
+            white,
+        );
         // The local health bar is already in the HUD. Mark the challenger instead.
         const target = place(view.hero.x, view.hero.y, view.hero.z + 2.32);
         const left = new THREE.Vector3(-0.16, 0.15, 0).applyQuaternion(camera.quaternion);
@@ -143,7 +150,7 @@ export function markShadow(paint, s, view, camera) {
     }
     const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
     const up = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
-    const anchor = at.setY(2.17 + s.z);
+    const anchor = at.setY(2 * WARDEN_HALF_HEIGHT + 0.3 + s.z);
     const point = (x, y) => anchor.clone().addScaledVector(right, x).addScaledVector(up, y);
     const bar = (x0, x1, y0, y1, tint) =>
         paint.quad(point(x0, y0), point(x1, y0), point(x1, y1), point(x0, y1), tint, tint, tint, tint);

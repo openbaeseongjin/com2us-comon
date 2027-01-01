@@ -39,6 +39,46 @@ export const EXTRA_ATTACKS = Object.freeze({
         parryable: false,
     },
 });
+export const BOSS_ATTACKS = Object.freeze({
+    ...EXTRA_ATTACKS,
+    cleave: Object.freeze({
+        windupMs: 850,
+        activeMs: 200,
+        radius: 340,
+        halfAngle: 1.22,
+        damage: 17,
+        recoveryMs: 550,
+        parryable: true,
+    }),
+    rush: Object.freeze({
+        windupMs: 1050,
+        radius: WARDEN_RADIUS,
+        range: 650,
+        speed: 820,
+        damage: 23,
+        recoveryMs: 550,
+        parryable: true,
+    }),
+    wave: Object.freeze({
+        windupMs: 900,
+        activeMs: 100,
+        speed: 520,
+        radius: 14,
+        damage: 16,
+        recoveryMs: 450,
+        parryable: false,
+    }),
+    smash: Object.freeze({ windupMs: 1150, activeMs: 200, radius: 145, damage: 25, recoveryMs: 850, parryable: false }),
+    cross: Object.freeze({
+        windupMs: 1000,
+        activeMs: 180,
+        length: 440,
+        radius: 29,
+        damage: 20,
+        recoveryMs: 1000,
+        parryable: false,
+    }),
+});
 export const NORMAL_PATTERNS = ['jab', 'cleave'];
 export const SPECIAL_PATTERNS = [
     'rush',

@@ -1,7 +1,7 @@
 import { BOSS_HURT_MS } from '../sim/core.js';
 import { shadowCanMove } from '../sim/shadow-combat.js';
 import { STEP_MS } from '../sim/frame.js';
-import { alignEnemyBlade, alignWardenBlade } from './enemy-blade.js';
+import { alignWardenBlade } from './enemy-blade.js';
 import * as THREE from 'three';
 import { LIGHT_SCALE } from './lights.js';
 import { PoseWriter } from './rig.js';
@@ -71,7 +71,7 @@ export class BossView {
 
         const WALKING = (BOSS.shadow ? shadowCanMove(BOSS) : BOSS.state === 'idle') && MOVED > 0.0005;
         if (WALKING) {
-            this.#walk += MOVED * (BOSS.shadow ? 3.3 : 2.1);
+            this.#walk += MOVED * 2.1;
         }
         const PROGRESS = BOSS.durationMs ? clamp01(1 - BOSS.timerMs / BOSS.durationMs) : 0;
         const sweep =
@@ -119,15 +119,7 @@ export class BossView {
             spin = this.#attack(BOSS, PROGRESS);
         }
         turn(0, this.#heading + spin + sweep, 0, this.rig.root.quaternion);
-        this.rig.apply(
-            this.#writer,
-            dt,
-            BOSS.shadow
-                ? ({ armR, foreR, weapon }) => {
-                      alignEnemyBlade(BOSS, this.rig.root, armR, foreR, weapon, 0.95);
-                  }
-                : () => alignWardenBlade(BOSS, this.rig),
-        );
+        this.rig.apply(this.#writer, dt, () => alignWardenBlade(BOSS, this.rig));
         this.#shine(view, PROGRESS, dt);
     }
 

@@ -1,6 +1,6 @@
-import { ARENA, WARDEN_RADIUS, BOSS_SPAWN_Y, HERO_SPAWN_Y } from './arena.js';
+import { ARENA, WARDEN_RADIUS, BOSS_SPAWN_Y, HERO_SPAWN_Y, BOSS_HEALTH, BOSS_POISE, WARDEN_SPEED } from './arena.js';
 export { WARDEN_SCALE, WARDEN_HALF_HEIGHT, WARDEN_RADIUS } from './arena.js';
-import { BossPatterns, EXTRA_ATTACKS, BURST_MS, ROLL_LINK_MS } from './boss-patterns.js';
+import { BossPatterns, BOSS_ATTACKS, BURST_MS, ROLL_LINK_MS } from './boss-patterns.js';
 import { contactOf, pressure, stagger } from './contacts.js';
 import { diskHits, sectorHits, sweptHits, waveHits } from './attack-shapes.js';
 import { deterministicMath as M, statelessRandom } from '../../vendor/gamekit/deterministic.js';
@@ -73,11 +73,9 @@ const PARRY_FLASH_MS = 350;
 const HERO_HURT_MS = 250;
 const BOSS_HURT_MS = 160;
 const LANDING_MS = 220;
-const BOSS_HEALTH = 7200;
 const REACTION = Object.freeze({ none: 0, hit: 1, knock: 2, rise: 3 });
 const REACTION_MS = Object.freeze([0, 300, 850, 1000]);
 const HERO_POISE = 20;
-const BOSS_POISE = 260;
 // 이름, 총 시간·판정 시작·끝(ms), 범위, 각도, 기력 소모량, 피해량, 전진 거리
 const SMASH = [
     ['내려베기', 520, 170, 310, 108, 0.9, 16, 62, 36],
@@ -112,46 +110,6 @@ const ATTACKS = Object.freeze({
     heavy: SMASH[0],
 });
 const PARRY = Object.freeze({ windowMs: 160, recoveryMs: 420, cooldownMs: 720, cost: 20, staggerMs: 1350 });
-const BOSS_ATTACKS = Object.freeze({
-    ...EXTRA_ATTACKS,
-    cleave: Object.freeze({
-        windupMs: 850,
-        activeMs: 200,
-        radius: 340,
-        halfAngle: 1.22,
-        damage: 17,
-        recoveryMs: 550,
-        parryable: true,
-    }),
-    rush: Object.freeze({
-        windupMs: 1050,
-        radius: WARDEN_RADIUS,
-        range: 650,
-        speed: 820,
-        damage: 23,
-        recoveryMs: 550,
-        parryable: true,
-    }),
-    wave: Object.freeze({
-        windupMs: 900,
-        activeMs: 100,
-        speed: 520,
-        radius: 14,
-        damage: 16,
-        recoveryMs: 450,
-        parryable: false,
-    }),
-    smash: Object.freeze({ windupMs: 1150, activeMs: 200, radius: 145, damage: 25, recoveryMs: 850, parryable: false }),
-    cross: Object.freeze({
-        windupMs: 1000,
-        activeMs: 180,
-        length: 440,
-        radius: 29,
-        damage: 20,
-        recoveryMs: 1000,
-        parryable: false,
-    }),
-});
 const BOSS_PHASES = [1, 2, 3].map(() => ({ windupScale: 1, idleMs: 0, recoveryScale: 1 }));
 const clamp = (v, lo, hi) => M.max(lo, M.min(hi, v));
 const distance = (a, b) => M.hypot(a.x - b.x, a.y - b.y);
@@ -1147,7 +1105,7 @@ function updateBoss(battle, dtMs, motor) {
         }
         if (!boss.reaction && remainingMs <= boss.durationMs) {
             const d = distance(boss, hero);
-            const speed = 145 * (boss.shieldMs ? 0.5 : 1);
+            const speed = WARDEN_SPEED * (boss.shieldMs ? 0.5 : 1);
             if (d > boss.radius + hero.radius + 20) {
                 motor.x = M.cos(angle) * speed;
                 motor.y = M.sin(angle) * speed;

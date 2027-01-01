@@ -13,8 +13,13 @@ for (const side of [-1, 1]) {
     for (let seat = 1; seat <= 3; seat++) {
         const s = createShadow(b, 'owner-' + seat, seat, 10);
         const distance = (a) => Math.hypot(a.x - s.x, a.y - s.y);
-        assert.ok(Math.abs(distance(b.hero) - SHADOW_ATTACKS.rush.range) < 0.01);
-        assert.ok(distance(ARENA) + s.radius <= ARENA.radius);
+        assert.ok(distance(b.hero) <= SHADOW_ATTACKS.rush.range + 0.01);
+        assert.ok(distance(b.hero) >= b.hero.radius + s.radius);
+        assert.equal(s.radius, b.boss.radius);
+        assert.equal(s.hp, b.boss.maxHp);
+        assert.equal(s.poise, b.boss.maxPoise);
+        assert.equal(SHADOW_ATTACKS, BOSS_ATTACKS);
+        assert.ok(distance(ARENA) + s.radius <= ARENA.radius + 0.01);
         for (const body of [b.boss, ...b.shadows]) {
             assert.ok(distance(body) >= body.radius + s.radius);
         }
@@ -50,9 +55,9 @@ function scene(checkpoint) {
 }
 
 for (const [key, pattern, y] of [
-    ['attackPressed', 'cleave', 530],
-    ['heavyPressed', 'smash', 502],
-    ['heavyPressed', 'rush', 410],
+    ['attackPressed', 'cleave', 430],
+    ['heavyPressed', 'smash', 430],
+    ['heavyPressed', 'rush', 170],
 ]) {
     const game = scene();
     try {
@@ -63,7 +68,7 @@ for (const [key, pattern, y] of [
         assert.equal(s.state, 'windup');
         assert.equal(s.pattern, pattern);
         assert.equal(s.input[key], false);
-        for (let tick = 1; tick <= 50; tick++) {
+        for (let tick = 1; tick <= 80; tick++) {
             events.push(...game.tick());
             if (tick * STEP_MS < spec.windupMs) {
                 assert.equal(game.b.hero.hp, 100);
@@ -87,10 +92,10 @@ for (const [key, pattern, y] of [
     const g = scene();
     try {
         equip(g.b.hero, 0);
-        const s = g.summon(1, 560, 530, { attackPressed: true, aimBoss: true });
+        const s = g.summon(1, 560, 430, { attackPressed: true, aimBoss: true });
         const other = g.summon(2, 650, 410);
-        for (let i = 0; i < 11; i++) {
-            g.tick({ parryPressed: i === 8, aimX: 560, aimY: 400 });
+        for (let i = 0; i < 22; i++) {
+            g.tick({ parryPressed: i === 17, aimX: 560, aimY: 400 });
         }
         assert.equal(g.b.parries, 1);
         assert.equal(g.b.hero.hp, 100);
@@ -109,7 +114,7 @@ for (const [key, pattern, y] of [
     try {
         equip(g.b.hero, 1);
         g.b.boss.y = g.b.hero.y - g.b.boss.radius - 46;
-        const s = g.summon(1, 584, 535);
+        const s = g.summon(1, 590, 490);
         const hits = [];
         for (let i = 0; i < 11; i++) {
             for (const e of g.tick({ attackPressed: i === 0, aimX: 560, aimY: 400 })) {
@@ -199,7 +204,7 @@ assert.ok(Math.abs(rush(false) - rush(true)) < 0.01);
     const source = scene();
     let copy;
     try {
-        source.summon(1, 560, 530, { attackPressed: true, aimBoss: true });
+        source.summon(1, 560, 430, { attackPressed: true, aimBoss: true });
         source.summon(2, 618, 588, { attackPressed: true, aimBoss: true });
         source.summon(3, 502, 588, { attackPressed: true, aimBoss: true });
         for (let i = 0; i < 9; i++) {
@@ -211,7 +216,7 @@ assert.ok(Math.abs(rush(false) - rush(true)) < 0.01);
             copy.tick();
             assert.deepEqual(copy.b, source.b);
         }
-        assert.equal(source.b.hero.hp, 95, 'overlapping hits respect the same invulnerability');
+        assert.equal(source.b.hero.hp, 83, 'overlapping hits respect the same invulnerability');
     } finally {
         source.close();
         copy?.close();

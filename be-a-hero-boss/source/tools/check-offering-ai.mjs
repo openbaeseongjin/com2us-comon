@@ -87,7 +87,7 @@ assert.ok(decide().dodge && Math.abs(decide().moveX) > 0.9, 'dodge across the sp
 const s = createShadow(battle, 'donor', 1, 20);
 battle.shadows.push(s);
 Object.assign(boss, { state: 'idle', timerMs: 800 });
-Object.assign(s, { spawning: false, x: 560, y: 120, angle: Math.PI / 2 });
+Object.assign(s, { spawning: false, x: 560, y: -20, angle: Math.PI / 2 });
 const content = { world: { tick: 35, players: [{}, { place: 'shadow', id: 'donor' }] } };
 const command = () => shadowDecision(1, { arena: battle, challenge: { id: 1 }, content }).value;
 battle.offerings = { ...emptyOfferings(), special: 'spear', normal: 'axe', heavy: 'hammer' };
@@ -105,7 +105,7 @@ battle.offerings.special = 'sword';
 hero.charging = 1;
 assert.equal(shadowHeavyPattern(s, hero), 'smash');
 assert.ok(command().heavyPressed, 'at close range use the slam, even with a shield');
-s.y = hero.y - 180;
+s.y = hero.y - 400;
 assert.equal(shadowHeavyPattern(s, hero), 'rush');
 assert.ok(command().heavyPressed, 'use the shield rush against a distant challenger');
 console.log('Offering AI: routes, hold rollback, threat, spare weapons, stance and combined telegraphs passed.');

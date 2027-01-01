@@ -1,15 +1,13 @@
 import { deterministicMath as M } from '../../vendor/gamekit/deterministic.js';
-import { ARENA, clampToArena } from './core.js';
+import { clampToArena } from './core.js';
+import { ARENA, WARDEN_RADIUS, WARDEN_SPEED, BOSS_HEALTH, BOSS_POISE } from './arena.js';
+import { BOSS_ATTACKS } from './boss-patterns.js';
 import { STEP_MS } from './frame.js';
 import { contactOf } from './contacts.js';
 import { diskHits, sweptHits, waveHits } from './attack-shapes.js';
 
-export const SHADOW_ATTACKS = {
-    cleave: { windupMs: 400, activeMs: 200, recoveryMs: 400, radius: 84, halfAngle: 1.14, damage: 5, parryable: true },
-    smash: { windupMs: 850, activeMs: 150, recoveryMs: 650, radius: 68, range: 86, damage: 12, parryable: false },
-    rush: { windupMs: 550, activeMs: 350, recoveryMs: 600, radius: 18, range: 210, damage: 8, parryable: true },
-    wave: { windupMs: 600, activeMs: 500, recoveryMs: 1100, radius: 12, speed: 280, damage: 6, parryable: false },
-};
+// Possession changes the input owner, not the warden's attack statistics.
+export const SHADOW_ATTACKS = BOSS_ATTACKS;
 export function offeredVariant(pattern, offerings) {
     if (pattern === 'cleave') {
         return offerings?.normal === 'greatsword' ? 1 : offerings?.normal === 'axe' ? 2 : 0;
@@ -24,20 +22,16 @@ export function offeredVariant(pattern, offerings) {
 }
 // Read only the version locked at windup, including on the second strike.
 export function attackSpec(actor, attacks) {
-    const base = attacks[actor.pattern];
-    const a =
-        actor.shadow && actor.pattern === 'smash' && actor.finisher ? { ...base, windupMs: 650, damage: 16 } : base;
+    const a = attacks[actor.pattern];
     switch (actor.variantId) {
         case 1:
             return actor.second ? { ...a, windupMs: 550, recoveryMs: a.recoveryMs + 250 } : a;
         case 2:
             return { ...a, activeMs: 350, halfAngle: M.PI, windupMs: a.windupMs + 200, recoveryMs: a.recoveryMs + 250 };
         case 3:
-            return actor.second && !actor.shadow
-                ? { ...a, windupMs: 600, activeMs: 500, recoveryMs: 1250, radius: 12, damage: 12 }
-                : a;
+            return actor.second ? { ...a, windupMs: 600, activeMs: 500, recoveryMs: 1250, radius: 12, damage: 12 } : a;
         case 4:
-            return { ...a, range: actor.shadow ? 300 : 780, recoveryMs: a.recoveryMs + 200 };
+            return { ...a, range: 780, recoveryMs: a.recoveryMs + 200 };
         default:
             return a;
     }
@@ -70,7 +64,6 @@ const LINK_RECOVERY_MS = 150;
 const STEP_IN_MS = 200;
 const STEP_IN_PX = 16;
 const CHAIN_BUFFER_MS = SHADOW_ATTACKS.cleave.activeMs - STEP_MS + LINK_RECOVERY_MS;
-const SHADOW_SPEED = 225;
 
 export const SHADOW_RUSH_COOLDOWN_MS = 4500;
 export const SHADOW_DODGE_COOLDOWN_MS = 1200;
@@ -78,23 +71,25 @@ export const SHADOW_DODGE_COOLDOWN_MS = 1200;
 export function createShadow(battle, id, seat, tick) {
     // Start one rush from the challenger even at the far wall. Maximise
     // clearance from the wall, the warden and earlier summons in seat order.
-    const range = SHADOW_ATTACKS.rush.range;
+    const range = M.min(SHADOW_ATTACKS.rush.range, ARENA.radius - WARDEN_RADIUS);
     const obstacles = [battle.boss, ...battle.shadows];
     let x,
         y,
         best = -Infinity;
-    for (let i = 0; i < 12; i++) {
-        const angle = ((seat * 3 + i) * M.PI) / 6;
-        const px = battle.hero.x + M.cos(angle) * range,
-            py = battle.hero.y + M.sin(angle) * range;
-        const gap = M.min(
-            ARENA.radius - M.hypot(px - ARENA.x, py - ARENA.y),
-            ...obstacles.map((a) => M.hypot(px - a.x, py - a.y) - a.radius),
-        );
-        if (gap > best) {
-            best = gap;
-            x = px;
-            y = py;
+    for (const ring of [range, range * 0.75, range * 0.5]) {
+        for (let i = 0; i < 12; i++) {
+            const angle = ((seat * 3 + i) * M.PI) / 6;
+            const px = battle.hero.x + M.cos(angle) * ring;
+            const py = battle.hero.y + M.sin(angle) * ring;
+            const gap = M.min(
+                ARENA.radius - M.hypot(px - ARENA.x, py - ARENA.y) - WARDEN_RADIUS,
+                ...obstacles.map((a) => M.hypot(px - a.x, py - a.y) - a.radius - WARDEN_RADIUS),
+            );
+            if (gap > best) {
+                best = gap;
+                x = px;
+                y = py;
+            }
         }
     }
     const spawnUntil = tick + SHADOW_SPAWN_MS / STEP_MS;
@@ -105,15 +100,15 @@ export function createShadow(battle, id, seat, tick) {
         x,
         y,
         z: 0,
-        radius: 18,
+        radius: WARDEN_RADIUS,
         angle: M.atan2(battle.hero.y - y, battle.hero.x - x),
         walk: 0,
-        hp: 180,
-        maxHp: 180,
+        hp: BOSS_HEALTH,
+        maxHp: BOSS_HEALTH,
         hits: 0,
         damageDealt: 0,
-        poise: 40,
-        maxPoise: 40,
+        poise: BOSS_POISE,
+        maxPoise: BOSS_POISE,
         hurtMs: 0,
         state: 'idle',
         pattern: 'cleave',
@@ -162,8 +157,7 @@ function phase(s, state, ms) {
 // Resolve distance at the start of the windup, including for queued
 // presses. Once the warning appears its target and branch are immutable.
 export function shadowHeavyPattern(s, hero) {
-    const smash = SHADOW_ATTACKS.smash;
-    const reach = smash.range + smash.radius + hero.radius;
+    const reach = SHADOW_ATTACKS.cleave.radius + hero.radius;
     return M.hypot(hero.x - s.x, hero.y - s.y) > reach ? 'rush' : 'smash';
 }
 export function clearShadowChain(s) {
@@ -213,21 +207,17 @@ function windup(s, pattern, offerings, hero) {
         s.originY = foot.y;
         s.stepIn = M.min(s.stepIn, M.hypot(foot.x - s.x, foot.y - s.y));
     }
-    const range = a.range ?? a.radius;
+    const range = pattern === 'smash' ? M.hypot(hero.x - s.x, hero.y - s.y) : (a.range ?? a.radius);
     const at = {
         x: s.originX + M.cos(s.angle) * range,
         y: s.originY + M.sin(s.angle) * range,
-        radius: pattern === 'rush' ? s.radius : 0,
+        radius: pattern === 'rush' || pattern === 'smash' ? s.radius : 0,
     };
     clampToArena(at);
     s.targetX = at.x;
     s.targetY = at.y;
     if (pattern === 'rush') {
         s.rushCooldownMs = SHADOW_RUSH_COOLDOWN_MS;
-        if (offerings?.special === 'sword') {
-            s.shieldMs = 2000;
-            s.shieldCooldownMs = SHADOW_RUSH_COOLDOWN_MS;
-        }
     }
     phase(s, 'windup', a.windupMs);
 }
@@ -299,6 +289,10 @@ export function updateShadow(s, hero, dt, motor, offerings) {
         phase(s, 'idle', 0);
     }
     const press = consumePress(s, dt, hero);
+    if (s.state === 'idle' && offerings?.special === 'sword' && !s.shieldCooldownMs && !s.reaction) {
+        s.shieldMs = 2000;
+        s.shieldCooldownMs = 10000;
+    }
     if (s.reaction) {
         return;
     }
@@ -316,8 +310,21 @@ export function updateShadow(s, hero, dt, motor, offerings) {
             motor.y = M.sin(s.angle) * speed;
         }
     }
+    if (s.state === 'windup' && s.pattern === 'smash') {
+        const leap = (elapsed) => M.max(0, M.min(1, (elapsed / s.durationMs - 0.55) / 0.45));
+        const f = leap(s.durationMs - s.timerMs);
+        const prior = leap(s.durationMs - s.timerMs - dt);
+        motor.z = ((3.25 * 4 * f * (1 - f) - s.z) * 1000) / dt;
+        motor.x = ((s.targetX - s.originX) * (f - prior) * 1000) / dt;
+        motor.y = ((s.targetY - s.originY) * (f - prior) * 1000) / dt;
+    }
     if (s.state === 'windup' && !s.timerMs) {
-        phase(s, 'active', attackSpec(s, SHADOW_ATTACKS).activeMs);
+        const a = attackSpec(s, SHADOW_ATTACKS);
+        const duration =
+            s.pattern === 'rush'
+                ? M.max(80, M.round((1000 * M.hypot(s.targetX - s.originX, s.targetY - s.originY)) / a.speed))
+                : a.activeMs;
+        phase(s, 'active', duration);
     }
     if (s.state === 'active' && s.pattern === 'rush') {
         s.lastX = s.x;
@@ -327,7 +334,7 @@ export function updateShadow(s, hero, dt, motor, offerings) {
     }
     if (s.state === 'active' && s.pattern === 'wave') {
         s.prevWave = { dx: s.originX - hero.x, dy: s.originY - hero.y, waveRadius: s.waveRadius };
-        s.waveRadius += (SHADOW_ATTACKS.wave.speed * dt) / 1000;
+        s.waveRadius += (attackSpec(s, SHADOW_ATTACKS).speed * dt) / 1000;
     }
     const length = M.hypot(moveX, moveY);
     if (shadowCanMove(s)) {
@@ -368,7 +375,7 @@ export function updateShadow(s, hero, dt, motor, offerings) {
         motor.x = s.dodgeX * 510;
         motor.y = s.dodgeY * 510;
     } else if (length && shadowCanMove(s)) {
-        const speed = s.state === 'recovery' ? SHADOW_SPEED * 0.75 : SHADOW_SPEED;
+        const speed = WARDEN_SPEED * (s.state === 'recovery' ? 0.75 : 1) * (s.shieldMs ? 0.5 : 1);
         motor.x = (moveX / length) * speed;
         motor.y = (moveY / length) * speed;
         s.walk += dt * 0.011;
@@ -377,10 +384,16 @@ export function updateShadow(s, hero, dt, motor, offerings) {
 
 export function shadowStrike(s, hero, impacts) {
     if (s.pattern === 'wave') {
-        return waveHits({ x: s.originX, y: s.originY }, s.prevWave, s.waveRadius, SHADOW_ATTACKS.wave.radius, hero);
+        return waveHits(
+            { x: s.originX, y: s.originY },
+            s.prevWave,
+            s.waveRadius,
+            attackSpec(s, SHADOW_ATTACKS).radius,
+            hero,
+        );
     }
     if (s.pattern === 'smash') {
-        return diskHits(s.targetX, s.targetY, SHADOW_ATTACKS.smash.radius, hero);
+        return diskHits(s.targetX, s.targetY, attackSpec(s, SHADOW_ATTACKS).radius, hero);
     }
     if (s.pattern === 'rush') {
         if (s.variantId === 4) {

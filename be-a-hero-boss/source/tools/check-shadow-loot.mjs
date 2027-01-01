@@ -43,14 +43,14 @@ function smash(id) {
     const y = s.y + Math.sin(angle) * 84;
     game.host('a', { type: 'arrange', hero: { x, y } });
     step({ [id]: shadow('control', { heavyPressed: true, aimBoss: true }) });
-    wait(40);
+    wait(65);
     assert.equal(actor(id).hits, s.hits + 1);
     assert.ok(actor(id).damageDealt > s.damageDealt);
 }
 function killChallenger() {
     game.host('a', {
         type: 'arrange',
-        hero: { x: 560, y: 450, hp: 1 },
+        hero: { x: 560, y: 450, hp: 1, reaction: 0, reactionTimeMs: 0, invulnerableMs: 0 },
         boss: {
             x: 560,
             y: 360,

@@ -242,17 +242,11 @@ export class Effects {
             airClear: () => this.#text(above(AT, 3.3), '뛰어넘기', TEXT_COLORS.evade, 620),
             hit: () => {
                 const TOWARD = place(hero.x, hero.y).sub(AT).normalize();
-                const radius = event.shadowId || this.cinematic ? 0.75 : metres(boss?.radius ?? WARDEN_RADIUS);
+                const radius = this.cinematic ? 0.75 : metres(boss?.radius ?? WARDEN_RADIUS);
                 const CONTACT = along(AT, TOWARD, radius).setY(1.35);
                 if (event.blocked) {
                     this.#sparks(CONTACT, 20, 6, [0.4, 0.91, 1]);
-                    this.#text(
-                        above(AT, event.shadowId ? 2.4 : 3.3),
-                        '방어 · ' + event.damage,
-                        'rgb(146 231 255)',
-                        700,
-                        35,
-                    );
+                    this.#text(above(AT, 3.3), '방어 · ' + event.damage, 'rgb(146 231 255)', 700, 35);
                     return;
                 }
                 this.#sparks(
@@ -478,8 +472,8 @@ export class AttackIndicators {
 
     #shield(boss) {
         const at = place(boss.x, boss.y, GROUND + boss.z);
-        const radius = metres(boss.radius ?? (boss.shadow ? 33 : WARDEN_RADIUS)) + 0.45;
-        const height = boss.shadow ? 1.65 : 2.75 * WARDEN_SCALE;
+        const radius = metres(boss.radius ?? WARDEN_RADIUS) + 0.45;
+        const height = 2.75 * WARDEN_SCALE;
         const start = boss.angle - Math.PI / 3;
         const end = boss.angle + Math.PI / 3;
         const TOP = above(at, height);

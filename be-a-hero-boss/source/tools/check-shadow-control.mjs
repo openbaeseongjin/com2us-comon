@@ -15,11 +15,11 @@ function trial(pattern, pressAt, cancel = false) {
     const s = createShadow(battle, 'guest', 1, 0);
     Object.assign(s, { spawning: false, x: 435, y: 406 });
     // Aim along X to measure when the perpendicular Y input takes over.
-    Object.assign(battle.hero, { x: s.x + (pattern === 'rush' ? 200 : 86), y: s.y + 45 });
+    Object.assign(battle.hero, { x: s.x + (pattern === 'rush' ? 400 : 120), y: s.y + 45 });
     battle.shadows.push(s);
     let move, next, roll;
     try {
-        for (let ms = 0; ms <= 2100; ms += STEP_MS) {
+        for (let ms = 0; ms <= 3000; ms += STEP_MS) {
             const value = { moveY: 1, heading: Math.PI / 2 };
             if (!ms) {
                 value[pattern === 'cleave' ? 'attackPressed' : 'heavyPressed'] = true;
@@ -52,9 +52,9 @@ function trial(pattern, pressAt, cancel = false) {
     }
 }
 for (const [pattern, movement, repeat] of [
-    ['cleave', 650, 700],
-    ['smash', 1150, 1600],
-    ['rush', 1050, 1450],
+    ['cleave', 1100, 1150],
+    ['smash', 1500, 2150],
+    ['rush', 1650, 2000],
 ]) {
     const window = pattern === 'cleave' ? 300 : 150;
     const result = trial(pattern, repeat - window);
@@ -71,22 +71,22 @@ for (const [pattern, movement, repeat] of [
         physics = createPhysics();
     b.boss.timerMs = 10000;
     const s = createShadow(b, 'guest', 1, 0);
-    Object.assign(s, { spawning: false, x: b.hero.x, y: b.hero.y - 58 });
+    Object.assign(s, { spawning: false, x: b.hero.x, y: b.hero.y - 130 });
     b.shadows.push(s);
     let replica, restored;
     try {
         const damages = [];
-        for (let t = 0; t <= 45; t++) {
-            const input = { aimBoss: true, attackPressed: t === 0 || t === 8, heavyPressed: t === 22 };
+        for (let t = 0; t <= 78; t++) {
+            const input = { aimBoss: true, attackPressed: t === 0 || t === 17, heavyPressed: t === 40 };
             shadowInput(s, input, t);
             stepBattle(b, {}, STEP_MS, physics);
             damages.push(...b.events.filter((e) => e.type === 'hurt').map((e) => e.damage));
-            if (t === 14) {
+            if (t === 23) {
                 assert.equal(s.chain, 2);
                 assert.equal(s.second, 1);
                 assert.equal(s.state, 'windup');
             }
-            if (t === 22) {
+            if (t === 40) {
                 assert.equal(s.buffered.key, 'heavyPressed');
                 replica = structuredClone(b);
                 restored = createPhysics(physics.save());
@@ -95,15 +95,19 @@ for (const [pattern, movement, repeat] of [
                 stepBattle(replica, {}, STEP_MS, restored);
                 assert.deepEqual(replica, b, 'restored finisher at tick ' + t);
             }
-            if (t === 28) {
+            if (t === 46) {
                 assert.equal(s.pattern, 'smash');
                 assert.equal(s.finisher, true);
-                assert.equal(s.timerMs, 650);
+                assert.equal(s.timerMs, 1150);
                 assert.equal(s.chain, 0);
             }
         }
-        assert.deepEqual(damages, [5, 5, 16]);
-        assert.equal(s.hits, 3);
+        assert.deepEqual(
+            damages,
+            [17, 17],
+            'the second full-strength cut breaks poise; the queued smash cannot bypass knockdown immunity',
+        );
+        assert.equal(s.hits, 2);
     } finally {
         physics.free();
         restored?.free();
@@ -115,7 +119,7 @@ for (const [pattern, movement, repeat] of [
     const b = createBattle(),
         physics = createPhysics(),
         s = createShadow(b, 'guest', 1, 0);
-    Object.assign(s, { spawning: false, x: b.hero.x, y: b.hero.y - 178 });
+    Object.assign(s, { spawning: false, x: b.hero.x, y: b.hero.y - 400 });
     b.shadows.push(s);
     try {
         const press = (input) => {
@@ -166,7 +170,7 @@ try {
         game.step();
     }
     assert.equal(actor().state, 'idle', 'an old press must not fire on arrival');
-    assert.ok(actor().y > y + 9, 'held movement begins on the first live frame');
+    assert.ok(actor().y > y + 5, 'held movement begins on the first live frame');
     game.load(before);
     game.step();
     game.step();
@@ -179,16 +183,17 @@ try {
     game.step();
     assert.equal(actor().pattern, 'cleave');
     assert.equal(actor().state, 'windup');
-    for (let i = 0; i < 30 && !(actor().state === 'recovery' && actor().timerMs === 400); i++) {
+    for (let i = 0; i < 40 && !(actor().state === 'recovery' && actor().timerMs === 550); i++) {
         game.step();
     }
+    const expectedHeavy = shadowHeavyPattern(actor(), game.snapshot('b').snapshot.arena.hero);
     command({ heavyPressed: true });
     game.step();
     assert.equal(actor().buffered.key, 'heavyPressed');
     const queued = game.save();
     game.step();
     game.step();
-    assert.equal(actor().pattern, 'rush', 'a far target makes a buffered heavy into a gap closer');
+    assert.equal(actor().pattern, expectedHeavy, 'buffered heavy resolves using the current boss-scale range');
     const out = actor();
     game.load(queued);
     game.step();

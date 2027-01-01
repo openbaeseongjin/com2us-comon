@@ -132,7 +132,12 @@ export class BattleScene {
 
     #aimFocus(view) {
         const hero = controlled(view);
-        return placeInto(this.#wanted, hero.x, hero.y, CAMERA.height + Math.max(0, (hero.z || 0) - 0.75) * 0.13);
+        return placeInto(
+            this.#wanted,
+            hero.x,
+            hero.y,
+            (view.shadowId ? WARDEN_HALF_HEIGHT : CAMERA.height) + Math.max(0, (hero.z || 0) - 0.75) * 0.13,
+        );
     }
 
     handle(event, at, view) {
@@ -175,7 +180,8 @@ export class BattleScene {
             this.#duel.update(VIEW, view, dt, this.yaw, this.pitch - CAMERA.pitch, this.zoom - CAMERA.distance);
         } else {
             turn(this.pitch, (this.yaw * 180) / Math.PI, 0, this.#tilt);
-            this.distance += (this.zoom - this.distance) * approach(9, dt);
+            const arm = view.shadowId ? this.zoom + WARDEN_HALF_HEIGHT * 2 : this.zoom;
+            this.distance += (arm - this.distance) * approach(9, dt);
             const target = this.#aimFocus(view);
             const oldY = this.#focus.y;
             this.#focus.lerp(target, approach(12.5, dt));
@@ -189,7 +195,7 @@ export class BattleScene {
             const ahead = this.#ahead.set(M.sin(this.yaw), 0, -M.cos(this.yaw));
             VIEW.position.addScaledVector(ahead, 1.35);
         }
-        const near = this.locked ? 0.25 : Math.max(0.2, this.distance - 4.65);
+        const near = this.motion.boss ? 0.25 : Math.max(0.2, this.distance - 4.65);
         if (Math.abs(VIEW.near - near) > 0.001) {
             VIEW.near = near;
             VIEW.updateProjectionMatrix();
