@@ -106,7 +106,7 @@ export class ShadowMode {
             this.scene.faceBoss(this.view);
         }
         if (action === 'pause' || action === 'cancel') {
-            this.game.controls.leaveBattle();
+            this.game.controls.freePointer();
         }
     }
     send(input) {

@@ -86,10 +86,16 @@
                     <p data-part="summary"></p>
                 </div>
             </header>
+            <canvas
+                data-part="map"
+                class="village-map"
+                width="448"
+                height="400"
+                aria-label="마을 지도. 금색 점은 마을 사람, 회색 마름모는 시설, 금색 집은 북문, 하늘색 화살표는 내 위치"
+            ></canvas>
             <p data-part="notice" class="notice" hidden></p>
             <button type="button" data-part="prompt" class="prompt" hidden></button>
             <button type="button" data-part="newRound" class="tool new-round" hidden>새 판 시작</button>
-            <p data-part="help" class="help"></p>
             <div data-part="buttons" class="village-buttons" hidden>
                 <button type="button" class="tool" data-part="rename">이름 변경</button>
                 <button type="button" class="tool" data-part="replay">오프닝 보기</button>
@@ -148,6 +154,7 @@
             <div class="pad dodge" data-action="dodge">구르기</div>
             <div class="pad run" data-action="shift">달리기</div>
         </div>
+        <p id="pointer-hint" hidden>화면을 누르면 마우스로 시점을 돌립니다</p>
         <button type="button" id="mute" class="tool">소리 끄기</button>
 
         <div id="room" hidden></div>

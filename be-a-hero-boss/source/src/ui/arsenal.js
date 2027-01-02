@@ -20,7 +20,7 @@ const FAMILIES = [
 const KEY_COLOR = ['#93e2ec', '#ffbc79', '#91ddd3', '#ff8268', '#edc077', '#f5dab7'];
 export const weaponSkill = (i) => FAMILIES[i][1];
 export const weaponIcon = (i) => FAMILIES[i][2];
-const AIR = ['내려찍기', '관통 베기', '공중 연격'];
+export const AIR = ['내려찍기', '관통 베기', '공중 연격'];
 const key = (text) => '<kbd>' + text + '</kbd>';
 const text = (el, v) => {
     if (el && el.textContent !== v) {
@@ -105,9 +105,12 @@ function combo(h, variant, touch, boss) {
         if (h.air) {
             return '공중 내려찍기';
         }
-        return h.attack?.heavy
-            ? weaponAttack(h, true, h.reach).name
-            : '잽 → 스트레이트 → 훅 → 연타  ·  ' + (touch ? '스매시' : '우클릭') + ' 어퍼컷';
+        // 키보드에서는 조작 안내창에 콤보 표가 있어 다른 무기와 같은 진행 상황만 알립니다.
+        if (touch) {
+            return h.attack?.heavy
+                ? weaponAttack(h, true, h.reach).name
+                : '잽 → 스트레이트 → 훅 → 연타  ·  스매시 어퍼컷';
+        }
     }
     if (h.air === 5 || (h.reach === 7 && h.air === 2)) {
         return '공중 연계  →  ' + weaponAttack(h, true, 7).name;
@@ -182,7 +185,10 @@ export class Arsenal {
         }
         text(this.parts.variant, (touch ? '공중기 · ' : '6–8 공중기 · ') + AIR[variant - 1] + '  ↻');
         text(this.parts.camera, 'V 보스 보기   C 감도 ' + ['낮음', '기본', '높음'][sensitivity]);
-        text(this.parts.combo, combo(h, variant, touch, view.boss));
+        const line = combo(h, variant, touch, view.boss);
+        text(this.parts.combo, line);
+        /** 조작 안내창이 읽는 지금 상태 */
+        this.live = { hero: h, variant, line };
         const [state, hint, amount] = action(h);
         text(this.state, state);
         text(this.hint, hint);

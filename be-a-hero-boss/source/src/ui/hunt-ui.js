@@ -10,7 +10,7 @@ function text(element, value) {
         element.textContent = value;
     }
 }
-function dot(ctx, pos, radius, color, shape = 'circle') {
+export function dot(ctx, pos, radius, color, shape = 'circle') {
     ctx.save();
     // Project positions, keeping marker sizes readable regardless of field dimensions.
     ctx.translate(pos.x, pos.y);

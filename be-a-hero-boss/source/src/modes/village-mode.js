@@ -5,6 +5,9 @@ import { VillageUi } from '../ui/village-ui.js';
 import { EXITS } from '../sim/village.js';
 
 const FADE_RATE = 3;
+/** 마우스 1픽셀에 도는 양. 사냥터와 같은 빠르기입니다. 한 번에 JUMP를 넘으면 브라우저의 좌표 급변으로 봅니다. */
+const LOOK = { yaw: 0.00225, pitch: 0.076, jump: 170 };
+const PITCH = { low: -9, high: 57 };
 const STILL = { x: 0, y: 0 };
 const NOTICES = {
     elder: {
@@ -14,9 +17,12 @@ const NOTICES = {
     },
 };
 
+const clampPitch = (pitch) => Math.max(PITCH.low, Math.min(PITCH.high, pitch));
+
 export class VillageMode {
     #fade = 1;
     #leavingFor = null;
+    #looking = false;
     returnRegion = null;
 
     /** @param {import('../main.js').Game} game */
@@ -29,11 +35,10 @@ export class VillageMode {
         canvas.addEventListener(
             'pointerdown',
             (e) => {
-                if (game.current !== this || !this.walking || game.practice) {
+                if (game.current !== this || !this.walking || game.practice || document.pointerLockElement) {
                     return;
                 }
                 drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
-                canvas.setPointerCapture(e.pointerId);
             },
             options,
         );
@@ -43,9 +48,13 @@ export class VillageMode {
                 if (e.pointerId !== drag?.id || game.current !== this || !this.walking) {
                     return;
                 }
+                if (document.pointerLockElement) {
+                    drag = null;
+                    return;
+                }
                 const rig = this.scene.rig;
                 rig.targetYaw += (e.clientX - drag.x) * 0.005;
-                rig.targetPitch = Math.max(-9, Math.min(57, rig.targetPitch + (e.clientY - drag.y) * 0.13));
+                rig.targetPitch = clampPitch(rig.targetPitch + (e.clientY - drag.y) * 0.13);
                 drag.x = e.clientX;
                 drag.y = e.clientY;
             },
@@ -101,6 +110,8 @@ export class VillageMode {
     }
 
     exit() {
+        this.#looking = false;
+        this.game.controls.leaveBattle();
         this.scene.exit();
         this.game.walk.leave();
         this.ui.shown = false;
@@ -109,6 +120,30 @@ export class VillageMode {
     /** 가상 조이스틱을 쓸 수 있는 때인지 */
     get walking() {
         return !this.game.altar.active && !this.game.gear.active && !this.ui.busy && this.#leavingFor === null;
+    }
+
+    /** 화면에 고정된 마우스로 시점을 돌립니다. */
+    rotate(dx, dy) {
+        if (Math.abs(dx) > LOOK.jump || Math.abs(dy) > LOOK.jump) {
+            return;
+        }
+        const { rig } = this.scene;
+        rig.targetYaw += dx * LOOK.yaw * rig.sensitivity;
+        rig.targetPitch = clampPitch(rig.targetPitch + dy * LOOK.pitch * rig.sensitivity);
+    }
+
+    /** 걷는 동안만 마우스를 고정하고, 창이 열리면 커서를 돌려줍니다. */
+    #updatePointer() {
+        const looking = this.walking && !this.game.online?.finished;
+        if (looking === this.#looking) {
+            return;
+        }
+        this.#looking = looking;
+        if (looking) {
+            this.game.controls.enterBattle();
+        } else {
+            this.game.controls.leaveBattle();
+        }
     }
 
     status() {
@@ -131,6 +166,7 @@ export class VillageMode {
             GAME.go('battle');
             return;
         }
+        this.#updatePointer();
         const LEAVING = this.#leavingFor !== null;
         this.#fade = Math.min(1, Math.max(0, this.#fade + (LEAVING ? dt : -dt) * FADE_RATE));
         if (LEAVING && this.#fade === 1) {

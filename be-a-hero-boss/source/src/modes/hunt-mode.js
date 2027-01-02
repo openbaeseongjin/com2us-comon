@@ -139,7 +139,7 @@ export class HuntMode {
             this.game.submit({ type: 'variant', n: Number(action.at(-1)) });
         }
         if (action === 'pause' || action === 'cancel') {
-            this.game.controls.leaveBattle();
+            this.game.controls.freePointer();
         }
     }
     frame(dt) {
