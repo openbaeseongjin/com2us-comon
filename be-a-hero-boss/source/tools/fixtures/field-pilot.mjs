@@ -23,7 +23,12 @@ export function createFieldPilot(item) {
             return villageStep(h, seed);
         }
         const threat = monsters.find(
-            (m) => m.hp && m.victim === p.id && m.state === 'windup' && m.timerMs <= 100 && !m.reaction,
+            (m) =>
+                m.hp &&
+                m.victim === p.id &&
+                m.state === 'windup' &&
+                m.timerMs <= (m.pattern === 'smash' ? 100 : 50) &&
+                !m.reaction,
         );
         if (threat && !h.reaction && !h.dodgeMs) {
             if (threat.pattern === 'smash') {

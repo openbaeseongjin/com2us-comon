@@ -287,12 +287,6 @@ export class Effects {
                 this.#flashAt(CONTACT, [1, 0.7, 0.4], event.heavy ? 7 : 3);
             },
             hurt: () => {
-                if (event.guarded) {
-                    this.#text(above(AT, 2.2), `순간 가드 −${event.damage}`, TEXT_COLORS.parry, 850, 36);
-                    this.#sparks(event.surfacePoint ?? above(AT, 1.25), 20, 6, [1, 0.88, 0.42]);
-                    this.#flashAt(above(AT, 1), [1, 0.85, 0.45], 6);
-                    return;
-                }
                 if (!this.cinematic) {
                     this.#text(above(AT, 1.95), `−${event.damage}`, TEXT_COLORS.hurt, 700, 42);
                 }
@@ -307,7 +301,7 @@ export class Effects {
                     .multiplyScalar(0.5)
                     .setY(AT.y + 1.2);
                 this.#sparks(MIDDLE, 34, 11, [1, 0.88, 0.42], 0.06);
-                this.#text(above(AT, 2.2), '패링 성공', TEXT_COLORS.parry, 900, 40);
+                this.#text(above(AT, 2.2), event.guarded ? '순간 가드' : '패링 성공', TEXT_COLORS.parry, 900, 40);
                 this.#flashAt(MIDDLE, [1, 0.85, 0.45], 8);
             },
             phase: () => {

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { BOSS_ATTACKS, createBattle, stepBattle } from '../src/sim/core.js';
+import { BOSS_ATTACKS, createBattle, equip, stepBattle } from '../src/sim/core.js';
+import { UNARMED } from '../src/sim/gear.js';
 import { createPhysics } from '../src/sim/physics.js';
 import { createShadow } from '../src/sim/shadow-combat.js';
 import { STEP_MS } from '../src/sim/frame.js';
@@ -50,6 +51,28 @@ for (const shadow of [false, true]) {
         assert.equal(a.state, 'recovery');
         assert.equal(a.variantId, 1);
     });
+    // Shield or bare hands: a timed F takes no damage and the offered second cut never comes.
+    for (const weapon of [0, UNARMED]) {
+        trial(shadow, { normal: 'greatsword' }, 'cleave', 60, (b, a, tick) => {
+            equip(b.hero, weapon);
+            const { hp } = b.hero;
+            let parried = 0;
+            for (let i = 0; i < 60; i++) {
+                tick({ aimX: a.x, aimY: a.y, parryPressed: a.state === 'windup' && a.timerMs === STEP_MS });
+                if (b.events.some((e) => e.type === 'parrySuccess')) {
+                    parried++;
+                    assert.equal(a.state, 'recovery');
+                    assert.equal(a.durationMs, weapon === 0 ? 1350 : BOSS_ATTACKS.cleave.recoveryMs);
+                }
+                assert.ok(!parried || !a.second, 'a defended attack must not follow up');
+                // Keep the guardian idle afterwards so only this attack is measured.
+                b.boss.normalCooldownMs = b.boss.specialCooldownMs = 99999;
+            }
+            assert.equal(parried, 1);
+            assert.equal(b.hero.hp, hp);
+            assert.equal(b.hitsTaken, 0);
+        });
+    }
     trial(shadow, { normal: 'axe' }, 'cleave', 60, (b, a, tick) => {
         b.hero.y = a.y - (b.hero.y - a.y);
         assert.equal(a.variantId, 2);

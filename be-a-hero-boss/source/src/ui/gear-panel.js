@@ -60,7 +60,7 @@ function details(p, item) {
     const level = levelOf(p, item);
     if (level < 0) {
         return `<div class="gear-heading">${icon(item.slot === 'weapon' ? 'hand' : item.slot)}<h3>${item.slot === 'weapon' ? '맨손' : SLOTS[item.slot] + ' 미장착'}</h3></div>
-        ${item.slot === 'weapon' ? '<div class="gear-stat">순간 가드<strong>피해 75% 감소</strong></div>' : ''}
+        ${item.slot === 'weapon' ? '<div class="gear-stat">순간 가드<strong>피해 0</strong></div>' : ''}
         <p>사냥에서 모은 재료로 마을 대장간에서 장비를 제작하세요.</p>`;
     }
 

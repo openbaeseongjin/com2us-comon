@@ -15,6 +15,7 @@ const EVENTS = {
     'hunt-kill': 'impact',
     'hunt-hurt': 'hurt',
     'hunt-parry': 'parrySuccess',
+    'hunt-guard': 'parrySuccess',
     leap: 'leap',
     leapLand: 'leapLand',
 };

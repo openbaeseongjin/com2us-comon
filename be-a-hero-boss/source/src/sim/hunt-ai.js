@@ -99,7 +99,8 @@ export function fieldDecision(tick, seat, view) {
             return input({ jumpCancel: true });
         }
         const facing = { heading: M.atan2(warning.x - hero.x, hero.y - warning.y) };
-        if (warning.timerMs > 100) {
+        // F는 세 틱만 유효하므로 공격이 나오는 틱에 누른다. 낙인은 한 틱 먼저 구른다.
+        if (warning.timerMs > (warning.pattern === 'smash' ? 100 : 50)) {
             return input(facing);
         }
         if (
