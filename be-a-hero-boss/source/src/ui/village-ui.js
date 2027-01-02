@@ -3,13 +3,18 @@ import { gearStats } from '../sim/gear.js';
 import { POWERS } from '../sim/offerings.js';
 import { NAME_LIMIT } from '../records.js';
 import { Parts, toScreen } from './parts.js';
+import { VillageMap } from './village-map.js';
 
-const HELP = 'WASD 이동   ·   드래그 시점   ·   E 상호작용   ·   N 이름 변경   ·   V 오프닝 보기';
 const NOTICE_SECONDS = 4.5;
 const ROWS_SHOWN = 6;
 /** 이름표가 덮지 않아야 할 위쪽 제목 줄과 용사의 몸(1080칸 기준) */
 const HEADER_HEIGHT = 122;
 const HERO_BOX = { left: 45, top: 75, width: 90, height: 170 };
+/** 이름표끼리 띄우는 간격(px)과, 겹칠 때 위로 옮겨 볼 횟수 */
+const LABEL_GAP = 6;
+const LABEL_MOVES = 5;
+/** 멀리서도 늘 이름을 보여 주는 마을 사람 */
+const NPCS = new Set(['smith', 'elder']);
 const FOREVER = '\u00a0';
 
 /**
@@ -37,6 +42,7 @@ export class VillageUi {
     constructor(root, labels) {
         this.root = root;
         this.parts = new Parts(root);
+        this.map = new VillageMap(this.parts.elements.map);
         this.labels = labels.map((label) => {
             const EL = document.createElement('div');
             const [TITLE, SUBTITLE] = [document.createElement('strong'), document.createElement('span')];
@@ -247,9 +253,12 @@ export class VillageUi {
             const action = memorial && ['smith', 'altar'].includes(NEARBY.id) ? '회차 기록 보기' : NEARBY.action;
             this.parts.set('prompt', 'text', touch ? action : `E · ${action}`);
         }
-        this.parts.set('help', 'hidden', this.busy || touch);
-        this.parts.set('help', 'text', HELP);
         this.parts.set('buttons', 'hidden', this.busy || !touch);
+
+        this.parts.set('map', 'hidden', this.busy);
+        if (!this.busy) {
+            this.map.draw(scene.blocks, scene.village, NEARBY?.id);
+        }
 
         const { feet: FEET, body: BODY } = scene.heroAnchors();
         const UNDER = toScreen(FEET, CAMERA);
@@ -282,19 +291,29 @@ export class VillageUi {
     #placeLabels(data, nearby, camera, hero) {
         const UNIT = parseFloat(document.documentElement.style.getPropertyValue('--u'));
         const placed = [];
+        // 말을 걸 수 있는 곳, 마을 사람, 가까운 곳 순으로 자리를 먼저 잡습니다.
+        const rank = ({ landmark }) => (landmark === nearby?.id ? 0 : NPCS.has(landmark) ? 1 : 2);
         const priority = this.labels
             .slice()
-            .sort((a, b) => Number(b.landmark === nearby?.id) - Number(a.landmark === nearby?.id));
+            .sort((a, b) => rank(a) - rank(b) || camera.position.distanceTo(a.at) - camera.position.distanceTo(b.at));
+        if (hero) {
+            const x = hero.x - HERO_BOX.left * UNIT;
+            const y = hero.y - HERO_BOX.top * UNIT;
+            placed.push({ x, y, right: x + HERO_BOX.width * UNIT, bottom: y + HERO_BOX.height * UNIT });
+        }
+        const HEADER = (this.parts.elements.buttons.hidden ? HEADER_HEIGHT : HEADER_HEIGHT + 65) * UNIT;
         for (const LABEL of priority) {
             const { el: EL, landmark, at, subtitle } = LABEL;
-            const AT = this.busy || !hero || camera.position.distanceTo(at) > 21 ? null : toScreen(at, camera);
             const SUBTITLE = this.#subtitleOf(landmark, data);
             if (LABEL.shownSubtitle !== SUBTITLE) {
                 LABEL.shownSubtitle = SUBTITLE;
                 subtitle.textContent = SUBTITLE;
                 LABEL.size = null;
             }
-            if (!AT) {
+            const close = nearby?.id === landmark;
+            const AT = this.busy || !hero ? null : toScreen(at, camera);
+            const outside = !AT || AT.x < 0 || AT.x > innerWidth || AT.y < 0 || AT.y > innerHeight;
+            if (outside || (!close && landmark === 'monument' && !data.champion)) {
                 EL.hidden = true;
                 continue;
             }
@@ -304,25 +323,27 @@ export class VillageUi {
                 LABEL.unit = UNIT;
             }
             const { w, h } = LABEL.size;
-            const [X, Y] = [AT.x - w / 2, AT.y - h / 2];
-            const [LEFT, TOP] = [hero.x - HERO_BOX.left * UNIT, hero.y - HERO_BOX.top * UNIT];
-            const COVERS_HERO =
-                X < LEFT + HERO_BOX.width * UNIT && X + w > LEFT && Y < TOP + HERO_BOX.height * UNIT && Y + h > TOP;
-            const offscreen = COVERS_HERO || X < 0 || X + w > innerWidth || Y + h > innerHeight;
-            const close = nearby?.id === landmark;
-            const behindHeader = Y < (this.parts.elements.buttons.hidden ? HEADER_HEIGHT : HEADER_HEIGHT + 65) * UNIT;
-            const overlap = placed.some(
-                (r) => X < r.right + 5 && X + w > r.x - 5 && Y < r.bottom + 5 && Y + h > r.y - 5,
-            );
-            EL.hidden =
-                offscreen ||
-                behindHeader ||
-                overlap ||
-                (!close && (landmark === 'elder' || (landmark === 'monument' && !data.champion)));
+            const X = Math.max(0, Math.min(innerWidth - w, AT.x - w / 2));
+            let Y = Math.min(innerHeight - h, AT.y - h / 2);
+            const blocker = () =>
+                placed.find(
+                    (r) =>
+                        X < r.right + LABEL_GAP &&
+                        X + w > r.x - LABEL_GAP &&
+                        Y < r.bottom + LABEL_GAP &&
+                        Y + h > r.y - LABEL_GAP,
+                );
+            // 겹치면 숨기지 않고 먼저 놓인 이름표나 용사 위로 올립니다.
+            let block = blocker();
+            for (let i = 0; block && i < LABEL_MOVES; i++) {
+                Y = block.y - h - LABEL_GAP;
+                block = blocker();
+            }
+            EL.hidden = !!block || Y < HEADER;
             if (!EL.hidden) {
                 placed.push({ x: X, y: Y, right: X + w, bottom: Y + h });
                 EL.style.transform = `translate(${X.toFixed(1)}px, ${Y.toFixed(1)}px)`;
-                EL.classList.toggle('active', nearby !== null && nearby.id === landmark);
+                EL.classList.toggle('active', close);
             }
         }
     }

@@ -17,6 +17,7 @@ import { SoloRace } from './ui/solo-race.js';
 import { RaceStrip } from './ui/race-strip.js';
 import { ShadowMode } from './modes/shadow-mode.js';
 import { ShadowUI } from './ui/shadow-ui.js';
+import { Guide } from './ui/guide.js';
 import { InputLatency } from './ui/input-latency.js';
 import { fitScreen } from './ui/fit.js';
 import { loadAssets } from './view/assets.js';
@@ -79,12 +80,16 @@ export class Game {
                 this.current === this.modes.shadow ||
                 (this.modes.hunt.fighting && !this.gear?.active),
             isField: () => this.modes.hunt.fighting,
+            isOver: () => !!this.online?.finished,
             scene: BATTLE.scene,
+            turn: (dx, dy) => (this.current === this.modes.village ? this.current : BATTLE.scene).rotate(dx, dy),
             latency: this.latency,
             send: (input) => (this.current === this.modes.shadow ? this.modes.shadow.send(input) : BATTLE.send(input)),
             onCommand: (action) => {
                 if (action === 'mute') {
                     this.toggleMute();
+                } else if (action === 'guide') {
+                    this.guide.toggle();
                 } else if (action === 'shadow') {
                     this.toggleShadow();
                 } else {
@@ -98,6 +103,7 @@ export class Game {
         this.race = new SoloRace(this);
         this.strip = new RaceStrip();
         this.shadowUI = new ShadowUI(this);
+        this.guide = new Guide(this);
         this.muteButton = document.querySelector('#mute');
         this.muteButton.addEventListener('click', () => this.toggleMute());
         this.#showMute();
@@ -151,6 +157,7 @@ export class Game {
         }
         if (this.practice) {
             this.current.frame(dt);
+            this.guide.update();
             this.#dressPage();
             this.stage.render();
             return;
@@ -162,6 +169,7 @@ export class Game {
         this.gear.update();
         this.altar.update();
         this.shadowUI.update();
+        this.guide.update();
         this.strip.update(this);
         this.#dressPage();
         this.stage.render();
@@ -184,6 +192,7 @@ export class Game {
         await this.practiceReady.catch(() => {});
         this.current?.exit();
         this.current = null;
+        this.guide.update();
         this.controls.reset();
         this.battle.host?.close();
         this.battle.host = null;

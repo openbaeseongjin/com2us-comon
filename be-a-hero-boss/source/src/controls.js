@@ -30,6 +30,7 @@ const KEYS = {
     KeyN: 'name',
     KeyV: 'replay',
     KeyR: 'newRound',
+    KeyH: 'guide',
 };
 /** 조이스틱 중심에서 이 비율 안쪽은 멈춤으로 봅니다. */
 const DEAD_ZONE = 0.18;
@@ -44,6 +45,7 @@ const COMMANDS = new Set([
     'clear',
     'replay',
     'sensitivity',
+    'guide',
     'air1',
     'air2',
     'air3',
@@ -119,8 +121,18 @@ function createStick(zone, base, knob, latency) {
     return { value: VALUE, release };
 }
 
-function createCameraInput(canvas, scene, isFighting, pause) {
+/**
+ * 마우스를 화면에 고정하고 시점을 돌립니다. 장비창처럼 커서가 필요한 화면에서는 release로 풉니다.
+ * @param {(dx: number, dy: number) => void} turn 고정된 마우스가 움직인 만큼 시점 돌리기
+ */
+function createCameraInput(canvas, scene, isFighting, isOver, turn, pause) {
     let active = false;
+    // Esc나 P로 커서를 꺼낸 상태. 화면을 다시 누를 때까지 고정하지 않습니다.
+    let freed = false;
+    const hint = document.querySelector('#pointer-hint');
+    const showHint = () => {
+        hint.hidden = !active || !freed;
+    };
     canvas.addEventListener('contextmenu', (e) => {
         if (active) {
             e.preventDefault();
@@ -147,6 +159,8 @@ function createCameraInput(canvas, scene, isFighting, pause) {
     }
 
     const lock = () => {
+        freed = false;
+        showHint();
         if (!canvas.requestPointerLock || document.pointerLockElement || matchMedia('(pointer: coarse)').matches) {
             return;
         }
@@ -158,7 +172,17 @@ function createCameraInput(canvas, scene, isFighting, pause) {
     canvas.addEventListener(
         'pointerdown',
         (e) => {
-            if (active && isFighting() && e.pointerType === 'mouse') {
+            if (active && e.pointerType === 'mouse') {
+                lock();
+            }
+        },
+        true,
+    );
+    // 브라우저는 입력 직후에만 고정을 허락하기도 합니다. 들어올 때 거절됐다면 다음 키 입력에서 다시 시도합니다.
+    addEventListener(
+        'keydown',
+        (e) => {
+            if (active && !freed && !e.repeat && e.code !== 'Escape' && !document.body.classList.contains('touch')) {
                 lock();
             }
         },
@@ -180,18 +204,13 @@ function createCameraInput(canvas, scene, isFighting, pause) {
         prev = null;
     });
     document.addEventListener('mousemove', (e) => {
-        if (
-            !isFighting() ||
-            document.hidden ||
-            performance.now() < blockedUntil ||
-            e.sourceCapabilities?.firesTouchEvents
-        ) {
+        if (!active || document.hidden || performance.now() < blockedUntil || e.sourceCapabilities?.firesTouchEvents) {
             prev = null;
             return;
         }
         if (document.pointerLockElement === canvas) {
-            scene.rotate(e.movementX, e.movementY);
-        } else if (!document.pointerLockElement && e.target === canvas) {
+            turn(e.movementX, e.movementY);
+        } else if (!document.pointerLockElement && !freed && isFighting() && e.target === canvas) {
             if (prev) {
                 scene.rotate(e.clientX - prev.x, e.clientY - prev.y);
             }
@@ -204,8 +223,12 @@ function createCameraInput(canvas, scene, isFighting, pause) {
         clearMotion();
         if (document.pointerLockElement === canvas && !active) {
             release();
-        } else if (active && !document.pointerLockElement && isFighting()) {
-            pause();
+        } else if (active && !document.pointerLockElement) {
+            freed = true;
+            showHint();
+            if (isFighting()) {
+                pause();
+            }
         }
     });
     canvas.addEventListener(
@@ -224,20 +247,45 @@ function createCameraInput(canvas, scene, isFighting, pause) {
     );
 
     function activate(touch) {
+        // 경기가 끝난 뒤 늦게 온 장면 전환이 커서를 다시 가두지 않게 합니다.
+        if (isOver()) {
+            return;
+        }
         active = true;
         clearMotion();
         if (!touch) {
             lock();
         }
     }
-    function release() {
-        active = false;
-        clearMotion();
+    function unlock() {
         if (document.pointerLockElement === canvas) {
             document.exitPointerLock();
         }
     }
-    return { activate, release };
+    function release() {
+        active = false;
+        freed = false;
+        showHint();
+        clearMotion();
+        // 마을에서 사냥터로 넘어갈 때처럼 곧바로 다시 고정할 때는 풀지 않고 이어 갑니다.
+        queueMicrotask(() => {
+            if (!active) {
+                unlock();
+            }
+        });
+    }
+    // 다른 창으로 옮기거나 게임을 닫을 때 커서를 가둔 채 떠나지 않습니다.
+    addEventListener('blur', unlock);
+    addEventListener('pagehide', unlock);
+    /** 장면은 그대로 두고 커서만 꺼냅니다. */
+    function free() {
+        if (active && matchMedia('(pointer: fine)').matches) {
+            freed = true;
+            showHint();
+            unlock();
+        }
+    }
+    return { activate, release, free };
 }
 /**
  * @param {object} options
@@ -245,7 +293,9 @@ function createCameraInput(canvas, scene, isFighting, pause) {
  * @param {HTMLElement} options.touchLayer 터치 조작 버튼이 있는 요소
  * @param {() => boolean} options.isFighting
  * @param {() => boolean} options.isField
+ * @param {() => boolean} options.isOver 경기가 끝나 커서를 돌려줘야 하는지
  * @param {import('./scenes/battle.js').BattleScene} options.scene
+ * @param {(dx: number, dy: number) => void} options.turn 고정된 마우스로 시점 돌리기
  * @param {(input: object) => void} options.send 전투 입력 보내기
  * @param {(action: string) => void} options.onCommand 확인, 취소, 말 걸기 같은 명령. 화면을 누르면 'tap'입니다.
  * @param {() => void} options.onGesture 소리를 켤 수 있는 실제 입력
@@ -255,7 +305,9 @@ export function createControls({
     touchLayer,
     isFighting,
     isField,
+    isOver,
     scene,
+    turn,
     send,
     onCommand,
     onGesture,
@@ -263,7 +315,7 @@ export function createControls({
 }) {
     const STATE = new ActionState();
     const HELD = {};
-    const CAMERA = createCameraInput(canvas, scene, isFighting, () => onCommand('cancel'));
+    const CAMERA = createCameraInput(canvas, scene, isFighting, isOver, turn, () => onCommand('cancel'));
     const STICK = createStick(
         touchLayer.querySelector('.stick-zone'),
         touchLayer.querySelector('.stick'),
@@ -392,6 +444,7 @@ export function createControls({
         move,
         enterBattle: () => CAMERA.activate(touch),
         leaveBattle: CAMERA.release,
+        freePointer: CAMERA.free,
         reset() {
             CAMERA.release();
             releaseTouch();

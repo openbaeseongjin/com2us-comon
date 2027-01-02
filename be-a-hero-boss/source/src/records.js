@@ -15,6 +15,8 @@ const createEmpty = () => ({
     nickname: '',
     muted: false,
     introSeen: false,
+    /** 조작 안내창을 접어 두었는지 */
+    guideHidden: false,
     testRound: 1,
     /** @type {{ name: string, date: string, cause: string, seconds: number, bossHealth: number }[]} */
     graves: [],
@@ -100,6 +102,10 @@ export class Records {
 
     setMuted(muted) {
         this.#update({ muted });
+    }
+
+    setGuideHidden(guideHidden) {
+        this.#update({ guideHidden });
     }
 
     markIntroSeen() {

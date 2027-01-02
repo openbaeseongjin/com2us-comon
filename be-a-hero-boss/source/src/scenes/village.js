@@ -173,6 +173,10 @@ export class VillageScene {
         this.stage.hero.view.reset(this.#stand);
         this.#focus.y = this.#stand.hero.ground + CAMERA.height;
     }
+    /** 마을 지도에 그릴 집과 담. 출발점에서 잰 미터 단위입니다. */
+    get blocks() {
+        return this.#world.journey.blocks;
+    }
     exit() {
         this.#creatures?.group.removeFromParent();
         this.#creatures?.dispose();
