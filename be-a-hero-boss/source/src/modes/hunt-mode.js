@@ -9,6 +9,7 @@ const sounds = {
     'hunt-hit': 'hit',
     'hunt-hurt': 'hurt',
     'hunt-parry': 'parrySuccess',
+    'hunt-guard': 'parrySuccess',
     leap: 'leap',
     leapLand: 'leapLand',
 };

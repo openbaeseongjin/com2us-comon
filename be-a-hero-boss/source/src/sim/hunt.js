@@ -3,7 +3,16 @@ import { contactOf } from './contacts.js';
 // Each spawn owns its territory and its target. An attack cannot be dragged
 // across a bystander to turn a PvE enemy into a PvP projectile.
 import { deterministicMath as M } from '../../vendor/gamekit/deterministic.js';
-import { updateHero, resolveHero, damageTarget, hurtHero, advanceReaction, canParry, parryBoss } from './core.js';
+import {
+    updateHero,
+    resolveHero,
+    damageTarget,
+    hurtHero,
+    advanceReaction,
+    canParry,
+    guardAttack,
+    parryBoss,
+} from './core.js';
 import { createCombatSpace } from './physics.js';
 import { diskHits } from './attack-shapes.js';
 import { STEP_MS } from './frame.js';
@@ -289,6 +298,11 @@ function strike(m, hunter, seed, emit, impacts) {
     if (m.pattern !== 'smash' && canParry(h, m)) {
         parryBoss(battle, m);
         emit({ type: 'hunt-parry', id, monster: m.id, x: m.x, y: m.y });
+    } else if (m.pattern !== 'smash' && guardAttack(battle, m)) {
+        m.attackHit = true;
+        battle.queued = null;
+        phase(m, 'recovery', HUNT_TYPES[m.kind].recoveryMs);
+        emit({ type: 'hunt-guard', id, monster: m.id, x: m.x, y: m.y, guarded: true });
     } else if (hurtHero(battle, m.damage, m.pattern, m)) {
         m.attackHit = true;
         battle.queued = null;

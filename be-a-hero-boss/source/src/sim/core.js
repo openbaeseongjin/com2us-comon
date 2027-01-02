@@ -111,7 +111,8 @@ const ATTACKS = Object.freeze({
     }),
     heavy: SMASH[0],
 });
-const PARRY = Object.freeze({ windowMs: 160, recoveryMs: 420, cooldownMs: 720, cost: 20, staggerMs: 1350 });
+// 판정은 누른 틱부터 센다. 50ms 틱에서 세 틱(150ms) 동안 받아친다.
+const PARRY = Object.freeze({ windowMs: 110, recoveryMs: 420, cooldownMs: 720, cost: 20, staggerMs: 1350 });
 const BOSS_PHASES = [1, 2, 3].map(() => ({ windupScale: 1, idleMs: 0, recoveryScale: 1 }));
 const clamp = (v, lo, hi) => M.max(lo, M.min(hi, v));
 const distance = (a, b) => M.hypot(a.x - b.x, a.y - b.y);
@@ -314,29 +315,54 @@ function protection(hero, lethal) {
     return null;
 }
 
+// 공격을 막아 내면 그 패턴의 남은 연속타와 탄도 사라진다. 맨손 가드는 추가 경직 없이 원래 후딜로 넘어간다.
+function cancelPattern(battle, pattern, boss) {
+    if (pattern === 'volley') {
+        // 탄은 마왕이 다음 행동을 시작한 뒤에도 날아오므로 마왕의 상태는 건드리지 않는다.
+        for (const hazard of battle.hazards) {
+            if (hazard.type === 'orb' && !hazard.friendly) {
+                hazard.lifeMs = 0;
+            }
+        }
+        return;
+    }
+    boss.steady = false;
+    boss.attackHit = true;
+    boss.combo = 0;
+    boss.state = 'recovery';
+    boss.timerMs = boss.durationMs = attackSpec(boss, boss.shadow ? SHADOW_ATTACKS : BOSS_ATTACKS).recoveryMs;
+}
+
 function hurtHero(battle, amount, source, boss = battle.boss, origin = boss) {
     const hero = battle.hero;
     if (battle.status !== 'fighting' || hero.invulnerableMs > 0 || hero.reaction) {
         return false;
     }
     const spec = boss.shadow ? SHADOW_ATTACKS[source] : BOSS_ATTACKS[source];
-    const guarded = hero.weapon === UNARMED && spec?.parryable && facingGuard(hero, origin);
-    const damage = M.min(hero.hp, M.max(1, M.round((amount * (100 - hero.guard)) / (guarded ? 400 : 100))));
+    if (spec?.parryable && guardAttack(battle, origin)) {
+        cancelPattern(battle, source, boss);
+        emit(
+            battle,
+            'parrySuccess',
+            hero.x,
+            hero.y,
+            { pattern: source, bossX: boss.x, bossY: boss.y, guarded: true },
+            boss,
+        );
+        return true;
+    }
+    const damage = M.min(hero.hp, M.max(1, M.round((amount * (100 - hero.guard)) / 100)));
     const item = boss === battle.boss || boss.shadow ? protection(hero, damage === hero.hp) : null;
     if (item) {
         hero.procItem = item;
         hero.procMs = 1200;
         emit(battle, 'gearProc', hero.x, hero.y, { item, source }, boss);
         if (item !== 'stone') {
-            if (guarded) {
-                hero.parryMs = 0;
-                hero.parryFlashMs = PARRY_FLASH_MS;
-            }
             // Consume this attack instance, including a lingering hitbox.
             return true;
         }
         // A revive still registers a damaging hit, with its normal hit reaction.
-        // Protect against a simultaneous follow-up even if guarding suppresses recoil.
+        // Protect against a simultaneous follow-up even if armour suppresses recoil.
         hero.invulnerableMs = 700;
     }
     hero.hp = item === 'stone' ? hero.maxHp : hero.hp - damage;
@@ -353,13 +379,6 @@ function hurtHero(battle, amount, source, boss = battle.boss, origin = boss) {
             (spec.speed ?? ((boss.range ?? spec.radius ?? spec.length) * 1000) / spec.activeMs) / 40,
             origin,
         );
-    if (guarded && hero.hp > 0) {
-        hero.parryMs = 0;
-        hero.parryFlashMs = PARRY_FLASH_MS;
-        battle.hitsTaken++;
-        emit(battle, 'hurt', hero.x, hero.y, { ...hit, damage, source, reaction: 0, poiseBreak: false, guarded }, boss);
-        return true;
-    }
     if (hero.shoulderMs && hero.armor && (source === 'cleave' || source === 'jab') && spec?.parryable && hero.hp > 0) {
         hero.armor = 0;
         battle.hitsTaken++;
@@ -1099,6 +1118,18 @@ function canParry(hero, boss) {
     return hero.weapon === 0 && facingGuard(hero, boss);
 }
 
+// 맨손으로도 제때 막으면 피해를 받지 않는다. 방패 패링과 달리 추가 경직과 반격 기회는 없다.
+function guardAttack(battle, origin) {
+    const { hero } = battle;
+    if (hero.weapon !== UNARMED || !facingGuard(hero, origin)) {
+        return false;
+    }
+    hero.parryMs = 0;
+    hero.parryFlashMs = PARRY_FLASH_MS;
+    battle.parries++;
+    return true;
+}
+
 function parryBoss(battle, boss = battle.boss) {
     const { hero } = battle;
     hero.parryMs = 0;
@@ -1314,6 +1345,9 @@ function resolveBossHazards(battle, dtMs) {
         if (battle.status !== 'fighting') {
             break;
         }
+        if (hazard.lifeMs <= 0) {
+            continue;
+        }
         if (hazard.type === 'orb' && BossPatterns.canStrikeOrb(hazard, hero)) {
             BossPatterns.reflect(hazard, hero);
             emit(battle, 'evade', hazard.x, hazard.y, { pattern: 'volley', reflected: true });
@@ -1330,6 +1364,7 @@ function resolveBossHazards(battle, dtMs) {
                 hero.parryFlashMs = PARRY_FLASH_MS;
                 battle.parries++;
                 BossPatterns.reflect(hazard, hero, true);
+                cancelPattern(battle, pattern, boss);
                 emit(battle, 'parrySuccess', hero.x, hero.y, { pattern, bossX: boss.x, bossY: boss.y });
                 continue;
             }
@@ -1437,6 +1472,7 @@ export {
     sectorHits,
     hurtHero,
     canParry,
+    guardAttack,
     parryBoss,
     advanceReaction,
     createBattle,

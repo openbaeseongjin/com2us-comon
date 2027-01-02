@@ -37,7 +37,7 @@ function duel(kind, weapon, defend, level = 1) {
             d = Math.hypot(dx, dy);
         if (defend && m.state === 'windup' && m.timerMs <= 350) {
             const dodge = kind === 'ember' && m.timerMs === STEP_MS;
-            const parryPressed = kind !== 'ember' && m.timerMs === (kind === 'wolf' ? 50 : 100);
+            const parryPressed = kind !== 'ember' && m.timerMs === STEP_MS;
             step({ aimBoss: true, parryPressed, dodge, moveX: dodge ? 1 : 0 });
             continue;
         }
@@ -96,19 +96,24 @@ for (const kind of Object.keys(HUNT_TYPES)) {
         assert.ok(hunt.drops.every((drop) => drop.item === spec.item && drop.owner === player.id));
     }
     const bare = setup(kind, UNARMED);
-    for (let i = 0; i < 50 && bare.hero.hp === 100; i++) {
-        const timing = bare.m.pattern === 'rush' ? 50 : 100;
-        bare.step({ aimBoss: true, parryPressed: bare.m.state === 'windup' && bare.m.timerMs === timing });
+    for (let i = 0; i < 50 && bare.hero.hp === 100 && !bare.events.some((e) => e.type === 'hunt-guard'); i++) {
+        bare.step({ aimBoss: true, parryPressed: bare.m.state === 'windup' && bare.m.timerMs === STEP_MS });
     }
-    const guarded = bare.events.find((e) => e.type === 'hunt-hurt');
-    assert.equal(!!guarded.guarded, kind !== 'ember');
-    assert.equal(guarded.damage, kind === 'ember' ? 36 : Math.round(bare.m.damage / 4));
+    const hurt = bare.events.find((e) => e.type === 'hunt-hurt');
+    if (kind === 'ember') {
+        assert.equal(hurt.damage, 36);
+        assert.ok(!hurt.guarded);
+    } else {
+        assert.ok(!hurt, kind + ' must not hurt a guarding hero');
+        assert.equal(bare.events.filter((e) => e.type === 'hunt-guard').length, 1);
+        assert.equal(bare.m.state, 'recovery');
+        assert.equal(bare.hero.hp, 100);
+    }
     assert.equal(bare.hero.counterMs, 0);
     assert.ok(!bare.events.some((e) => e.type === 'hunt-parry'));
     const { step, hero, m, events } = setup(kind);
     for (let i = 0; i < 50 && hero.hp === 100; i++) {
-        const timing = m.pattern === 'rush' ? 50 : 100;
-        step({ aimBoss: true, parryPressed: m.state === 'windup' && m.timerMs === timing });
+        step({ aimBoss: true, parryPressed: m.state === 'windup' && m.timerMs === STEP_MS });
     }
     const canParry = kind !== 'ember';
     assert.equal(
@@ -116,6 +121,27 @@ for (const kind of Object.keys(HUNT_TYPES)) {
         canParry,
     );
     assert.equal(hero.hp, canParry ? 100 : 64);
+}
+// F is accepted on exactly three ticks against prey as well, and both defences end the attack unharmed.
+for (const kind of ['wolf', 'challenger']) {
+    for (const weapon of [0, UNARMED]) {
+        const accepted = [];
+        for (let press = 1; press < 30; press++) {
+            const { hunt, step, hero, m, events } = setup(kind, weapon);
+            for (let i = 0; i < 30 && m.state !== 'recovery'; i++) {
+                step({ aimBoss: true, parryPressed: i === press });
+            }
+            if (events.some((e) => e.type === (weapon ? 'hunt-guard' : 'hunt-parry'))) {
+                accepted.push(press);
+                assert.equal(hero.hp, 100);
+                assert.equal(m.state, 'recovery');
+                assert.equal(m.timerMs, weapon ? HUNT_TYPES[kind].recoveryMs : 1350);
+            }
+            disposeHunt(hunt);
+        }
+        console.log(kind, weapon ? 'guard' : 'parry', 'ticks', accepted);
+        assert.equal(accepted.length, 3);
+    }
 }
 {
     // Give the competing picker priority in slot order and stand it on the drop.

@@ -56,7 +56,8 @@ function strike(items, input = {}, seed = 7) {
 assert.equal(strike({}).status, 'dead');
 assert.equal(strike({ sword: 0 }).status, 'dead');
 const guard = strike({ helm: 0 }, { parryPressed: true });
-assert.equal(guard.hero.hp, 75);
+assert.equal(guard.hero.hp, 100);
+assert.equal(guard.hitsTaken, 0);
 assert.equal(guard.hero.helm, 1);
 const parry = strike({ sword: 0, mail: 0 }, { parryPressed: true });
 assert.equal(parry.hero.hp, 100);

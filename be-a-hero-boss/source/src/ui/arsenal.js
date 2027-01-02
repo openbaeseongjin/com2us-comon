@@ -34,15 +34,15 @@ function action(h) {
     switch (h.weapon) {
         case UNARMED:
             if (h.parryFlashMs > 0) {
-                return ['가드 성공', '피해 75% 감소 · 경직 없음', 1];
+                return ['가드 성공', '피해 0 · 공격을 끊었습니다', 1];
             }
             if (h.parryMs > 0) {
-                return ['가드 중', '정면 공격 피해 75% 감소', 1];
+                return ['가드 중', '정면 공격을 막습니다', 1];
             }
             if (h.parryCooldownMs > 0) {
                 return [sec(h.parryCooldownMs), '재사용 대기 중', 1 - h.parryCooldownMs / 720];
             }
-            return [h.stamina < 20 ? '기력 부족' : '준비', '노란 공격 직전 F · 피해 75% 감소', 1];
+            return [h.stamina < 20 ? '기력 부족' : '준비', '노란 공격 직전 F · 피해 0', 1];
         case 1:
             if (h.shoulderMs > 0) {
                 return ['버티는 중', '우클릭을 놓아 모아베기', 1];

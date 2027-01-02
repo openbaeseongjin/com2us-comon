@@ -92,7 +92,7 @@ function run(weapon, seed, mode, loadout) {
                 if (e.type === 'hurt') {
                     count.hurt++;
                 }
-                if (e.type === 'parrySuccess' || e.guarded) {
+                if (e.type === 'parrySuccess') {
                     count.guard++;
                 }
                 if (e.type === 'evade') {

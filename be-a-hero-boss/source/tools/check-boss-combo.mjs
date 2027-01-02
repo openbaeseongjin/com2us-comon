@@ -3,6 +3,7 @@ import { createBattle, equip, stepBattle } from '../src/sim/core.js';
 import { BossPatterns, NORMAL_PATTERNS, SPECIAL_PATTERNS, BURST_MS } from '../src/sim/boss-patterns.js';
 import { STEP_MS, FRAME_BYTES, TRAIL_SIZE, createView, readFrame, writeFrame } from '../src/sim/frame.js';
 import { createPhysics } from '../src/sim/physics.js';
+import { UNARMED } from '../src/sim/gear.js';
 
 // The real authority and physical scene, not a separate mock implementation.
 function runPattern(pattern, evasive = false) {
@@ -306,6 +307,48 @@ for (const safe of [true, false]) {
         assert.equal(b.hero.hp, 100);
     } finally {
         phy.free();
+    }
+}
+
+// A parry or a bare-handed guard ends the whole pattern: no offered second cut, no sibling orbs.
+// Pressing F is accepted on exactly three ticks, the last one being the contact itself.
+function defend(pattern, weapon, press, offerings) {
+    const b = createBattle(),
+        phy = createPhysics();
+    b.offerings = offerings;
+    equip(b.hero, weapon);
+    Object.assign(b.boss, { x: 560, y: 300, plan: { pattern }, timerMs: 0 });
+    Object.assign(b.hero, { x: 560, y: pattern === 'rush' ? 600 : pattern === 'volley' ? 470 : 410 });
+    let success = null,
+        warnings = 0;
+    try {
+        for (let i = 0; i < 60 && b.status === 'fighting'; i++) {
+            stepBattle(b, { aimX: b.boss.x, aimY: b.boss.y, parryPressed: i === press }, STEP_MS, phy);
+            b.boss.normalCooldownMs = b.boss.specialCooldownMs = 99999;
+            warnings += b.events.filter((e) => e.type === 'warning').length;
+            if (b.events.some((e) => e.type === 'parrySuccess')) {
+                success = { state: b.boss.state, orbs: b.hazards.filter((h) => !h.friendly).length };
+            }
+        }
+        return { success, warnings, hp: b.hero.hp };
+    } finally {
+        phy.free();
+    }
+}
+for (const [pattern, offerings] of [['jab'], ['cleave'], ['cleave', { normal: 'greatsword' }], ['rush'], ['volley']]) {
+    for (const weapon of [0, UNARMED]) {
+        const accepted = [];
+        for (let press = 10; press < 32; press++) {
+            const result = defend(pattern, weapon, press, offerings);
+            if (result.success) {
+                accepted.push(press);
+                assert.deepEqual(result.success, { state: 'recovery', orbs: 0 }, pattern);
+                assert.equal(result.warnings, 1, pattern + ' continued after a successful defence');
+                assert.equal(result.hp, 100);
+            }
+        }
+        assert.equal(accepted.length, 3, `${pattern} accepts F for 150ms`);
+        assert.equal(accepted[2] - accepted[0], 2);
     }
 }
 console.log(

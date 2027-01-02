@@ -119,11 +119,12 @@ function fight(game, missEvery) {
             if (e.type === 'jump') {
                 jump++;
             }
-            if (e.type === 'hurt' && e.guarded) {
-                guard++;
-            }
             if (e.type === 'parrySuccess') {
-                parry++;
+                if (e.guarded) {
+                    guard++;
+                } else {
+                    parry++;
+                }
             }
             if (e.type === 'swing' && e.heavy) {
                 smash++;
